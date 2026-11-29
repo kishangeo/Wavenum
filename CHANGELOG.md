@@ -2,7 +2,7 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
-## Unreleased
+## 0.12.6 (2026-11-29)
 - Website: descriptive page title, meta description and a main heading for search engines.
 
 ## 0.12.5 (2026-11-26)
