@@ -2,6 +2,9 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
+## 0.12.7 (2026-12-03)
+- Desktop app: update check in the header. It looks for a newer release at launch and on click, and "Update to vX" opens Wavenum in the Microsoft Store.
+
 ## 0.12.6 (2026-11-29)
 - Website: descriptive page title, meta description and a main heading for search engines.
 

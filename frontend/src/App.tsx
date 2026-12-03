@@ -57,6 +57,7 @@ export default function App() {
             <span className="sm:hidden">App</span><span className="hidden sm:inline">Windows app</span>
           </a>
         )}
+        {inTauri && <UpdateCheck />}
         <button className="btn" onClick={() => st.set({ help: true })}>Help</button>
         <div className="order-last flex w-full gap-0.5 rounded-lg bg-slate-100 p-0.5 sm:order-none sm:w-auto dark:bg-slate-800">
           {(Object.keys(TECH) as Technique[]).map(t => (
@@ -105,6 +106,35 @@ export default function App() {
 }
 
 /** In-app user manual (public/manual.html). Save as PDF uses the print dialog of the browser / webview. */
+const newer = (a: string, b: string) => {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number)
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0)
+  return false
+}
+
+// Desktop app: checks GitHub for a newer release at launch and on click; updates install from the Microsoft Store.
+function UpdateCheck() {
+  const [state, setState] = useState<'idle' | 'checking' | 'latest' | 'error' | string>('idle')
+  const check = () => {
+    setState('checking')
+    fetch('https://api.github.com/repos/kishangeo/Wavenum/releases/latest')
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(j => { const v = String(j.tag_name).replace(/^v/, ''); setState(newer(v, __APP_VERSION__) ? v : 'latest') })
+      .catch(() => setState('error'))
+  }
+  useEffect(check, [])
+  if (/^\d/.test(state)) return (
+    <a className="btn btn-primary" href="https://apps.microsoft.com/detail/9MW3K9068R9X?mode=direct" target="_blank" rel="noopener noreferrer"
+      title={`Wavenum ${state} is available. Opens the Microsoft Store to update.`}>Update to v{state}</a>
+  )
+  return (
+    <button className="btn" onClick={check} disabled={state === 'checking'} aria-live="polite"
+      title="Check whether a newer version of Wavenum is available">
+      {state === 'checking' ? 'Checking…' : state === 'latest' ? 'Up to date' : state === 'error' ? 'Offline: retry' : 'Check for updates'}
+    </button>
+  )
+}
+
 function Help({ version, onClose }: { version: string; onClose: () => void }) {
   const src = `/manual.html?v=${encodeURIComponent(version)}`
   let frame: HTMLIFrameElement | null = null
