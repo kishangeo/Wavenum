@@ -38,7 +38,7 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-200 bg-white px-4 py-2 dark:border-slate-800 dark:bg-slate-900">
+      <header className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 glass border-b border-black/10 px-4 py-2 dark:border-white/10">
         <h1 className="flex items-center gap-1.5 text-base font-bold tracking-tight"><img src="/logo.svg" alt="" width={24} height={24} className="h-6 w-6" />Wave<span className="-ml-1.5 text-teal-600 dark:text-teal-400">num</span></h1>
         <a href="https://github.com/kishangeo/Wavenum/releases" target="_blank" rel="noopener noreferrer" title="Release notes"
           className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] dark:bg-slate-800 text-slate-500 hover:text-teal-600 dark:border-slate-700">v{__APP_VERSION__}</a>
@@ -69,7 +69,7 @@ export default function App() {
       </header>
       <div className="flex min-h-0 flex-1 gap-px bg-slate-200 dark:bg-slate-800">
         <div className={`${sideCls} w-full min-w-0 shrink-0 md:w-72`}><Sidebar /></div>
-        <div className={`${plotCls} min-w-0 flex-1 bg-white dark:bg-[#0b1220]`}>
+        <div className={`${plotCls} min-w-0 flex-1 bg-white dark:bg-[#1c1c1e]`}>
           {st.tab === 'dig' ? <DigitizerCanvas /> : st.tab === 'pca' ? <PcaCanvas /> : st.tab === 'map' ? <MapCanvas /> : <Plot />}
         </div>
         <aside className={`${toolCls} w-full shrink-0 flex-col bg-slate-50 md:w-88 dark:bg-slate-950`}>

@@ -39,7 +39,7 @@ export function curvesOf(st: S): Curve[] {
 export function figure(st: S, print: boolean) {
   const tech = TECH[st.technique]
   const dark = st.dark && !print
-  const fg = dark ? '#cbd5e1' : '#0f172a', grid = dark ? '#1e293b' : '#e2e8f0', bg = dark ? '#0b1220' : '#ffffff'
+  const fg = dark ? '#e5e5ea' : '#1d1d1f', grid = dark ? '#2c2c2e' : '#e5e5ea', bg = dark ? '#1c1c1e' : '#ffffff'
   const show = new Map(curvesOf(st).map(c => [c.key, c.shown]))
   const on = (k: string) => show.get(k) !== false
   const active = st.spectra.find(s => s.id === st.activeId && s.technique === st.technique)
@@ -104,7 +104,7 @@ export function figure(st: S, print: boolean) {
     .map(s => `${s.id}:${s.visible}:${JSON.stringify(s.pipeline.map(p => [p.enabled, p.params]))}:${s.peaks.length}:${s.fit?.r2 ?? ''}:${s.proc ? 1 : 0}`).join('|')
   const layout = {
     paper_bgcolor: bg, plot_bgcolor: bg, font: { family: st.fig.font, size: fontPx, color: fg },
-    modebar: { orientation: 'v', bgcolor: 'rgba(0,0,0,0)', color: fg + '80', activecolor: '#0d9488' }, margin: { l: 70, r: print || touch() ? 20 : 48, t: touch() ? 20 : 36, b: 55 }, showlegend: st.fig.legend && data.some(t => t.showlegend !== false),
+    modebar: { orientation: 'v', bgcolor: 'rgba(0,0,0,0)', color: fg + '80', activecolor: '#0071e3' }, margin: { l: 70, r: print || touch() ? 20 : 48, t: touch() ? 20 : 36, b: 55 }, showlegend: st.fig.legend && data.some(t => t.showlegend !== false),
     legend: { x: 1, xanchor: 'right', y: 1, bgcolor: 'rgba(0,0,0,0)' },
     hovermode: 'x', shapes, annotations,
     uirevision: `${st.technique}|${match ? 'mirror' : st.plotMode}|${st.showBaseline}|${st.hiddenCurves.join(',')}|${sig}`,

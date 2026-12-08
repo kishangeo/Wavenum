@@ -26,7 +26,7 @@ export const useMap = create<MapState>(set => ({
   set: p => set(p),
 }))
 const SCALES = ['Viridis', 'Cividis', 'Inferno', 'Plasma', 'Hot', 'Greys', 'RdBu', 'Jet']
-const CLASS_COLORS = ['#0d9488', '#e11d48', '#2563eb', '#d97706', '#7c3aed', '#16a34a', '#db2777', '#0891b2', '#ca8a04', '#475569']
+const CLASS_COLORS = ['#007aff', '#ff3b30', '#34c759', '#ff9500', '#af52de', '#30b0c7', '#ff2d55', '#5856d6', '#a2845e', '#8e8e93']
 
 function rangeOf(v: Float32Array, clip: boolean): [number, number] {
   const f = Array.from(v).filter(Number.isFinite).sort((a, b) => a - b)
@@ -38,7 +38,7 @@ function rangeOf(v: Float32Array, clip: boolean): [number, number] {
 /** Map figure: heatmap of the active layer, masked pixels blank, region / line overlays. */
 function mapFigure(ms: MapState, dark: boolean, fig: ReturnType<typeof useStore.getState>['fig'], print: boolean) {
   const m = ms.map!, layer = ms.layers.find(l => l.id === ms.active)!
-  const fg = dark && !print ? '#cbd5e1' : '#0f172a', bg = dark && !print ? '#0b1220' : '#ffffff'
+  const fg = dark && !print ? '#e5e5ea' : '#1d1d1f', bg = dark && !print ? '#1c1c1e' : '#ffffff'
   const mask = ms.mask?.on ? ms.layers.find(l => l.id === ms.mask!.layer) : null
   const keep = mask ? makeMask(mask.values, ms.mask!.lo, ms.mask!.hi) : null
   const isClass = layer.name.startsWith('Classes')
@@ -67,7 +67,7 @@ function mapFigure(ms: MapState, dark: boolean, fig: ReturnType<typeof useStore.
   if (a && ms.tool === 'line') shapes.push(b ? { type: 'line', x0: a[0], y0: a[1], x1: b[0], y1: b[1], line: { color: '#f8fafc', width: 2 } } : { type: 'circle', x0: a[0] - 0.3, x1: a[0] + 0.3, y0: a[1] - 0.3, y1: a[1] + 0.3, line: { color: '#f8fafc' } })
   const ax = { color: fg, showgrid: false, zeroline: false, showline: true, linecolor: fg, mirror: true, ticks: fig.ticks, automargin: true }
   const layout = {
-    paper_bgcolor: bg, plot_bgcolor: bg, font: { family: fig.font, size: ptToPx(fig.size), color: fg }, modebar: { orientation: 'v', bgcolor: 'rgba(0,0,0,0)', color: fg + '80', activecolor: '#0d9488' }, margin: { l: 60, r: print || touch() ? 20 : 48, t: 30, b: 50 },
+    paper_bgcolor: bg, plot_bgcolor: bg, font: { family: fig.font, size: ptToPx(fig.size), color: fg }, modebar: { orientation: 'v', bgcolor: 'rgba(0,0,0,0)', color: fg + '80', activecolor: '#0071e3' }, margin: { l: 60, r: print || touch() ? 20 : 48, t: 30, b: 50 },
     title: { text: `${m.name}: ${layer.name}`, font: { size: ptToPx(fig.size) } },
     // a line or depth scan (one row) fills the plot instead of keeping equal X/Y scales
     xaxis: { ...ax, title: { text: fig.xLabel || (m.ny === 1 ? 'Position along scan (µm)' : 'X (µm)') }, constrain: 'domain' },
@@ -97,10 +97,10 @@ export function MapCanvas() {
     if (!pref.current) return
     const p = ms.preview
     if (!p) return void Plotly.purge(pref.current)
-    const fg = dark ? '#cbd5e1' : '#0f172a', bg = dark ? '#0b1220' : '#ffffff', grid = dark ? '#1e293b' : '#e2e8f0'
+    const fg = dark ? '#e5e5ea' : '#1d1d1f', bg = dark ? '#1c1c1e' : '#ffffff', grid = dark ? '#2c2c2e' : '#e5e5ea'
     const tech = ms.map ? TECH[ms.map.technique] : TECH.raman
     const ax = { color: fg, gridcolor: grid, showline: true, linecolor: fg, mirror: true }
-    Plotly.react(pref.current, [{ x: p.x, y: p.y, mode: 'lines', line: { color: '#14b8a6', width: 1.3 } }], {
+    Plotly.react(pref.current, [{ x: p.x, y: p.y, mode: 'lines', line: { color: '#0a84ff', width: 1.3 } }], {
       paper_bgcolor: bg, plot_bgcolor: bg, font: { size: 11, color: fg }, margin: { l: 55, r: 15, t: 26, b: 38 }, title: { text: p.title, font: { size: 12 } },
       xaxis: { ...ax, title: { text: p.kind === 'profile' ? 'Distance along line' : tech.x }, autorange: p.kind === 'spectrum' && tech.reversed ? 'reversed' : true },
       yaxis: { ...ax, title: { text: p.kind === 'profile' ? 'Value' : 'Intensity' } },

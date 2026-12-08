@@ -30,7 +30,7 @@ export type Lib = { id: string; title: string; technique: Technique; kind: strin
 export type Fig = { font: string; size: number; xLabel: string; yLabel: string; ticks: 'outside' | 'inside'; legend: boolean; widthMm: number; heightMm: number; dpi: number; format: import('./exporter').ExportFormat }
 export type Tab = 'pre' | 'peaks' | 'id' | 'pca' | 'map' | 'dig'
 
-const COLORS = ['#0d9488', '#e11d48', '#2563eb', '#d97706', '#7c3aed', '#16a34a', '#db2777', '#0891b2', '#ca8a04', '#475569']
+const COLORS = ['#007aff', '#ff3b30', '#34c759', '#ff9500', '#af52de', '#30b0c7', '#ff2d55', '#5856d6', '#a2845e', '#8e8e93']
 const uid = () => Math.random().toString(36).slice(2, 9)
 
 export const STEP_LABEL: Record<StepType, string> = {
