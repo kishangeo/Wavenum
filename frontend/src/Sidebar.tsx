@@ -180,7 +180,7 @@ export default function Sidebar() {
             <input type="checkbox" title="Show / hide" checked={s.visible} onClick={e => e.stopPropagation()} onChange={e => st.patch(s.id, { visible: e.target.checked })} />
             <input type="color" title="Colour" value={s.color} onClick={e => e.stopPropagation()} onChange={e => st.patch(s.id, { color: e.target.value })} className="h-5 w-5 shrink-0 cursor-pointer border-0 bg-transparent p-0" />
             <input className="min-w-0 flex-1 bg-transparent text-xs outline-none focus-visible:underline" aria-label="Rename spectrum" title="Rename" value={s.name} onChange={e => st.patch(s.id, { name: e.target.value })} />
-            <button title="Delete" className="px-1 text-slate-400 hover:text-rose-500" onClick={e => { e.stopPropagation(); st.remove(s.id) }}><XIcon /></button>
+            <button title="Delete" className="row-act px-1 text-slate-400 hover:text-rose-500" onClick={e => { e.stopPropagation(); st.remove(s.id) }}><XIcon /></button>
           </li>
         ))}
       </ul>
@@ -223,9 +223,9 @@ export default function Sidebar() {
                 <input type="checkbox" checked={step.enabled} title="Enable / disable"
                   onChange={e => st.setPipeline(active.id, active.pipeline.map(s => (s.id === step.id ? { ...s, enabled: e.target.checked } : s)))} />
                 <span className={`flex-1 truncate ${step.enabled ? '' : 'text-slate-400 line-through'}`}>{i + 1}. {STEP_LABEL[step.type]}</span>
-                <button className="px-0.5 hover:text-teal-500" title="Move up" onClick={() => move(i, -1)}><UpIcon className="h-3 w-3" /></button>
-                <button className="px-0.5 hover:text-teal-500" title="Move down" onClick={() => move(i, 1)}><DownIcon className="h-3 w-3" /></button>
-                <button className="px-0.5 text-slate-400 hover:text-rose-500" title="Remove step" onClick={() => st.setPipeline(active.id, active.pipeline.filter(s => s.id !== step.id))}><XIcon className="h-3 w-3" /></button>
+                <button className="row-act px-0.5 hover:text-teal-500" title="Move up" onClick={() => move(i, -1)}><UpIcon className="h-3 w-3" /></button>
+                <button className="row-act px-0.5 hover:text-teal-500" title="Move down" onClick={() => move(i, 1)}><DownIcon className="h-3 w-3" /></button>
+                <button className="row-act px-0.5 text-slate-400 hover:text-rose-500" title="Remove step" onClick={() => st.setPipeline(active.id, active.pipeline.filter(s => s.id !== step.id))}><XIcon className="h-3 w-3" /></button>
               </li>
             ))}
           </ol>
