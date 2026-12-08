@@ -74,3 +74,10 @@ details[open] > summary.label::after { transform: translateY(-2px) rotate(45deg)
 /* Experiment: macOS focus halo on fields and buttons, a soft 3px blue glow instead of a hard outline. */
 :where(.field, .btn, select):focus-visible { outline: none; border-color: #0a84ff; box-shadow: 0 0 0 3px rgb(10 132 255 / 0.35); }
 :where(.field):focus { outline: none; border-color: #0a84ff; box-shadow: 0 0 0 3px rgb(10 132 255 / 0.35); }
+
+/* Experiment: round colour wells instead of the square Windows colour box. */
+input[type=color] { -webkit-appearance: none; appearance: none; width: 1.125rem; height: 1.125rem; padding: 0; border: 0; border-radius: 9999px; background: transparent; cursor: pointer; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2), 0 1px 2px rgb(0 0 0 / 0.15); }
+input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type=color]::-webkit-color-swatch { border: 0; border-radius: 9999px; }
+input[type=color]::-moz-color-swatch { border: 0; border-radius: 9999px; }
+.dark input[type=color] { box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.25), 0 1px 2px rgb(0 0 0 / 0.4); }

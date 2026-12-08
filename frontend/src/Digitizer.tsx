@@ -158,7 +158,7 @@ export default function DigitizerPanel() {
       <div className="card space-y-1.5 text-xs">
         <div className="label">3 · Trace curve</div>
         <div className="flex items-center gap-2">Curve colour
-          <span className="h-4 w-8 rounded border border-slate-400" style={{ background: d.color ? `rgb(${d.color.join(',')})` : 'transparent' }} />
+          <span className="size-[1.125rem] rounded-full border border-dashed border-slate-400 dark:border-slate-500" style={{ background: d.color ? `rgb(${d.color.join(',')})` : 'transparent' }} />
           <span className="text-slate-500">{d.color ? `${d.curve.length} points` : 'click the curve'}</span>
         </div>
         <label className="block">Colour tolerance: {d.tol}
