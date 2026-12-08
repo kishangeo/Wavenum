@@ -58,3 +58,9 @@ select.field[multiple] { background-image: none; padding-right: 0.5rem; }
 .js-plotly-plot .modebar-group { background: transparent !important; padding: 0 !important; }
 .js-plotly-plot .modebar-btn { border-radius: 6px; }
 .js-plotly-plot .modebar-btn:hover { background: rgb(0 113 227 / 0.1); }
+
+/* Experiment: disclosure rows with a right-hand chevron that turns down when open, as in Finder's sidebar. */
+summary.label { list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 2px 0; }
+summary.label::-webkit-details-marker { display: none; }
+summary.label::after { content: ''; width: 8px; height: 8px; margin-right: 4px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(-45deg); transition: transform 0.2s; opacity: 0.7; }
+details[open] > summary.label::after { transform: translateY(-2px) rotate(45deg); }
