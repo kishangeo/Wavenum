@@ -76,7 +76,7 @@ export default function App() {
           <nav role="tablist" aria-label="Tools" className="m-2 flex gap-0.5 rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800">
             {TABS.map(([id, label]) => (
               <button key={id} role="tab" aria-selected={st.tab === id} onClick={() => st.set({ tab: id })}
-                className={`flex-1 whitespace-nowrap rounded-md px-0.5 py-1 text-[11px] font-medium transition-colors sm:px-1 sm:text-xs ${st.tab === id ? 'bg-white text-slate-900 shadow-sm shadow-black/10 dark:bg-slate-600 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>{label}</button>
+                className={`flex-auto whitespace-nowrap rounded-md px-1 py-1 text-[11px] font-medium transition-colors sm:px-1 sm:text-xs ${st.tab === id ? 'bg-white text-slate-900 shadow-sm shadow-black/10 dark:bg-slate-600 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>{label}</button>
             ))}
           </nav>
           <div className="min-h-0 flex-1 overflow-y-auto p-2">
