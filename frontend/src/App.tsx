@@ -41,7 +41,7 @@ export default function App() {
       <header className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 glass border-b border-black/10 px-4 py-2 dark:border-white/10">
         <h1 className="flex items-center gap-1.5 text-base font-bold tracking-tight"><img src="/logo.svg" alt="" width={24} height={24} className="h-6 w-6" />Wave<span className="-ml-1.5 text-teal-600 dark:text-teal-400">num</span></h1>
         <a href="https://github.com/kishangeo/Wavenum/releases" target="_blank" rel="noopener noreferrer" title="Release notes"
-          className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] dark:bg-slate-800 text-slate-500 hover:text-teal-600 dark:border-slate-700">v{__APP_VERSION__}</a>
+          className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium tabular-nums dark:bg-slate-800 text-slate-500 hover:text-teal-600 dark:border-slate-700">v{__APP_VERSION__}</a>
         <span className="hidden text-xs text-slate-500 xl:inline">spectral processing · peak analysis · mineral identification</span>
         <span className="hidden text-xs text-slate-500 md:inline">· created by <a href="https://kishangeo.github.io/" target="_blank" rel="noopener noreferrer" className="font-medium text-teal-600 underline-offset-2 hover:underline dark:text-teal-400">Kishan Tiwari</a></span>
         <div className="flex-1" />
@@ -144,8 +144,8 @@ function Help({ version, onClose }: { version: string; onClose: () => void }) {
     return () => removeEventListener('keydown', k)
   }, [onClose])
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overscroll-contain" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="User manual" className="flex h-full max-h-[95vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg bg-white shadow-xl dark:bg-slate-900" onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm overscroll-contain" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="User manual" className="flex h-full max-h-[95vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-slate-900" onClick={e => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
           <span className="flex-1 text-sm font-semibold">Wavenum user manual · v{version}</span>
           <button className="btn btn-primary" onClick={() => frame?.contentWindow?.print()}>Save as PDF / print</button>
