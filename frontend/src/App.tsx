@@ -90,9 +90,9 @@ export default function App() {
         </aside>
       </div>
       <nav className="glass-bar flex border-t border-black/10 xl:hidden dark:border-white/10" aria-label="Panels">
-        {([['data', 'Data'], ['plot', 'Plot'], ['tools', 'Tools']] as const).map(([id, label]) => (
+        {([['data', 'Data', 'M4 6h16M4 12h16M4 18h10'], ['plot', 'Plot', 'M3 17l4-6 3 4 4-10 3 8 4-3'], ['tools', 'Tools', 'M4 7h9m4 0h3M4 17h3m4 0h9M15 4v6M9 14v6']] as const).map(([id, label, d]) => (
           <button key={id} onClick={() => setPane(id)} aria-pressed={pane === id}
-            className={`flex-1 py-2 text-sm font-medium ${id === 'plot' ? 'md:hidden' : ''} ${pane === id ? 'text-teal-600 dark:text-teal-400' : id === 'tools' && pane === 'plot' ? 'text-slate-500 md:text-teal-600 md:dark:text-teal-400' : 'text-slate-500'}`}>{label}</button>
+            className={`flex flex-1 flex-col items-center gap-0.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] text-[10px] font-medium ${id === 'plot' ? 'md:hidden' : ''} ${pane === id ? 'text-teal-600 dark:text-teal-400' : id === 'tools' && pane === 'plot' ? 'text-slate-500 md:text-teal-600 md:dark:text-teal-400' : 'text-slate-500'}`}><svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>{label}</button>
         ))}
       </nav>
       {st.help && <Help version={__APP_VERSION__} onClose={() => st.set({ help: false })} />}
