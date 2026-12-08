@@ -141,7 +141,7 @@ function Curves() {
   if (!curves.length) return null
   return (
     <div className="relative">
-      <button className="btn" onClick={() => setOpen(o => !o)} title="Choose what is drawn (and exported)">
+      <button className="btn btn-plain" onClick={() => setOpen(o => !o)} title="Choose what is drawn (and exported)">
         Curves ({curves.filter(c => c.shown).length}/{curves.length}) <ChevronDown className="h-3 w-3" />
       </button>
       {open && (
@@ -218,8 +218,8 @@ export default function Plot() {
         <label className="ml-2 flex items-center gap-1 text-xs"><input type="checkbox" checked={st.showBaseline} onChange={e => st.set({ showBaseline: e.target.checked })} /> Show baseline</label>
         <div className="flex-1" />
         <Curves />
-        <button className="btn" disabled={!active} onClick={() => active && download(`${active.name}_processed.csv`, toCsv(active, ','), 'text/csv')}>Data .csv</button>
-        <button className="btn" disabled={!active} onClick={() => active && download(`${active.name}_processed.txt`, toCsv(active, '\t'))}>Data .txt</button>
+        <button className="btn btn-plain" disabled={!active} onClick={() => active && download(`${active.name}_processed.csv`, toCsv(active, ','), 'text/csv')}>Data .csv</button>
+        <button className="btn btn-plain" disabled={!active} onClick={() => active && download(`${active.name}_processed.txt`, toCsv(active, '\t'))}>Data .txt</button>
         <FigureExport figure={print => figure(useStore.getState(), print)} filename={active?.name ?? 'wavenum'} />
       </div>
       <div className="relative min-h-0 flex-1">
