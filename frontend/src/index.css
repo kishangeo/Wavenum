@@ -28,6 +28,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI 
 @layer components {
   .btn { @apply transition-colors active:translate-y-px disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 rounded-lg px-3 py-1 text-xs font-medium border border-slate-200 bg-white shadow-xs shadow-black/5 hover:border-slate-400 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700; }
   .btn-primary { @apply rounded-full px-3.5 border-teal-800 bg-teal-700 text-white shadow-teal-900/20 hover:border-teal-900 hover:bg-teal-800 dark:border-teal-600 dark:bg-teal-700 dark:hover:bg-teal-800; }
+  .btn-primary:disabled { @apply border-slate-200 bg-slate-200 text-slate-400 opacity-100 shadow-none dark:border-slate-800 dark:bg-slate-800 dark:text-slate-500; }
   .btn-plain { @apply border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-black/5 dark:border-transparent dark:bg-transparent dark:hover:bg-white/10; }
   .field { @apply transition-colors focus-visible:border-teal-500 w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900; }
   .card { @apply rounded-xl border border-black/5 bg-white p-3 shadow-sm shadow-black/5 dark:border-slate-800 dark:bg-slate-900; }

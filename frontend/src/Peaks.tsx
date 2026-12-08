@@ -170,12 +170,12 @@ export default function Peaks() {
           <button className="btn" disabled={!rows.length} onClick={() => navigator.clipboard.writeText(text('\t'))}>Copy</button>
           <button className="btn" disabled={!rows.length} onClick={() => download(`${a.name}_peaks.csv`, text(','), 'text/csv')}>CSV</button>
         </div>
-        <div className="max-h-72 overflow-auto">
+        {rows.length === 0 ? <p className="py-3 text-center text-xs text-slate-500">No peaks yet. Use Find peaks, or turn on manual edit and click the spectrum.</p> : <div className="max-h-72 overflow-auto">
           <table className="w-full text-right text-xs tabular-nums">
             <thead><tr className="text-slate-500">{head.map(h => <th key={h} className="px-1 font-medium">{h}</th>)}</tr></thead>
             <tbody>{rows.map((r, k) => <tr key={k} className="border-t border-slate-200 dark:border-slate-800">{r.map((v, i) => <td key={i} className="px-1">{fmt(v, i)}</td>)}</tr>)}</tbody>
           </table>
-        </div>
+        </div>}
       </div>
     </div>
   )
