@@ -15,6 +15,8 @@ html.dark { color-scheme: dark; }
 button, a, input, select, textarea { touch-action: manipulation; }
 :where(button, a, input, select, textarea, [tabindex]):focus-visible { @apply outline-2 outline-offset-1 outline-teal-500; }
 select { @apply bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-200; }
+input[type=checkbox], input[type=radio] { accent-color: #0071e3; }
+.dark input[type=checkbox], .dark input[type=radio] { accent-color: #0a84ff; }
 table, .tabular { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; } }
 body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, 'Helvetica Neue', sans-serif; -webkit-font-smoothing: antialiased; @apply bg-slate-100 text-[#1d1d1f] dark:bg-slate-950 dark:text-slate-200 text-sm; }
@@ -25,7 +27,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI 
 
 @layer components {
   .btn { @apply transition-colors active:translate-y-px disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 rounded-lg px-3 py-1 text-xs font-medium border border-slate-200 bg-white shadow-xs shadow-black/5 hover:border-slate-400 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700; }
-  .btn-primary { @apply border-teal-800 bg-teal-700 text-white shadow-teal-900/20 hover:border-teal-900 hover:bg-teal-800 dark:border-teal-600 dark:bg-teal-700 dark:hover:bg-teal-800; }
+  .btn-primary { @apply rounded-full px-3.5 border-teal-800 bg-teal-700 text-white shadow-teal-900/20 hover:border-teal-900 hover:bg-teal-800 dark:border-teal-600 dark:bg-teal-700 dark:hover:bg-teal-800; }
   .field { @apply transition-colors focus-visible:border-teal-500 w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900; }
   .card { @apply rounded-xl border border-black/5 bg-white p-3 shadow-sm shadow-black/5 dark:border-slate-800 dark:bg-slate-900; }
   .label { @apply text-[11px] font-semibold tracking-normal text-slate-500 dark:text-slate-400; }

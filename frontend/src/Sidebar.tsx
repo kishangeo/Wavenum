@@ -216,9 +216,9 @@ export default function Sidebar() {
       {active && (
         <details open className="mt-1">
           <summary className="label cursor-pointer">Processing pipeline</summary>
-          <ol className="mt-1 space-y-1">
+          <ol className="mt-1 divide-y divide-slate-200 overflow-hidden rounded-xl bg-white shadow-sm shadow-black/5 dark:divide-slate-800 dark:bg-slate-900">
             {active.pipeline.map((step, i) => (
-              <li key={step.id} className="card flex items-center gap-1 !p-1 text-xs">
+              <li key={step.id} className="flex items-center gap-1.5 px-2 py-1.5 text-xs">
                 <input type="checkbox" checked={step.enabled} title="Enable / disable"
                   onChange={e => st.setPipeline(active.id, active.pipeline.map(s => (s.id === step.id ? { ...s, enabled: e.target.checked } : s)))} />
                 <span className={`flex-1 truncate ${step.enabled ? '' : 'text-slate-400 line-through'}`}>{i + 1}. {STEP_LABEL[step.type]}</span>
