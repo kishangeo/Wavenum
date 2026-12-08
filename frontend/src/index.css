@@ -18,8 +18,10 @@ select { @apply bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-200; }
 table, .tabular { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; } }
 body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, 'Helvetica Neue', sans-serif; -webkit-font-smoothing: antialiased; @apply bg-slate-100 text-[#1d1d1f] dark:bg-slate-950 dark:text-slate-200 text-sm; }
+.glass-bar { -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); @apply bg-white/75 dark:bg-slate-900/75; }
 .glass { -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); @apply sticky top-0 z-20 bg-white/75 dark:bg-slate-900/75; }
-@media (prefers-reduced-transparency: reduce) { .glass { -webkit-backdrop-filter: none; backdrop-filter: none; @apply bg-white dark:bg-slate-900; } }
+@media (prefers-reduced-transparency: reduce) { .glass-bar { -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); @apply bg-white/75 dark:bg-slate-900/75; }
+.glass { -webkit-backdrop-filter: none; backdrop-filter: none; @apply bg-white dark:bg-slate-900; } }
 
 @layer components {
   .btn { @apply transition-colors active:translate-y-px disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 rounded-lg px-3 py-1 text-xs font-medium border border-slate-200 bg-white shadow-xs shadow-black/5 hover:border-slate-400 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700; }

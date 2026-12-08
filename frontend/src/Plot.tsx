@@ -210,9 +210,11 @@ export default function Plot() {
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 px-2 py-1 dark:border-slate-800">
-        {(['overlay', 'stacked'] as const).map(m => (
-          <button key={m} className={`btn ${st.plotMode === m ? 'btn-primary' : ''}`} onClick={() => st.set({ plotMode: m })}>{m === 'overlay' ? 'Overlay' : 'Stacked'}</button>
-        ))}
+        <div className="flex gap-0.5 rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800">
+          {(['overlay', 'stacked'] as const).map(m => (
+            <button key={m} aria-pressed={st.plotMode === m} className={`rounded-md px-3 py-0.5 text-xs font-medium transition-colors ${st.plotMode === m ? 'bg-white text-slate-900 shadow-sm shadow-black/10 dark:bg-slate-600 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`} onClick={() => st.set({ plotMode: m })}>{m === 'overlay' ? 'Overlay' : 'Stacked'}</button>
+          ))}
+        </div>
         <label className="ml-2 flex items-center gap-1 text-xs"><input type="checkbox" checked={st.showBaseline} onChange={e => st.set({ showBaseline: e.target.checked })} /> Show baseline</label>
         <div className="flex-1" />
         <Curves />
