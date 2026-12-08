@@ -46,3 +46,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI 
 .slider:focus-visible { outline: none; }
 .slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgb(10 132 255 / 0.5), 0 2px 4px rgb(0 0 0 / 0.2); }
 .slider:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px rgb(10 132 255 / 0.5), 0 2px 4px rgb(0 0 0 / 0.2); }
+
+/* Experiment: Apple-style pop-up menus, with a small up/down chevron instead of the Windows arrow. */
+select.field { -webkit-appearance: none; appearance: none; padding-right: 1.75rem; background-repeat: no-repeat; background-position: right 0.5rem center; background-size: 10px 14px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E"); }
+select.field[multiple] { background-image: none; padding-right: 0.5rem; }
