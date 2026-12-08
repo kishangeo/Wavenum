@@ -109,7 +109,7 @@ export default function Sidebar() {
       <label
         onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
         onDrop={e => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files) }}
-        className={`flex cursor-pointer flex-col items-center rounded border-2 border-dashed p-3 text-center text-xs ${over ? 'border-teal-500 bg-teal-500/10' : 'border-slate-300 dark:border-slate-700'}`}>
+        className={`flex cursor-pointer flex-col items-center rounded-xl border-2 border-dashed p-3 text-center text-xs ${over ? 'border-teal-500 bg-teal-500/10' : 'border-slate-300 dark:border-slate-700'}`}>
         <span className="font-medium">Drop spectra here or click to browse</span>
         <span className="text-slate-500">text · xlsx · JCAMP · SPC · SPA · OPUS · WDF · ASP · XRDML · RAS · UXD · CIF · specDB .mat</span>
         <span className="text-slate-500">loads as <b>{TECH[st.technique].label}</b> — switch technique first if needed</span>
@@ -175,7 +175,7 @@ export default function Sidebar() {
       <ul className="space-y-1">
         {mine.map(s => (
           <li key={s.id} onClick={() => st.set({ activeId: s.id })}
-            className={`flex items-center gap-1 rounded border px-1 py-0.5 ${s.id === st.activeId ? 'border-teal-500 bg-teal-500/10' : 'border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            className={`flex items-center gap-1 rounded-md border px-1 py-0.5 ${s.id === st.activeId ? 'border-transparent bg-teal-500/15 dark:bg-teal-500/25' : 'border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
             <input type="checkbox" title="Show / hide" checked={s.visible} onClick={e => e.stopPropagation()} onChange={e => st.patch(s.id, { visible: e.target.checked })} />
             <input type="color" title="Colour" value={s.color} onClick={e => e.stopPropagation()} onChange={e => st.patch(s.id, { color: e.target.value })} className="h-5 w-5 shrink-0 cursor-pointer border-0 bg-transparent p-0" />
             <input className="min-w-0 flex-1 bg-transparent text-xs outline-none focus-visible:underline" aria-label="Rename spectrum" title="Rename" value={s.name} onChange={e => st.patch(s.id, { name: e.target.value })} />

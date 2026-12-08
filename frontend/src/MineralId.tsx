@@ -130,7 +130,7 @@ export default function MineralId() {
   const weight = (i: number, label: string) => (
     <label className="block text-xs">
       <span className="flex justify-between"><span>{label}</span><span className="tabular-nums text-slate-500">{w[i].toFixed(2)}</span></span>
-      <input type="range" className="w-full accent-teal-600" min={0} max={1} step={0.05} value={w[i]} onChange={e => setW(w.map((v, k) => (k === i ? +e.target.value : v)))} />
+      <input type="range" className="w-full accent-teal-700 dark:accent-teal-500" min={0} max={1} step={0.05} value={w[i]} onChange={e => setW(w.map((v, k) => (k === i ? +e.target.value : v)))} />
     </label>
   )
 

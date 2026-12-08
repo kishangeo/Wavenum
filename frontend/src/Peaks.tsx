@@ -123,7 +123,7 @@ export default function Peaks() {
   const slider = (label: string, v: number, set: (n: number) => void, min: number, max: number, step: number) => (
     <label className="block text-xs">
       <span className="flex justify-between"><span>{label}</span><span className="tabular-nums text-slate-500">{v}</span></span>
-      <input type="range" className="w-full accent-teal-600" min={min} max={max} step={step} value={v} onChange={e => { set(+e.target.value); setAuto(true) }} />
+      <input type="range" className="w-full accent-teal-700 dark:accent-teal-500" min={min} max={max} step={step} value={v} onChange={e => { set(+e.target.value); setAuto(true) }} />
     </label>
   )
 

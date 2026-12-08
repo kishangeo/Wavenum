@@ -72,7 +72,7 @@ export default function App() {
         <div className={`${plotCls} min-w-0 flex-1 bg-white dark:bg-[#1c1c1e]`}>
           {st.tab === 'dig' ? <DigitizerCanvas /> : st.tab === 'pca' ? <PcaCanvas /> : st.tab === 'map' ? <MapCanvas /> : <Plot />}
         </div>
-        <aside className={`${toolCls} w-full shrink-0 flex-col bg-slate-50 md:w-88 dark:bg-slate-950`}>
+        <aside className={`${toolCls} w-full shrink-0 flex-col bg-slate-100 md:w-88 dark:bg-slate-950`}>
           <nav role="tablist" aria-label="Tools" className="m-2 flex gap-0.5 rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800">
             {TABS.map(([id, label]) => (
               <button key={id} role="tab" aria-selected={st.tab === id} onClick={() => st.set({ tab: id })}

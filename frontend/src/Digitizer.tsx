@@ -161,7 +161,7 @@ export default function DigitizerPanel() {
           <span className="text-slate-500">{d.color ? `${d.curve.length} points` : 'click the curve'}</span>
         </div>
         <label className="block">Colour tolerance: {d.tol}
-          <input type="range" className="w-full accent-teal-600" min={5} max={200} value={d.tol} onChange={e => d.set({ tol: +e.target.value })} />
+          <input type="range" className="w-full accent-teal-700 dark:accent-teal-500" min={5} max={200} value={d.tol} onChange={e => d.set({ tol: +e.target.value })} />
         </label>
         <button className="btn btn-primary w-full" disabled={!ready} onClick={send}>Send to workspace</button>
       </div>
