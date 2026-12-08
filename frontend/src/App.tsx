@@ -58,14 +58,14 @@ export default function App() {
           </a>
         )}
         {inTauri && <UpdateCheck />}
-        <button className="btn" onClick={() => st.set({ help: true })}>Help</button>
+        <button className="btn btn-plain" onClick={() => st.set({ help: true })}>Help</button>
         <div className="order-last flex w-full gap-0.5 rounded-lg bg-slate-100 p-0.5 sm:order-none sm:w-auto dark:bg-slate-800">
           {(Object.keys(TECH) as Technique[]).map(t => (
             <button key={t} aria-pressed={st.technique === t} onClick={() => st.setTechnique(t)}
               className={`flex-1 rounded-md px-3 py-1 text-xs sm:flex-none font-medium transition-colors ${st.technique === t ? 'bg-white text-slate-900 shadow-sm shadow-black/10 dark:bg-slate-600 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>{TECH[t].label}</button>
           ))}
         </div>
-        <button className="btn" aria-label={st.dark ? 'Light theme' : 'Dark theme'} onClick={() => st.set({ dark: !st.dark })}>{st.dark ? <><SunIcon /><span className="hidden sm:inline"> Light</span></> : <><MoonIcon /><span className="hidden sm:inline"> Dark</span></>}</button>
+        <button className="btn btn-plain" aria-label={st.dark ? 'Light theme' : 'Dark theme'} onClick={() => st.set({ dark: !st.dark })}>{st.dark ? <><SunIcon /><span className="hidden sm:inline"> Light</span></> : <><MoonIcon /><span className="hidden sm:inline"> Dark</span></>}</button>
       </header>
       <div className="flex min-h-0 flex-1 gap-px bg-slate-200 dark:bg-slate-800">
         <div className={`${sideCls} w-full min-w-0 shrink-0 md:w-72`}><Sidebar /></div>
@@ -128,7 +128,7 @@ function UpdateCheck() {
       title={`Wavenum ${state} is available. Opens the Microsoft Store to update.`}>Update to v{state}</a>
   )
   return (
-    <button className="btn" onClick={check} disabled={state === 'checking'} aria-live="polite"
+    <button className="btn btn-plain" onClick={check} disabled={state === 'checking'} aria-live="polite"
       title="Check whether a newer version of Wavenum is available">
       {state === 'checking' ? 'Checking…' : state === 'latest' ? 'Up to date' : state === 'error' ? 'Offline: retry' : 'Check for updates'}
     </button>
