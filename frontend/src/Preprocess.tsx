@@ -1,11 +1,12 @@
 // Preprocess tab: live parameter editors, presets, batch apply. Author: Kishan Tiwari
+import type React from 'react'
 import { STEP_LABEL, download, useActive, useStore, type Step } from './store'
 
 function Slider(p: { label: string; value: number; min: number; max: number; step: number; fmt?: (v: number) => string; on: (v: number) => void }) {
   return (
     <label className="block text-xs">
       <span className="flex justify-between"><span>{p.label}</span><span className="tabular-nums text-slate-500">{p.fmt ? p.fmt(p.value) : p.value}</span></span>
-      <input type="range" className="w-full accent-teal-700 dark:accent-teal-500" min={p.min} max={p.max} step={p.step} value={p.value} onChange={e => p.on(+e.target.value)} />
+      <input type="range" className="slider w-full" style={{ '--p': `${((p.value) - (p.min)) / ((p.max) - (p.min)) * 100}%` } as React.CSSProperties} min={p.min} max={p.max} step={p.step} value={p.value} onChange={e => p.on(+e.target.value)} />
     </label>
   )
 }
