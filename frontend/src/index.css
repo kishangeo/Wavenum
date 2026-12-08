@@ -70,3 +70,7 @@ details[open] > summary.label::after { transform: translateY(-2px) rotate(45deg)
 
 /* Experiment: row actions (move, delete) fade in on hover or keyboard focus, as in macOS lists. Touch screens always show them. */
 @media (hover: hover) { li .row-act { opacity: 0; transition: opacity 0.15s; } li:hover .row-act, li:focus-within .row-act { opacity: 1; } }
+
+/* Experiment: macOS focus halo on fields and buttons, a soft 3px blue glow instead of a hard outline. */
+:where(.field, .btn, select):focus-visible { outline: none; border-color: #0a84ff; box-shadow: 0 0 0 3px rgb(10 132 255 / 0.35); }
+:where(.field):focus { outline: none; border-color: #0a84ff; box-shadow: 0 0 0 3px rgb(10 132 255 / 0.35); }
