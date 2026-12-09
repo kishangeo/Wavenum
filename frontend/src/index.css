@@ -89,3 +89,7 @@ input[type=color]::-moz-color-swatch { border: 0; border-radius: 9999px; }
 /* Experiment: thin rounded scrollbars on a clear track, closer to macOS than the wide Windows bars. */
 * { scrollbar-width: thin; scrollbar-color: rgb(0 0 0 / 0.25) transparent; }
 .dark * { scrollbar-color: rgb(255 255 255 / 0.25) transparent; }
+
+/* Experiment: plain number fields without the Windows spin arrows; the arrow keys still step the value. */
+input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
