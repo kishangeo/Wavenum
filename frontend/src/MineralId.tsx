@@ -1,4 +1,5 @@
 // Mineral ID tab: libraries, browsing, matching, cross-technique identification. Author: Kishan Tiwari
+import type React from 'react'
 import { useEffect, useState } from 'react'
 import { XIcon } from './icons'
 import { TECH, api, appConfig, inTauri, dataOf, useActive, useStore, type Lib, type Match, type Mixture, type Technique } from './store'
@@ -130,7 +131,7 @@ export default function MineralId() {
   const weight = (i: number, label: string) => (
     <label className="block text-xs">
       <span className="flex justify-between"><span>{label}</span><span className="tabular-nums text-slate-500">{w[i].toFixed(2)}</span></span>
-      <input type="range" className="w-full accent-teal-600" min={0} max={1} step={0.05} value={w[i]} onChange={e => setW(w.map((v, k) => (k === i ? +e.target.value : v)))} />
+      <input type="range" className="slider w-full" style={{ '--p': `${((w[i]) - (0)) / ((1) - (0)) * 100}%` } as React.CSSProperties} min={0} max={1} step={0.05} value={w[i]} onChange={e => setW(w.map((v, k) => (k === i ? +e.target.value : v)))} />
     </label>
   )
 

@@ -69,10 +69,10 @@ export default function McFit({ a, profile, range }: { a: Spectrum; profile: str
   useEffect(() => {
     if (!ref.current) return
     if (!mc || !kept.length) { Plotly.purge(ref.current); return }
-    const fg = st.dark ? '#cbd5e1' : '#334155'
+    const fg = st.dark ? '#e5e5ea' : '#3a3a3c'
     const ax = { color: fg, gridcolor: st.dark ? '#1e293b' : '#e2e8f0', zeroline: false }
     Plotly.react(ref.current, [{
-      type: 'histogram', x: kept.map(r => r.table[peak]?.[param]), marker: { color: '#0d9488' }, nbinsx: 20,
+      type: 'histogram', x: kept.map(r => r.table[peak]?.[param]), marker: { color: '#0071e3' }, nbinsx: 20,
       hovertemplate: '%{x}<br>%{y} runs<extra></extra>',
     }], {
       paper_bgcolor: 'transparent', plot_bgcolor: 'transparent', font: { size: 10, color: fg }, height: 170,

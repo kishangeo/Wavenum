@@ -38,10 +38,10 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-200 bg-white px-4 py-2 dark:border-slate-800 dark:bg-slate-900">
+      <header className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 glass border-b border-black/10 px-4 py-2 dark:border-white/10">
         <h1 className="flex items-center gap-1.5 text-base font-bold tracking-tight"><img src="/logo.svg" alt="" width={24} height={24} className="h-6 w-6" />Wave<span className="-ml-1.5 text-teal-600 dark:text-teal-400">num</span></h1>
         <a href="https://github.com/kishangeo/Wavenum/releases" target="_blank" rel="noopener noreferrer" title="Release notes"
-          className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] dark:bg-slate-800 text-slate-500 hover:text-teal-600 dark:border-slate-700">v{__APP_VERSION__}</a>
+          className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium tabular-nums dark:bg-slate-800 text-slate-500 hover:text-teal-600 dark:border-slate-700">v{__APP_VERSION__}</a>
         <span className="hidden text-xs text-slate-500 xl:inline">spectral processing · peak analysis · mineral identification</span>
         <span className="hidden text-xs text-slate-500 md:inline">· created by <a href="https://kishangeo.github.io/" target="_blank" rel="noopener noreferrer" className="font-medium text-teal-600 underline-offset-2 hover:underline dark:text-teal-400">Kishan Tiwari</a></span>
         <div className="flex-1" />
@@ -58,28 +58,28 @@ export default function App() {
           </a>
         )}
         {inTauri && <UpdateCheck />}
-        <button className="btn" onClick={() => st.set({ help: true })}>Help</button>
+        <button className="btn btn-plain" onClick={() => st.set({ help: true })}>Help</button>
         <div className="order-last flex w-full gap-0.5 rounded-lg bg-slate-100 p-0.5 sm:order-none sm:w-auto dark:bg-slate-800">
           {(Object.keys(TECH) as Technique[]).map(t => (
             <button key={t} aria-pressed={st.technique === t} onClick={() => st.setTechnique(t)}
-              className={`flex-1 rounded-md px-3 py-1 text-xs sm:flex-none font-medium transition-colors ${st.technique === t ? 'bg-white text-teal-700 shadow-xs shadow-slate-900/10 dark:bg-slate-950 dark:text-teal-300' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'}`}>{TECH[t].label}</button>
+              className={`flex-1 rounded-md px-3 py-1 text-xs sm:flex-none font-medium transition-colors ${st.technique === t ? 'bg-white text-slate-900 shadow-sm shadow-black/10 dark:bg-slate-600 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>{TECH[t].label}</button>
           ))}
         </div>
-        <button className="btn" aria-label={st.dark ? 'Light theme' : 'Dark theme'} onClick={() => st.set({ dark: !st.dark })}>{st.dark ? <><SunIcon /><span className="hidden sm:inline"> Light</span></> : <><MoonIcon /><span className="hidden sm:inline"> Dark</span></>}</button>
+        <button className="btn btn-plain" aria-label={st.dark ? 'Light theme' : 'Dark theme'} onClick={() => st.set({ dark: !st.dark })}>{st.dark ? <><SunIcon /><span className="hidden sm:inline"> Light</span></> : <><MoonIcon /><span className="hidden sm:inline"> Dark</span></>}</button>
       </header>
       <div className="flex min-h-0 flex-1 gap-px bg-slate-200 dark:bg-slate-800">
         <div className={`${sideCls} w-full min-w-0 shrink-0 md:w-72`}><Sidebar /></div>
-        <div className={`${plotCls} min-w-0 flex-1 bg-white dark:bg-[#0b1220]`}>
+        <div className={`${plotCls} min-w-0 flex-1 bg-white dark:bg-[#1c1c1e]`}>
           {st.tab === 'dig' ? <DigitizerCanvas /> : st.tab === 'pca' ? <PcaCanvas /> : st.tab === 'map' ? <MapCanvas /> : <Plot />}
         </div>
-        <aside className={`${toolCls} w-full shrink-0 flex-col bg-slate-50 md:w-88 dark:bg-slate-950`}>
-          <nav role="tablist" aria-label="Tools" className="flex gap-0.5 border-b border-slate-200 bg-white px-1 dark:border-slate-800 dark:bg-slate-900">
+        <aside className={`${toolCls} w-full shrink-0 flex-col bg-slate-100 md:w-88 dark:bg-slate-950`}>
+          <nav role="tablist" aria-label="Tools" className="m-2 flex gap-0.5 rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800">
             {TABS.map(([id, label]) => (
               <button key={id} role="tab" aria-selected={st.tab === id} onClick={() => st.set({ tab: id })}
-                className={`flex-1 whitespace-nowrap px-0.5 py-2 text-[11px] font-medium transition-colors sm:px-1 sm:text-xs border-b-2 ${st.tab === id ? 'border-teal-600 text-teal-700 dark:border-teal-400 dark:text-teal-300' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}>{label}</button>
+                className={`flex-auto whitespace-nowrap rounded-md px-1 py-1 text-[11px] font-medium transition-colors sm:px-1 sm:text-xs ${st.tab === id ? 'bg-white text-slate-900 shadow-sm shadow-black/10 dark:bg-slate-600 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>{label}</button>
             ))}
           </nav>
-          <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          <div key={st.tab} className="fade-in min-h-0 flex-1 overflow-y-auto p-2">
             {st.tab === 'pre' && <Preprocess />}
             {st.tab === 'peaks' && <Peaks />}
             {st.tab === 'id' && <MineralId />}
@@ -89,16 +89,18 @@ export default function App() {
           </div>
         </aside>
       </div>
-      <nav className="flex border-t border-slate-200 xl:hidden dark:border-slate-800" aria-label="Panels">
-        {([['data', 'Data'], ['plot', 'Plot'], ['tools', 'Tools']] as const).map(([id, label]) => (
+      <nav className="glass-bar flex border-t border-black/10 xl:hidden dark:border-white/10" aria-label="Panels">
+        {([['data', 'Data', 'M4 6h16M4 12h16M4 18h10'], ['plot', 'Plot', 'M3 17l4-6 3 4 4-10 3 8 4-3'], ['tools', 'Tools', 'M4 7h9m4 0h3M4 17h3m4 0h9M15 4v6M9 14v6']] as const).map(([id, label, d]) => (
           <button key={id} onClick={() => setPane(id)} aria-pressed={pane === id}
-            className={`flex-1 py-2 text-sm font-medium ${id === 'plot' ? 'md:hidden' : ''} ${pane === id ? 'text-teal-600 dark:text-teal-400' : id === 'tools' && pane === 'plot' ? 'text-slate-500 md:text-teal-600 md:dark:text-teal-400' : 'text-slate-500'} ${pane === id ? 'bg-teal-50 dark:bg-teal-950' : ''}`}>{label}</button>
+            className={`flex flex-1 flex-col items-center gap-0.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] text-[10px] font-medium ${id === 'plot' ? 'md:hidden' : ''} ${pane === id ? 'text-teal-600 dark:text-teal-400' : id === 'tools' && pane === 'plot' ? 'text-slate-500 md:text-teal-600 md:dark:text-teal-400' : 'text-slate-500'}`}><svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>{label}</button>
         ))}
       </nav>
       {st.help && <Help version={__APP_VERSION__} onClose={() => st.set({ help: false })} />}
       {st.error && (
         <button type="button" role="alert" aria-live="assertive" title="Dismiss" onClick={() => st.set({ error: null })}
-          className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 cursor-pointer rounded bg-slate-900 px-3 py-2 text-xs text-white shadow-lg dark:bg-slate-100 dark:text-slate-900">{st.error}</button>
+          className="glass-bar fixed bottom-[4.5rem] left-1/2 z-50 flex max-w-[min(32rem,calc(100vw-1.5rem))] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-2xl px-3.5 py-2.5 text-left text-xs shadow-xl ring-1 shadow-black/15 ring-black/10 xl:bottom-4 dark:ring-white/10">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-[#ff3b30] dark:text-[#ff453a]" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 5h2v7h-2V7Zm0 9h2v2h-2v-2Z" /></svg>
+            <span className="min-w-0 break-words">{st.error}</span></button>
       )}
       {!inTauri && <Analytics />}
     </div>
@@ -128,7 +130,7 @@ function UpdateCheck() {
       title={`Wavenum ${state} is available. Opens the Microsoft Store to update.`}>Update to v{state}</a>
   )
   return (
-    <button className="btn" onClick={check} disabled={state === 'checking'} aria-live="polite"
+    <button className="btn btn-plain" onClick={check} disabled={state === 'checking'} aria-live="polite"
       title="Check whether a newer version of Wavenum is available">
       {state === 'checking' ? 'Checking…' : state === 'latest' ? 'Up to date' : state === 'error' ? 'Offline: retry' : 'Check for updates'}
     </button>
@@ -144,8 +146,8 @@ function Help({ version, onClose }: { version: string; onClose: () => void }) {
     return () => removeEventListener('keydown', k)
   }, [onClose])
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overscroll-contain" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="User manual" className="flex h-full max-h-[95vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg bg-white shadow-xl dark:bg-slate-900" onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm overscroll-contain" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="User manual" className="flex h-full max-h-[95vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-slate-900" onClick={e => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
           <span className="flex-1 text-sm font-semibold">Wavenum user manual · v{version}</span>
           <button className="btn btn-primary" onClick={() => frame?.contentWindow?.print()}>Save as PDF / print</button>

@@ -109,8 +109,9 @@ export default function Sidebar() {
       <label
         onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
         onDrop={e => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files) }}
-        className={`flex cursor-pointer flex-col items-center rounded border-2 border-dashed p-3 text-center text-xs ${over ? 'border-teal-500 bg-teal-500/10' : 'border-slate-300 dark:border-slate-700'}`}>
-        <span className="font-medium">Drop spectra here or click to browse</span>
+        className={`flex cursor-pointer flex-col items-center gap-0.5 rounded-xl border border-dashed p-3 text-center text-xs transition-colors ${over ? 'border-teal-500 bg-teal-500/10' : 'border-slate-300 bg-white hover:border-teal-500 dark:border-slate-700 dark:bg-slate-900'}`}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="mb-1 size-7 text-teal-700 dark:text-teal-500" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15V4m-4 4 4-4 4 4M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /></svg>
+        <span className="text-[13px] font-semibold">Drop spectra here or click to browse</span>
         <span className="text-slate-500">text · xlsx · JCAMP · SPC · SPA · OPUS · WDF · ASP · XRDML · RAS · UXD · CIF · specDB .mat</span>
         <span className="text-slate-500">loads as <b>{TECH[st.technique].label}</b> — switch technique first if needed</span>
         <input type="file" multiple className="hidden" onChange={e => { if (e.target.files) upload(e.target.files); e.target.value = '' }} />
@@ -175,11 +176,11 @@ export default function Sidebar() {
       <ul className="space-y-1">
         {mine.map(s => (
           <li key={s.id} onClick={() => st.set({ activeId: s.id })}
-            className={`flex items-center gap-1 rounded border px-1 py-0.5 ${s.id === st.activeId ? 'border-teal-500 bg-teal-500/10' : 'border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            className={`flex items-center gap-1 rounded-md border px-1 py-0.5 ${s.id === st.activeId ? 'border-transparent bg-teal-500/15 dark:bg-teal-500/25' : 'border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
             <input type="checkbox" title="Show / hide" checked={s.visible} onClick={e => e.stopPropagation()} onChange={e => st.patch(s.id, { visible: e.target.checked })} />
-            <input type="color" title="Colour" value={s.color} onClick={e => e.stopPropagation()} onChange={e => st.patch(s.id, { color: e.target.value })} className="h-5 w-5 shrink-0 cursor-pointer border-0 bg-transparent p-0" />
+            <input type="color" title="Colour" value={s.color} onClick={e => e.stopPropagation()} onChange={e => st.patch(s.id, { color: e.target.value })} className="mx-0.5 shrink-0" />
             <input className="min-w-0 flex-1 bg-transparent text-xs outline-none focus-visible:underline" aria-label="Rename spectrum" title="Rename" value={s.name} onChange={e => st.patch(s.id, { name: e.target.value })} />
-            <button title="Delete" className="px-1 text-slate-400 hover:text-rose-500" onClick={e => { e.stopPropagation(); st.remove(s.id) }}><XIcon /></button>
+            <button title="Delete" className="row-act px-1 text-slate-400 hover:text-rose-500" onClick={e => { e.stopPropagation(); st.remove(s.id) }}><XIcon /></button>
           </li>
         ))}
       </ul>
@@ -216,15 +217,15 @@ export default function Sidebar() {
       {active && (
         <details open className="mt-1">
           <summary className="label cursor-pointer">Processing pipeline</summary>
-          <ol className="mt-1 space-y-1">
+          <ol className="mt-1 divide-y divide-slate-200 overflow-hidden rounded-xl bg-white shadow-sm shadow-black/5 dark:divide-slate-800 dark:bg-slate-900">
             {active.pipeline.map((step, i) => (
-              <li key={step.id} className="card flex items-center gap-1 !p-1 text-xs">
+              <li key={step.id} className="flex items-center gap-1.5 px-2 py-1.5 text-xs">
                 <input type="checkbox" checked={step.enabled} title="Enable / disable"
                   onChange={e => st.setPipeline(active.id, active.pipeline.map(s => (s.id === step.id ? { ...s, enabled: e.target.checked } : s)))} />
                 <span className={`flex-1 truncate ${step.enabled ? '' : 'text-slate-400 line-through'}`}>{i + 1}. {STEP_LABEL[step.type]}</span>
-                <button className="px-0.5 hover:text-teal-500" title="Move up" onClick={() => move(i, -1)}><UpIcon className="h-3 w-3" /></button>
-                <button className="px-0.5 hover:text-teal-500" title="Move down" onClick={() => move(i, 1)}><DownIcon className="h-3 w-3" /></button>
-                <button className="px-0.5 text-slate-400 hover:text-rose-500" title="Remove step" onClick={() => st.setPipeline(active.id, active.pipeline.filter(s => s.id !== step.id))}><XIcon className="h-3 w-3" /></button>
+                <button className="row-act px-0.5 hover:text-teal-500" title="Move up" onClick={() => move(i, -1)}><UpIcon className="h-3 w-3" /></button>
+                <button className="row-act px-0.5 hover:text-teal-500" title="Move down" onClick={() => move(i, 1)}><DownIcon className="h-3 w-3" /></button>
+                <button className="row-act px-0.5 text-slate-400 hover:text-rose-500" title="Remove step" onClick={() => st.setPipeline(active.id, active.pipeline.filter(s => s.id !== step.id))}><XIcon className="h-3 w-3" /></button>
               </li>
             ))}
           </ol>

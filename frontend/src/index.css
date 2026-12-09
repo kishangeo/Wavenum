@@ -1,20 +1,95 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Experiment: Apple-inspired look. Teal is remapped to Apple system blue, slate to Apple's neutral greys. */
+@theme {
+  --color-teal-50:#eaf3ff; --color-teal-100:#d6e8ff; --color-teal-200:#add1ff; --color-teal-300:#7ab6ff; --color-teal-400:#409cff;
+  --color-teal-500:#0a84ff; --color-teal-600:#0066cc; --color-teal-700:#0071e3; --color-teal-800:#0058b0; --color-teal-900:#004a94;
+  --color-slate-50:#f9f9fb; --color-slate-100:#f2f2f7; --color-slate-200:#e5e5ea; --color-slate-300:#d1d1d6; --color-slate-400:#aeaeb2;
+  --color-slate-500:#6e6e73; --color-slate-600:#48484a; --color-slate-700:#3a3a3c; --color-slate-800:#2c2c2e; --color-slate-900:#1c1c1e; --color-slate-950:#000000;
+}
+
 html, body, #root { height: 100%; }
 html { color-scheme: light; -webkit-tap-highlight-color: transparent; }
 html.dark { color-scheme: dark; }
 button, a, input, select, textarea { touch-action: manipulation; }
 :where(button, a, input, select, textarea, [tabindex]):focus-visible { @apply outline-2 outline-offset-1 outline-teal-500; }
 select { @apply bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-200; }
+input[type=checkbox], input[type=radio] { accent-color: #0071e3; }
+.dark input[type=checkbox], .dark input[type=radio] { accent-color: #0a84ff; }
 table, .tabular { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; } }
-body { font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', sans-serif; -webkit-font-smoothing: antialiased; @apply bg-slate-100/70 text-slate-800 dark:bg-slate-950 dark:text-slate-200 text-sm; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, 'Helvetica Neue', sans-serif; -webkit-font-smoothing: antialiased; @apply bg-slate-100 text-[#1d1d1f] dark:bg-slate-950 dark:text-slate-200 text-sm; }
+.glass-bar { -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); @apply bg-white/75 dark:bg-slate-900/75; }
+.glass { -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); @apply sticky top-0 z-20 bg-white/75 dark:bg-slate-900/75; }
+@media (prefers-reduced-transparency: reduce) { .glass-bar { -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); @apply bg-white/75 dark:bg-slate-900/75; }
+.glass { -webkit-backdrop-filter: none; backdrop-filter: none; @apply bg-white dark:bg-slate-900; } }
 
 @layer components {
-  .btn { @apply transition-colors active:translate-y-px disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium border border-slate-300/80 bg-white shadow-xs shadow-slate-900/5 hover:border-slate-400 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700; }
-  .btn-primary { @apply border-teal-800 bg-teal-700 text-white shadow-teal-900/20 hover:border-teal-900 hover:bg-teal-800 dark:border-teal-600 dark:bg-teal-700 dark:hover:bg-teal-800; }
-  .field { @apply transition-colors focus-visible:border-teal-500 w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900; }
-  .card { @apply rounded-lg border border-slate-200 bg-white p-2.5 shadow-xs shadow-slate-900/5 dark:border-slate-800 dark:bg-slate-900; }
-  .label { @apply text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400; }
+  .btn { @apply transition-colors active:translate-y-px disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 rounded-lg px-3 py-1 text-xs font-medium border border-slate-200 bg-white shadow-xs shadow-black/5 hover:border-slate-400 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700; }
+  .btn-primary { @apply rounded-full px-3.5 border-teal-800 bg-teal-700 text-white shadow-teal-900/20 hover:border-teal-900 hover:bg-teal-800 dark:border-teal-600 dark:bg-teal-700 dark:hover:bg-teal-800; }
+  .btn:disabled { @apply border-slate-200 bg-transparent text-slate-400 opacity-100 shadow-none hover:border-slate-200 hover:bg-transparent dark:border-slate-800 dark:bg-transparent dark:text-slate-600 dark:hover:bg-transparent; }
+  .btn-primary:disabled { @apply border-slate-200 bg-slate-200 text-slate-400 opacity-100 shadow-none dark:border-slate-800 dark:bg-slate-800 dark:text-slate-500; }
+  .btn-plain { @apply border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-black/5 dark:border-transparent dark:bg-transparent dark:hover:bg-white/10; }
+  .field { @apply transition-colors focus-visible:border-teal-500 w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900; }
+  .card { @apply rounded-xl border border-black/5 bg-white p-3 shadow-sm shadow-black/5 dark:border-slate-800 dark:bg-slate-900; }
+  .label { @apply text-[11px] font-semibold tracking-normal text-slate-500 dark:text-slate-400; }
 }
+
+/* Experiment: Apple-style slider. --p (0-100%) is the filled part, set inline by each slider. */
+.slider { -webkit-appearance: none; appearance: none; height: 20px; background: transparent; cursor: pointer; }
+.slider::-webkit-slider-runnable-track { height: 4px; border-radius: 9999px; background: linear-gradient(to right, #0071e3 var(--p, 0%), #d1d1d6 var(--p, 0%)); }
+.slider::-moz-range-track { height: 4px; border-radius: 9999px; background: #d1d1d6; }
+.slider::-moz-range-progress { height: 4px; border-radius: 9999px; background: #0071e3; }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 9999px; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 2px 4px rgb(0 0 0 / 0.2); }
+.slider::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 9999px; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 2px 4px rgb(0 0 0 / 0.2); }
+.dark .slider::-webkit-slider-runnable-track { background: linear-gradient(to right, #0a84ff var(--p, 0%), #3a3a3c var(--p, 0%)); }
+.dark .slider::-moz-range-track { background: #3a3a3c; }
+.dark .slider::-moz-range-progress { background: #0a84ff; }
+.slider:focus-visible { outline: none; }
+.slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgb(10 132 255 / 0.5), 0 2px 4px rgb(0 0 0 / 0.2); }
+.slider:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px rgb(10 132 255 / 0.5), 0 2px 4px rgb(0 0 0 / 0.2); }
+
+/* Experiment: Apple-style pop-up menus, with a small up/down chevron instead of the Windows arrow. */
+select.field { -webkit-appearance: none; appearance: none; padding-right: 1.75rem; background-repeat: no-repeat; background-position: right 0.5rem center; background-size: 10px 14px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E"); }
+select.field[multiple] { background-image: none; padding-right: 0.5rem; }
+
+/* Experiment: plot toolbar as a small frosted floating palette. */
+.js-plotly-plot .modebar { border-radius: 10px; padding: 2px 0; background: rgb(255 255 255 / 0.72) !important; -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 4px 12px rgb(0 0 0 / 0.08); }
+.dark .js-plotly-plot .modebar { background: rgb(44 44 46 / 0.72) !important; box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.1), 0 4px 12px rgb(0 0 0 / 0.3); }
+.js-plotly-plot .modebar-group { background: transparent !important; padding: 0 !important; }
+.js-plotly-plot .modebar-btn { border-radius: 6px; }
+.js-plotly-plot .modebar-btn:hover { background: rgb(0 113 227 / 0.1); }
+
+/* Experiment: disclosure rows with a right-hand chevron that turns down when open, as in Finder's sidebar. */
+summary.label { list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 2px 0; }
+summary.label::-webkit-details-marker { display: none; }
+summary.label::after { content: ''; width: 8px; height: 8px; margin-right: 4px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(-45deg); transition: transform 0.2s; opacity: 0.7; }
+details[open] > summary.label::after { transform: translateY(-2px) rotate(45deg); }
+
+/* Experiment: row actions (move, delete) fade in on hover or keyboard focus, as in macOS lists. Touch screens always show them. */
+@media (hover: hover) { li .row-act { opacity: 0; transition: opacity 0.15s; } li:hover .row-act, li:focus-within .row-act { opacity: 1; } }
+
+/* Experiment: macOS focus halo on fields and buttons, a soft 3px blue glow instead of a hard outline. */
+:where(.field, .btn, select):focus-visible { outline: none; border-color: #0a84ff; box-shadow: 0 0 0 3px rgb(10 132 255 / 0.35); }
+:where(.field):focus { outline: none; border-color: #0a84ff; box-shadow: 0 0 0 3px rgb(10 132 255 / 0.35); }
+
+/* Experiment: round colour wells instead of the square Windows colour box. */
+input[type=color] { -webkit-appearance: none; appearance: none; width: 1.125rem; height: 1.125rem; padding: 0; border: 0; border-radius: 9999px; background: transparent; cursor: pointer; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2), 0 1px 2px rgb(0 0 0 / 0.15); }
+input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type=color]::-webkit-color-swatch { border: 0; border-radius: 9999px; }
+input[type=color]::-moz-color-swatch { border: 0; border-radius: 9999px; }
+.dark input[type=color] { box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.25), 0 1px 2px rgb(0 0 0 / 0.4); }
+
+/* Experiment: tool panels fade in softly on tab change (off under reduced motion, see the rule near the top). */
+@keyframes fade-in { from { opacity: 0; transform: translateY(4px); } }
+.fade-in { animation: fade-in 0.2s ease-out; }
+
+/* Experiment: thin rounded scrollbars on a clear track, closer to macOS than the wide Windows bars. */
+* { scrollbar-width: thin; scrollbar-color: rgb(0 0 0 / 0.25) transparent; }
+.dark * { scrollbar-color: rgb(255 255 255 / 0.25) transparent; }
+
+/* Experiment: plain number fields without the Windows spin arrows; the arrow keys still step the value. */
+input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

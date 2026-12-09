@@ -39,7 +39,7 @@ export function curvesOf(st: S): Curve[] {
 export function figure(st: S, print: boolean) {
   const tech = TECH[st.technique]
   const dark = st.dark && !print
-  const fg = dark ? '#cbd5e1' : '#0f172a', grid = dark ? '#1e293b' : '#e2e8f0', bg = dark ? '#0b1220' : '#ffffff'
+  const fg = dark ? '#e5e5ea' : '#1d1d1f', grid = dark ? '#2c2c2e' : '#e5e5ea', bg = dark ? '#1c1c1e' : '#ffffff'
   const show = new Map(curvesOf(st).map(c => [c.key, c.shown]))
   const on = (k: string) => show.get(k) !== false
   const active = st.spectra.find(s => s.id === st.activeId && s.technique === st.technique)
@@ -104,7 +104,7 @@ export function figure(st: S, print: boolean) {
     .map(s => `${s.id}:${s.visible}:${JSON.stringify(s.pipeline.map(p => [p.enabled, p.params]))}:${s.peaks.length}:${s.fit?.r2 ?? ''}:${s.proc ? 1 : 0}`).join('|')
   const layout = {
     paper_bgcolor: bg, plot_bgcolor: bg, font: { family: st.fig.font, size: fontPx, color: fg },
-    modebar: { orientation: 'v', bgcolor: 'rgba(0,0,0,0)', color: fg + '80', activecolor: '#0d9488' }, margin: { l: 70, r: print || touch() ? 20 : 48, t: touch() ? 20 : 36, b: 55 }, showlegend: st.fig.legend && data.some(t => t.showlegend !== false),
+    modebar: { orientation: 'v', bgcolor: 'rgba(0,0,0,0)', color: fg + '80', activecolor: '#0071e3' }, margin: { l: 70, r: print || touch() ? 20 : 48, t: touch() ? 20 : 36, b: 55 }, showlegend: st.fig.legend && data.some(t => t.showlegend !== false),
     legend: { x: 1, xanchor: 'right', y: 1, bgcolor: 'rgba(0,0,0,0)' },
     hovermode: 'x', shapes, annotations,
     uirevision: `${st.technique}|${match ? 'mirror' : st.plotMode}|${st.showBaseline}|${st.hiddenCurves.join(',')}|${sig}`,
@@ -141,7 +141,7 @@ function Curves() {
   if (!curves.length) return null
   return (
     <div className="relative">
-      <button className="btn" onClick={() => setOpen(o => !o)} title="Choose what is drawn (and exported)">
+      <button className="btn btn-plain" onClick={() => setOpen(o => !o)} title="Choose what is drawn (and exported)">
         Curves ({curves.filter(c => c.shown).length}/{curves.length}) <ChevronDown className="h-3 w-3" />
       </button>
       {open && (
@@ -210,14 +210,16 @@ export default function Plot() {
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 px-2 py-1 dark:border-slate-800">
-        {(['overlay', 'stacked'] as const).map(m => (
-          <button key={m} className={`btn ${st.plotMode === m ? 'btn-primary' : ''}`} onClick={() => st.set({ plotMode: m })}>{m === 'overlay' ? 'Overlay' : 'Stacked'}</button>
-        ))}
+        <div className="flex gap-0.5 rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800">
+          {(['overlay', 'stacked'] as const).map(m => (
+            <button key={m} aria-pressed={st.plotMode === m} className={`rounded-md px-3 py-0.5 text-xs font-medium transition-colors ${st.plotMode === m ? 'bg-white text-slate-900 shadow-sm shadow-black/10 dark:bg-slate-600 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`} onClick={() => st.set({ plotMode: m })}>{m === 'overlay' ? 'Overlay' : 'Stacked'}</button>
+          ))}
+        </div>
         <label className="ml-2 flex items-center gap-1 text-xs"><input type="checkbox" checked={st.showBaseline} onChange={e => st.set({ showBaseline: e.target.checked })} /> Show baseline</label>
         <div className="flex-1" />
         <Curves />
-        <button className="btn" disabled={!active} onClick={() => active && download(`${active.name}_processed.csv`, toCsv(active, ','), 'text/csv')}>Data .csv</button>
-        <button className="btn" disabled={!active} onClick={() => active && download(`${active.name}_processed.txt`, toCsv(active, '\t'))}>Data .txt</button>
+        <button className="btn btn-plain" disabled={!active} onClick={() => active && download(`${active.name}_processed.csv`, toCsv(active, ','), 'text/csv')}>Data .csv</button>
+        <button className="btn btn-plain" disabled={!active} onClick={() => active && download(`${active.name}_processed.txt`, toCsv(active, '\t'))}>Data .txt</button>
         <FigureExport figure={print => figure(useStore.getState(), print)} filename={active?.name ?? 'wavenum'} />
       </div>
       <div className="relative min-h-0 flex-1">

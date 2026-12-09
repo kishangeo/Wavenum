@@ -9,11 +9,11 @@ import { TECH, api, dataOf, download, useStore } from './store'
 
 type Res = { scores: number[][]; explained: number[]; x: number[]; loadings: number[][]; clusters: number[] | null; names: string[]; colors: string[] }
 const usePca = create<{ res: Res | null; set: (r: Res | null) => void }>(set => ({ res: null, set: res => set({ res }) }))
-const GROUP = ['#0d9488', '#e11d48', '#2563eb', '#d97706', '#7c3aed', '#16a34a', '#db2777', '#0891b2']
+const GROUP = ['#007aff', '#ff3b30', '#34c759', '#ff9500', '#af52de', '#30b0c7', '#ff2d55', '#5856d6']
 
 // Scores and loadings figure; `print` gives the white publication theme (used by Figure export).
 function pcaFigure(res: Res, dark: boolean, technique: keyof typeof TECH, fig: ReturnType<typeof useStore.getState>['fig'], print: boolean) {
-  const fg = dark && !print ? '#cbd5e1' : '#0f172a', grid = dark && !print ? '#1e293b' : '#e2e8f0', bg = dark && !print ? '#0b1220' : '#ffffff'
+  const fg = dark && !print ? '#e5e5ea' : '#1d1d1f', grid = dark && !print ? '#2c2c2e' : '#e5e5ea', bg = dark && !print ? '#1c1c1e' : '#ffffff'
   const ax = { color: fg, gridcolor: grid, zerolinecolor: grid, showline: true, linecolor: fg, mirror: true, automargin: true, ticks: fig.ticks }
   const pct = (i: number) => `PC${i + 1} (${(res.explained[i] * 100).toFixed(1)}%)`
   const short = (n: string) => (n.length > 18 ? n.slice(0, 7) + '…' + n.slice(-10) : n)
@@ -30,7 +30,7 @@ function pcaFigure(res: Res, dark: boolean, technique: keyof typeof TECH, fig: R
     ...res.loadings.slice(0, 2).map((l, i) => ({ x: res.x, y: l, name: `PC${i + 1} loading`, xaxis: 'x2', yaxis: 'y2', line: { width: 1.3, color: GROUP[i + 1] } })),
   ]
   const layout = {
-    paper_bgcolor: bg, plot_bgcolor: bg, font: { family: fig.font, color: fg, size: ptToPx(fig.size) }, modebar: { orientation: 'v', bgcolor: 'rgba(0,0,0,0)', color: fg + '80', activecolor: '#0d9488' }, margin: { l: 70, r: print || touch() ? 30 : 48, t: 20, b: 50 },
+    paper_bgcolor: bg, plot_bgcolor: bg, font: { family: fig.font, color: fg, size: ptToPx(fig.size) }, modebar: { orientation: 'v', bgcolor: 'rgba(0,0,0,0)', color: fg + '80', activecolor: '#0071e3' }, margin: { l: 70, r: print || touch() ? 30 : 48, t: 20, b: 50 },
     showlegend: fig.legend, legend: { x: 1, xanchor: 'right', y: 0.36, bgcolor: 'rgba(0,0,0,0)' },
     xaxis: { ...ax, title: { text: pct(0) }, domain: [0, 1], anchor: 'y', range: pad(pc1) }, yaxis: { ...ax, title: { text: pct(1) }, domain: [0.5, 1], range: pad(pc2) },
     xaxis2: { ...ax, title: { text: TECH[technique].x }, anchor: 'y2', autorange: TECH[technique].reversed ? 'reversed' : true },

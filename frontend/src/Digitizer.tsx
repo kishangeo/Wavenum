@@ -1,4 +1,5 @@
 // Plot digitizer: calibrate 4 axis points on an image / PDF page, trace the curve by colour.
+import type React from 'react'
 // Author: Kishan Tiwari
 import { useEffect, useRef } from 'react'
 import { CheckIcon, CircleIcon } from './icons'
@@ -157,11 +158,11 @@ export default function DigitizerPanel() {
       <div className="card space-y-1.5 text-xs">
         <div className="label">3 · Trace curve</div>
         <div className="flex items-center gap-2">Curve colour
-          <span className="h-4 w-8 rounded border border-slate-400" style={{ background: d.color ? `rgb(${d.color.join(',')})` : 'transparent' }} />
+          <span className="size-[1.125rem] rounded-full border border-dashed border-slate-400 dark:border-slate-500" style={{ background: d.color ? `rgb(${d.color.join(',')})` : 'transparent' }} />
           <span className="text-slate-500">{d.color ? `${d.curve.length} points` : 'click the curve'}</span>
         </div>
         <label className="block">Colour tolerance: {d.tol}
-          <input type="range" className="w-full accent-teal-600" min={5} max={200} value={d.tol} onChange={e => d.set({ tol: +e.target.value })} />
+          <input type="range" className="slider w-full" style={{ '--p': `${((d.tol) - (5)) / ((200) - (5)) * 100}%` } as React.CSSProperties} min={5} max={200} value={d.tol} onChange={e => d.set({ tol: +e.target.value })} />
         </label>
         <button className="btn btn-primary w-full" disabled={!ready} onClick={send}>Send to workspace</button>
       </div>
