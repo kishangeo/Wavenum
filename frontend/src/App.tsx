@@ -23,7 +23,9 @@ export default function App() {
   useEffect(() => { api<Stats>('/stats').then(setStats).catch(() => {}) }, [])
   const ts = stats?.[st.technique]
   // below 1280 px not all three panels fit: phones show one panel, tablets the plot plus one side panel
-  const [pane, setPane] = useState<'data' | 'plot' | 'tools'>('plot')
+  const [pane, setPane] = useState<'data' | 'plot' | 'tools'>(() => (st.spectra.length ? 'plot' : 'data'))
+  const hasData = st.spectra.length > 0
+  useEffect(() => { if (hasData) setPane(p => (p === 'data' ? 'plot' : p)) }, [hasData])
   useEffect(() => { dispatchEvent(new Event('resize')) }, [pane])
   useEffect(() => { if (st.mapExample) setPane('tools') }, [st.mapExample]) // Plotly re-measures panels that became visible
   const sideCls = pane === 'data' ? 'flex' : 'hidden xl:flex'
@@ -76,7 +78,7 @@ export default function App() {
           <nav role="tablist" aria-label="Tools" className="m-2 flex gap-0.5 rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800">
             {TABS.map(([id, label]) => (
               <button key={id} role="tab" aria-selected={st.tab === id} onClick={() => st.set({ tab: id })}
-                className={`flex-auto whitespace-nowrap rounded-md px-1 py-1 text-[11px] font-medium transition-colors sm:px-1 sm:text-xs ${st.tab === id ? 'bg-white text-slate-900 shadow-sm shadow-black/10 dark:bg-slate-600 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>{label}</button>
+                className={`flex-auto whitespace-nowrap rounded-md px-1 py-2 text-[11px] md:py-1 font-medium transition-colors sm:px-1 sm:text-xs ${st.tab === id ? 'bg-white text-slate-900 shadow-sm shadow-black/10 dark:bg-slate-600 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>{label}</button>
             ))}
           </nav>
           <div key={st.tab} className="fade-in min-h-0 flex-1 overflow-y-auto p-2">

@@ -226,7 +226,7 @@ export default function Plot() {
         <div ref={ref} className="absolute inset-0" />
         {!st.spectra.some(s => s.technique === st.technique) && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-slate-400">
-            Drop {TECH[st.technique].label} spectra in the Data panel to begin
+            Load {TECH[st.technique].label} spectra from the Data panel to begin
           </div>
         )}
       </div>

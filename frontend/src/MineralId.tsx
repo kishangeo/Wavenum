@@ -92,6 +92,7 @@ export default function MineralId() {
         peaks: usePeaks && a.peaks.length ? a.peaks.map(p => [p.x, p.y]) : null,
       }))
       st.set({ matches: r.matches, mixture: r.mixture, selMatch: r.matches.length ? 0 : null })
+      requestAnimationFrame(() => document.getElementById('mi-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     } catch (e) { st.fail(e) } finally { setBusy('') }
   }
   // Same sample measured by several techniques: a phase supported by more than one is far more credible.
@@ -180,7 +181,7 @@ export default function MineralId() {
       <div className="card space-y-1.5">
         <div className="label">Matching engine</div>
         <label className="flex items-center justify-between gap-2 text-xs">Peak tolerance (± {tech.unit})
-          <input type="number" step={st.technique === 'xrd' ? 0.05 : 1} className="field !w-20" value={tol} onChange={e => setTol(+e.target.value)} />
+          <input type="number" step={st.technique === 'xrd' ? 0.05 : 1} className="field !w-20" value={tol} min={st.technique === 'xrd' ? 0.01 : 0.5} aria-invalid={!(tol > 0)} onChange={e => setTol(+e.target.value)} />
         </label>
         {st.technique === 'xrd' && (
           <label className="flex items-center justify-between gap-2 text-xs">Radiation
@@ -194,7 +195,9 @@ export default function MineralId() {
         </label>
         {st.technique !== 'xrd' && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Check for a 2-component mixture (NNLS)</label>}
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={usePeaks} onChange={e => setUsePeaks(e.target.checked)} /> Use my Peak Analyzer peaks ({a?.peaks.length ?? 0})</label>
-        <button className="btn btn-primary w-full" disabled={!a || !!busy || !mine.length} onClick={search}>{busy || 'Identify'}</button>
+        {!(tol > 0) && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Peak tolerance must be greater than 0.</p>}
+        <button className="btn btn-primary w-full" disabled={!a || !!busy || !mine.length || !(tol > 0)} onClick={search}>{busy || 'Identify'}</button>
+        {!a && <p className="text-center text-[11px] text-slate-500">Load a spectrum first: drop a file or open an example in the Data panel.</p>}
         {techsWithData.length > 1 && (
           <button className="btn w-full" disabled={!!busy} onClick={crossId} title="Matches one spectrum per technique and keeps phases found by more than one">
             Cross-technique ID ({techsWithData.map(t => TECH[t].label).join(' + ')})
@@ -226,7 +229,7 @@ export default function MineralId() {
       )}
 
       {st.matches.length > 0 && (
-        <ol className="space-y-1">
+        <ol id="mi-results" className="scroll-mt-2 space-y-1">
           {st.matches.map((m, i) => (
             <li key={i} onClick={() => st.set({ selMatch: i })}
               className={`card cursor-pointer !p-1.5 text-xs ${i === st.selMatch ? '!border-teal-500 bg-teal-500/10' : ''}`}>

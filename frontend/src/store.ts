@@ -189,6 +189,8 @@ export const useStore = create<State>((set, get) => {
     addSpectrum: (name, x, y, technique) => {
       const id = uid()
       const color = COLORS[get().spectra.length % COLORS.length]
+      const names = new Set(get().spectra.map(s => s.name))
+      for (let k = 2; names.has(name); k++) if (!names.has(`${name} (${k})`)) name = `${name} (${k})`
       set(st => ({
         spectra: [...st.spectra, { id, name, color, visible: true, technique: technique ?? st.technique, x, y, pipeline: defaultPipeline(x), peaks: [] }],
         activeId: id,

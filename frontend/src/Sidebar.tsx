@@ -24,10 +24,12 @@ export default function Sidebar() {
   const exHint = hint?.tech === st.technique ? hint.text : ''
   const setExHint = (text: string) => setHint(text ? { tech: useStore.getState().technique, text } : null)
 
+  const [loading, setLoading] = useState('')
   // Example files load exactly like a user's file: same parser, same column picker.
   const openExample = async (file: string) => {
     const ex = examples.find(e => e.file === file)
     if (!ex) return
+    setLoading(ex.title)
     try {
       const f = await exampleFile(ex.file)
       if (ex.digitizer) {
@@ -39,11 +41,12 @@ export default function Sidebar() {
       if (useStore.getState().technique !== ex.technique) st.setTechnique(ex.technique)
       setExHint(ex.learn)
       await upload([f])
-    } catch (e) { st.fail(e) }
+    } catch (e) { st.fail(e) } finally { setLoading('') }
   }
 
   const upload = async (files: FileList | File[]) => {
     for (const f of Array.from(files)) {
+      setLoading(f.name)
       try {
         if (f.name.toLowerCase().endsWith('.wavenum.json')) { st.loadSession(JSON.parse(await f.text())); continue }
         const fd = new FormData()
@@ -62,7 +65,7 @@ export default function Sidebar() {
         }
         else if (t.columns.length === 2) st.addSpectrum(name, t.data[0], t.data[1])
         else setPending(p => [...p, { name, ...t, xi: 0, yi: 1 }])
-      } catch (e) { st.fail(`${f.name}: ${e instanceof Error ? e.message : e}`) }
+      } catch (e) { st.fail(`${f.name}: ${e instanceof Error ? e.message : e}`) } finally { setLoading('') }
     }
   }
   const move = (i: number, d: number) => {
@@ -120,7 +123,7 @@ export default function Sidebar() {
       {examples.length > 0 && (
         <div className="space-y-1">
           <select className="field" value="" onChange={e => { const v = e.target.value; if (v.startsWith('map:')) st.set({ tab: 'map', mapExample: v.slice(4) }); else if (v) openExample(v) }} title="Load a bundled example file">
-            <option value="">Open an example file…</option>
+            <option value="">{loading ? `Loading ${loading}…` : 'Open an example file…'}</option>
             {(['raman', 'ftir', 'xrd'] as const).map(t => (
               <optgroup key={t} label={TECH[t].label}>
                 {examples.filter(e => e.technique === t && !e.map).map(e => <option key={e.file} value={e.file}>{e.title}</option>)}
@@ -172,7 +175,7 @@ export default function Sidebar() {
         )
       })}
 
-      <div className="label">Spectra ({mine.length}){others > 0 && <span className="normal-case"> · {others} in other techniques</span>}</div>
+      <div className="label" aria-live="polite">Spectra ({mine.length}){loading && <span className="font-normal text-teal-700 dark:text-teal-400"> · Loading {loading}…</span>}{others > 0 && <span className="normal-case"> · {others} in other techniques</span>}</div>
       <ul className="space-y-1">
         {mine.map(s => (
           <li key={s.id} onClick={() => st.set({ activeId: s.id })}

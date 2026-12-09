@@ -93,3 +93,7 @@ input[type=color]::-moz-color-swatch { border: 0; border-radius: 9999px; }
 /* Experiment: plain number fields without the Windows spin arrows; the arrow keys still step the value. */
 input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* FUA-010: larger checkboxes and radios, with a bigger size on touch screens. */
+input[type=checkbox], input[type=radio] { width: 15px; height: 15px; flex-shrink: 0; }
+@media (pointer: coarse) { input[type=checkbox], input[type=radio] { width: 20px; height: 20px; } }
