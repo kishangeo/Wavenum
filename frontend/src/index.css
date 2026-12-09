@@ -85,3 +85,7 @@ input[type=color]::-moz-color-swatch { border: 0; border-radius: 9999px; }
 /* Experiment: tool panels fade in softly on tab change (off under reduced motion, see the rule near the top). */
 @keyframes fade-in { from { opacity: 0; transform: translateY(4px); } }
 .fade-in { animation: fade-in 0.2s ease-out; }
+
+/* Experiment: thin rounded scrollbars on a clear track, closer to macOS than the wide Windows bars. */
+* { scrollbar-width: thin; scrollbar-color: rgb(0 0 0 / 0.25) transparent; }
+.dark * { scrollbar-color: rgb(255 255 255 / 0.25) transparent; }
