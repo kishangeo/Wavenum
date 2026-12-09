@@ -51,6 +51,8 @@ export default function MineralId() {
   useEffect(() => { appConfig().then(c => setReadOnly(c.read_only)) }, [])
   const [off, setOff] = useState<Set<string>>(new Set())  // deselected library ids
   const [tol, setTol] = useState(tech.tol)
+  const tolMax = +(tech.tol * 6).toFixed(2) // beyond ~6x the default window the blur flattens every spectrum
+  const tolOk = tol > 0 && tol <= tolMax
   const [w, setW] = useState([0.4, 0.2, 0.4])
   const [mixture, setMixture] = useState(false)
   const [autoBase, setAutoBase] = useState(true)
@@ -181,7 +183,7 @@ export default function MineralId() {
       <div className="card space-y-1.5">
         <div className="label">Matching engine</div>
         <label className="flex items-center justify-between gap-2 text-xs">Peak tolerance (± {tech.unit})
-          <input type="number" step={st.technique === 'xrd' ? 0.05 : 1} className="field !w-20" value={tol} min={st.technique === 'xrd' ? 0.01 : 0.5} aria-invalid={!(tol > 0)} onChange={e => setTol(+e.target.value)} />
+          <input type="number" step={st.technique === 'xrd' ? 0.05 : 1} className="field !w-20" value={tol} min={st.technique === 'xrd' ? 0.01 : 0.5} max={tolMax} aria-invalid={!tolOk} onChange={e => setTol(+e.target.value)} />
         </label>
         {st.technique === 'xrd' && (
           <label className="flex items-center justify-between gap-2 text-xs">Radiation
@@ -195,8 +197,8 @@ export default function MineralId() {
         </label>
         {st.technique !== 'xrd' && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Check for a 2-component mixture (NNLS)</label>}
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={usePeaks} onChange={e => setUsePeaks(e.target.checked)} /> Use my Peak Analyzer peaks ({a?.peaks.length ?? 0})</label>
-        {!(tol > 0) && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Peak tolerance must be greater than 0.</p>}
-        <button className="btn btn-primary w-full" disabled={!a || !!busy || !mine.length || !(tol > 0)} onClick={search}>{busy || 'Identify'}</button>
+        {!tolOk && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Peak tolerance must be greater than 0 and at most {tolMax} {tech.unit}.</p>}
+        <button className="btn btn-primary mt-2 w-full" disabled={!a || !!busy || !mine.length || !tolOk} onClick={search}>{busy || 'Identify'}</button>
         {!a && <p className="text-center text-[11px] text-slate-500">Load a spectrum first: drop a file or open an example in the Data panel.</p>}
         {techsWithData.length > 1 && (
           <button className="btn w-full" disabled={!!busy} onClick={crossId} title="Matches one spectrum per technique and keeps phases found by more than one">
