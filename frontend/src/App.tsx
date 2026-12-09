@@ -79,7 +79,7 @@ export default function App() {
                 className={`flex-auto whitespace-nowrap rounded-md px-1 py-1 text-[11px] font-medium transition-colors sm:px-1 sm:text-xs ${st.tab === id ? 'bg-white text-slate-900 shadow-sm shadow-black/10 dark:bg-slate-600 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>{label}</button>
             ))}
           </nav>
-          <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          <div key={st.tab} className="fade-in min-h-0 flex-1 overflow-y-auto p-2">
             {st.tab === 'pre' && <Preprocess />}
             {st.tab === 'peaks' && <Peaks />}
             {st.tab === 'id' && <MineralId />}
