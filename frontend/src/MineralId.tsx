@@ -197,8 +197,9 @@ export default function MineralId() {
         </label>
         {st.technique !== 'xrd' && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Check for a 2-component mixture (NNLS)</label>}
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={usePeaks} onChange={e => setUsePeaks(e.target.checked)} /> Use my Peak Analyzer peaks ({a?.peaks.length ?? 0})</label>
+        {!w.some(x => x > 0) && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Set at least one weight above 0.</p>}
         {!tolOk && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Peak tolerance must be greater than 0 and at most {tolMax} {tech.unit}.</p>}
-        <button className="btn btn-primary mt-2 w-full" disabled={!a || !!busy || !mine.length || !tolOk} onClick={search}>{busy || 'Identify'}</button>
+        <button className="btn btn-primary mt-2 w-full" disabled={!a || !!busy || !mine.length || !tolOk || !w.some(x => x > 0)} onClick={search}>{busy || 'Identify'}</button>
         {!a && <p className="text-center text-[11px] text-slate-500">Load a spectrum first: drop a file or open an example in the Data panel.</p>}
         {techsWithData.length > 1 && (
           <button className="btn w-full" disabled={!!busy} onClick={crossId} title="Matches one spectrum per technique and keeps phases found by more than one">
@@ -240,8 +241,8 @@ export default function MineralId() {
                 <span className="flex-1 truncate font-semibold">{m.name}</span>
                 <span className="tabular-nums font-semibold text-teal-600 dark:text-teal-400">{m.score.toFixed(1)}%</span>
               </div>
-              <div className="ml-6 truncate text-slate-500">{[m.formula, m.system].filter(Boolean).join(' · ') || '—'}</div>
-              <div className="ml-6 truncate text-[11px] text-slate-500">cos {m.cosine.toFixed(2)} · r {m.pearson.toFixed(2)} · peaks {(m.peak * 100).toFixed(0)}% · {m.library} {m.info}</div>
+              <div className="ml-6 break-words text-slate-500">{[m.formula, m.system].filter(Boolean).join(' · ') || '—'}</div>
+              <div className="ml-6 break-words text-[11px] text-slate-500">cos {m.cosine.toFixed(2)} · r {m.pearson.toFixed(2)} · peaks {(m.peak * 100).toFixed(0)}% · {m.library} {m.info}</div>
             </li>
           ))}
         </ol>

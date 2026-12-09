@@ -26,6 +26,15 @@ export default function App() {
   const [pane, setPane] = useState<'data' | 'plot' | 'tools'>(() => (st.spectra.length ? 'plot' : 'data'))
   const hasData = st.spectra.length > 0
   useEffect(() => { if (hasData) setPane(p => (p === 'data' ? 'plot' : p)) }, [hasData])
+  const [toolsSeen, setToolsSeen] = useState(false)
+  useEffect(() => { if (pane === 'tools') setToolsSeen(true) }, [pane])
+  // the data lives only in this tab: warn before a reload or close throws it away
+  useEffect(() => {
+    if (!hasData || inTauri) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    addEventListener('beforeunload', warn)
+    return () => removeEventListener('beforeunload', warn)
+  }, [hasData])
   useEffect(() => { dispatchEvent(new Event('resize')) }, [pane])
   useEffect(() => { if (st.mapExample) setPane('tools') }, [st.mapExample]) // Plotly re-measures panels that became visible
   const sideCls = pane === 'data' ? 'flex' : 'hidden xl:flex'
@@ -75,12 +84,15 @@ export default function App() {
           {st.tab === 'dig' ? <DigitizerCanvas /> : st.tab === 'pca' ? <PcaCanvas /> : st.tab === 'map' ? <MapCanvas /> : <Plot />}
         </div>
         <aside className={`${toolCls} w-full shrink-0 flex-col bg-slate-100 md:w-88 dark:bg-slate-950`}>
-          <nav role="tablist" aria-label="Tools" className="m-2 flex gap-1 rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800">
+          <nav role="tablist" aria-label="Tools" className="m-2 grid grid-cols-3 gap-1 rounded-lg md:flex bg-slate-200/70 p-0.5 dark:bg-slate-800">
             {TABS.map(([id, label]) => (
               <button key={id} role="tab" aria-selected={st.tab === id} onClick={() => st.set({ tab: id })}
                 className={`flex-auto whitespace-nowrap rounded-md px-1 py-2 text-[11px] md:py-1.5 font-medium transition-colors sm:px-1 sm:text-xs ${st.tab === id ? 'bg-white text-slate-900 shadow-sm shadow-black/10 dark:bg-slate-600 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>{label}</button>
             ))}
           </nav>
+          {hasData && st.tab === 'pre' && (
+            <button className="mx-2 -mt-1 mb-1 self-start text-left text-xs font-medium text-teal-700 hover:underline dark:text-teal-400" onClick={() => st.set({ tab: 'id' })}>Next: identify the mineral in Mineral ID →</button>
+          )}
           <div key={st.tab} className="fade-in min-h-0 flex-1 overflow-y-auto p-2">
             {st.tab === 'pre' && <Preprocess />}
             {st.tab === 'peaks' && <Peaks />}
@@ -94,7 +106,7 @@ export default function App() {
       <nav className="glass-bar flex border-t border-black/10 xl:hidden dark:border-white/10" aria-label="Panels">
         {([['data', 'Data', 'M4 6h16M4 12h16M4 18h10'], ['plot', 'Plot', 'M3 17l4-6 3 4 4-10 3 8 4-3'], ['tools', 'Tools', 'M4 7h9m4 0h3M4 17h3m4 0h9M15 4v6M9 14v6']] as const).map(([id, label, d]) => (
           <button key={id} onClick={() => setPane(id)} aria-pressed={pane === id}
-            className={`flex flex-1 flex-col items-center gap-0.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] text-[10px] font-medium ${id === 'plot' ? 'md:hidden' : ''} ${pane === id ? 'text-teal-600 dark:text-teal-400' : id === 'tools' && pane === 'plot' ? 'text-slate-500 md:text-teal-600 md:dark:text-teal-400' : 'text-slate-500'}`}><svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>{label}</button>
+            className={`flex flex-1 flex-col items-center gap-0.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] relative text-[10px] font-medium ${id === 'plot' ? 'md:hidden' : ''} ${pane === id ? 'text-teal-600 dark:text-teal-400' : id === 'tools' && pane === 'plot' ? 'text-slate-500 md:text-teal-600 md:dark:text-teal-400' : 'text-slate-500'}`}><svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>{label}{id === 'tools' && hasData && !toolsSeen && <span aria-label="Mineral ID is in Tools" className="absolute top-1 left-1/2 ml-3 size-2 rounded-full bg-teal-500" />}</button>
         ))}
       </nav>
       {st.help && <Help version={__APP_VERSION__} onClose={() => st.set({ help: false })} />}

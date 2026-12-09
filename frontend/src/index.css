@@ -97,3 +97,5 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 /* FUA-010: larger checkboxes and radios, with a bigger size on touch screens. */
 input[type=checkbox], input[type=radio] { width: 15px; height: 15px; flex-shrink: 0; }
 @media (pointer: coarse) { input[type=checkbox], input[type=radio] { width: 20px; height: 20px; } }
+/* phones: header controls and tool tabs at least 36 px tall */
+@media (max-width: 767px) { header .btn, header button { min-height: 36px; } }
