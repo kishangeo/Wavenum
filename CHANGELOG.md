@@ -2,6 +2,13 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
+## 0.13.0 (2026-12-09)
+- New look inspired by Apple's design: system blue accents, frosted header and toolbars, segmented controls, round colour wells, Apple-style sliders, menus and focus halo, and an iOS-style tab bar with icons on phones.
+- Mineral ID: cosine and Pearson scores stay within range at wide peak tolerances; the tolerance has an upper limit; Identify is blocked (with a message) when every score weight is 0; the score weights sit in a collapsible section below the tolerance; results scroll into view and their details wrap instead of being cut off on phones.
+- Easier first use: phones start on the Data panel, examples show a loading label, a "Next: identify the mineral" link and a dot on the Tools tab point to Mineral ID after a spectrum loads, and loading the same file twice numbers the copies.
+- Website: warns before a reload or close would discard loaded spectra; the drop zone and the privacy page state that uploaded files are processed in memory and not stored.
+- Phones: larger tap targets for the header buttons, checkboxes and tool tabs (two rows of three).
+
 ## 0.12.7 (2026-12-03)
 - Desktop app: update check in the header. It looks for a newer release at launch and on click, and "Update to vX" opens Wavenum in the Microsoft Store.
 

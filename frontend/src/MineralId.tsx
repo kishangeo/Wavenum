@@ -190,7 +190,10 @@ export default function MineralId() {
             <select className="field !w-44" value={wl} onChange={e => setWl(+e.target.value)}>{TUBES.map(([n, v]) => <option key={n} value={v}>{n} ({v} Å)</option>)}</select>
           </label>
         )}
-        {weight(0, 'Weight: cosine similarity')}{weight(1, 'Weight: Pearson correlation')}{weight(2, 'Weight: peak matching')}
+        <details open={!w.some(x => x > 0)}>
+          <summary className="label cursor-pointer">Score weights</summary>
+          <div className="mt-1 space-y-1.5">{weight(0, 'Cosine similarity')}{weight(1, 'Pearson correlation')}{weight(2, 'Peak matching')}</div>
+        </details>
         <label className="flex items-center gap-2 text-xs" title="Applies an ALS baseline to a copy of the spectrum for the search only">
           <input type="checkbox" checked={autoBase && !corrected} disabled={corrected} onChange={e => setAutoBase(e.target.checked)} />
           Auto-baseline for the search {corrected && <span className="text-slate-500">(already corrected)</span>}

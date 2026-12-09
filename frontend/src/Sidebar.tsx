@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { DownIcon, UpIcon, XIcon } from './icons'
 import { loadDigitizerFile } from './Digitizer'
-import { STEP_LABEL, TECH, api, dataOf, download, exampleFile, interp, newStep, useActive, useStore, type Example, type StepType } from './store'
+import { STEP_LABEL, TECH, api, inTauri, dataOf, download, exampleFile, interp, newStep, useActive, useStore, type Example, type StepType } from './store'
 
 type Pending = { name: string; columns: string[]; data: number[][]; xi: number; yi: number }
 
@@ -119,6 +119,7 @@ export default function Sidebar() {
         <span className="text-slate-500">loads as <b>{TECH[st.technique].label}</b> — switch technique first if needed</span>
         <input type="file" multiple className="hidden" onChange={e => { if (e.target.files) upload(e.target.files); e.target.value = '' }} />
       </label>
+      {!inTauri && <p className="-mt-1 text-center text-[11px] text-slate-500">Free to use. Files are processed, not stored. <a className="underline" href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy</a></p>}
 
       {examples.length > 0 && (
         <div className="space-y-1">
