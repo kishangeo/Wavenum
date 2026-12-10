@@ -59,7 +59,7 @@ def fit(x, y, centers, profile='lorentzian', xmin=None, xmax=None, starts=None, 
         p[f'p{i}_amplitude'].set(h * sig * 2.5, min=0)
         pars.update(p)
         model = model + mod
-    # Monte Carlo runs: bounded effort per run (an unconverged run just scores a lower RÂ²)
+    # Monte Carlo runs: bounded effort per run (an unconverged run just scores a lower R²)
     res = model.fit(y, pars, x=x, max_nfev=None if starts is None else 100 * (len(pars) + 1))
     comps = res.eval_components(x=x)
     ss_tot = float(((y - y.mean()) ** 2).sum()) or 1.0
