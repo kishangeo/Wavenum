@@ -5,6 +5,7 @@
 //   A_tot: total integrated absorbance (cm^-2) = orientation factor x measured A; t: thickness (cm);
 //   rho: density (g/L); eps: integrated molar absorption coefficient (L mol^-1 cm^-2).
 // (The equation as printed in Gies et al. 2024 lost its division signs; this is the dimensionally consistent form.)
+import { NumField } from './NumField'
 import { useState } from 'react'
 import { metric, type SpecMap } from './maps'
 
@@ -68,7 +69,7 @@ export default function Water({ spectrum, fitAreas, onFactor }: Props) {
   const k = ppmFactor(t, rho, e, ORIENT[orient].f)
   const ok = Number.isFinite(k) && k > 0
   const num = (label: string, v: number, set: (n: number) => void, step = 'any') => (
-    <label className="text-xs">{label}<input className="field" type="number" step={step} value={v} onChange={ev => set(+ev.target.value)} /></label>
+    <label className="text-xs">{label}<NumField className="field" step={step} value={v} onValue={v => set(v)} /></label>
   )
   const fitSum = fitAreas?.filter(p => p.center >= Math.min(...win) && p.center <= Math.max(...win)).reduce((s, p) => s + p.area, 0)
 

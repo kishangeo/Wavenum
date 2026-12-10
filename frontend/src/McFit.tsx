@@ -1,6 +1,7 @@
 // Monte Carlo peak deconvolution (after SpecXY, Gies et al. 2024, doi:10.1016/j.cageo.2024.105626):
 // the fit is repeated from random starts and the spread of equally good solutions is shown.
 // Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
+import { NumField } from './NumField'
 import Plotly from 'plotly.js-dist-min'
 import { useEffect, useRef, useState } from 'react'
 import { api, dataOf, download, inTauri, useStore, type Fit, type FitRow, type Spectrum } from './store'
@@ -92,8 +93,8 @@ export default function McFit({ a, profile, range }: { a: Spectrum; profile: str
     <div className="card space-y-1.5">
       <div className="label">Monte Carlo deconvolution</div>
       <div className="grid grid-cols-2 gap-1 text-xs">
-        <label>Runs <input className="field" type="number" min={2} max={1000} value={runs} onChange={e => setRuns(Math.max(2, Math.min(1000, +e.target.value || 2)))} /></label>
-        <label>Max. shift ± <input className="field" type="number" min={0} step="any" value={shift} onChange={e => setShift(Math.max(0, +e.target.value))} /></label>
+        <label>Runs <NumField className="field" min={2} max={1000} value={runs} onValue={v => setRuns(Math.max(2, Math.min(1000, v || 2)))} /></label>
+        <label>Max. shift ± <NumField className="field" min={0} step="any" value={shift} onValue={v => setShift(Math.max(0, v))} /></label>
       </div>
       <button className="btn btn-primary w-full" disabled={!a.peaks.length || busy} onClick={run}>{busy ? `Running fits… ${done} / ${runs}` : `Run ${runs} fits`}</button>
       {busy && <div className="h-1 rounded bg-slate-200 dark:bg-slate-800"><div className="h-1 rounded bg-teal-500 transition-all" style={{ width: `${(100 * done) / runs}%` }} /></div>}

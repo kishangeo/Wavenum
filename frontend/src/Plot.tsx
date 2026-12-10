@@ -137,10 +137,18 @@ export function toggleCurve(key: string) {
 function Curves() {
   const st = useStore()
   const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {  // close on Escape or a click outside, like a native menu
+    if (!open) return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    const down = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    addEventListener('keydown', key); addEventListener('pointerdown', down)
+    return () => { removeEventListener('keydown', key); removeEventListener('pointerdown', down) }
+  }, [open])
   const curves = curvesOf(st)
   if (!curves.length) return null
   return (
-    <div className="relative">
+    <div className="relative" ref={box}>
       <button className="btn btn-plain" onClick={() => setOpen(o => !o)} title="Choose what is drawn (and exported)">
         Curves ({curves.filter(c => c.shown).length}/{curves.length}) <ChevronDown className="h-3 w-3" />
       </button>

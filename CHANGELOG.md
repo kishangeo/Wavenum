@@ -2,6 +2,13 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
+## 0.13.1 (2026-12-10)
+- Mineral ID: settings (tolerance, weights, libraries, options) are kept when you switch tools, and a note appears when they change after a search; the results start with a short explanation of the scores and warn when several candidates tie at 100%; the peak tolerance is limited to twice the default (beyond that, wrong phases can outrank the right one); the matching settings come before the library browser.
+- Number fields can be cleared and retyped without a stuck leading 0.
+- Preprocess: the crop step says when its range holds no data and is skipped.
+- The Curves menu closes on Escape or a click outside it.
+- Tool tabs sit in two rows of three on every screen size; on phones, buttons, menus and section headers are larger to tap.
+
 ## 0.13.0 (2026-12-09)
 - New look inspired by Apple's design: system blue accents, frosted header and toolbars, segmented controls, round colour wells, Apple-style sliders, menus and focus halo, and an iOS-style tab bar with icons on phones.
 - Mineral ID: cosine and Pearson scores stay within range at wide peak tolerances; the tolerance has an upper limit; Identify is blocked (with a message) when every score weight is 0; the score weights sit in a collapsible section below the tolerance; results scroll into view and their details wrap instead of being cut off on phones.

@@ -1,4 +1,5 @@
 // Preprocess tab: live parameter editors, presets, batch apply. Author: Kishan Tiwari
+import { NumField } from './NumField'
 import type React from 'react'
 import { STEP_LABEL, download, useActive, useStore, type Step } from './store'
 
@@ -19,17 +20,28 @@ function Select(p: { value: string; options: [string, string][]; on: (v: string)
   )
 }
 
+// the crop step leaves the spectrum whole when fewer than 5 points fall in the range (processing.crop)
+function CropCheck({ min, max }: { min: number; max: number }) {
+  const a = useActive()
+  if (!a?.x.length) return null
+  let n = 0, lo = Infinity, hi = -Infinity
+  for (const v of a.x) { if (v >= min && v <= max) n++; if (v < lo) lo = v; if (v > hi) hi = v }
+  if (n >= 5) return null
+  return <p className="text-[11px] text-rose-600 dark:text-rose-400">{min >= max ? 'The start of the range must be below its end.' : `No data in this range (the spectrum runs from ${+lo.toFixed(1)} to ${+hi.toFixed(1)}), so the crop is skipped.`}</p>
+}
+
 function Params({ step, set }: { step: Step; set: (params: Record<string, any>) => void }) {
   const q = step.params
   const up = (k: string) => (v: number | string) => set({ ...q, [k]: v })
   switch (step.type) {
     case 'crop':
-      return (
+      return (<>
         <div className="flex items-center gap-1 text-xs">
-          <input type="number" className="field" value={q.min} onChange={e => up('min')(+e.target.value)} /> to
-          <input type="number" className="field" value={q.max} onChange={e => up('max')(+e.target.value)} />
+          <NumField className="field" value={q.min} onValue={v => up('min')(v)} /> to
+          <NumField className="field" value={q.max} onValue={v => up('max')(v)} />
         </div>
-      )
+        <CropCheck min={q.min} max={q.max} />
+      </>)
     case 'despike':
       return (<>
         <Slider label="Threshold (modified Z)" value={q.threshold} min={3} max={25} step={0.5} on={up('threshold')} />
@@ -60,14 +72,14 @@ function Params({ step, set }: { step: Step; set: (params: Record<string, any>) 
         <Select value={q.mode} on={up('mode')} options={[['t2a', 'Transmittance → absorbance'], ['a2t', 'Absorbance → %transmittance'], ['nm2shift', 'Wavelength (nm) → Raman shift'], ['nm2wn', 'Wavelength (nm) → wavenumber']]} />
         {q.mode === 'nm2shift' && (
           <label className="flex items-center justify-between gap-2 text-xs">Laser (nm)
-            <input type="number" className="field !w-24" value={q.laser} onChange={e => up('laser')(+e.target.value)} />
+            <NumField className="field !w-24" value={q.laser} onValue={v => up('laser')(v)} />
           </label>
         )}
       </>)
     case 'resample':
       return (
         <label className="flex items-center justify-between gap-2 text-xs">Step (x units)
-          <input type="number" step="0.1" min="0.001" className="field !w-24" value={q.step} onChange={e => up('step')(+e.target.value)} />
+          <NumField step="0.1" min="0.001" className="field !w-24" value={q.step} onValue={v => up('step')(v)} />
         </label>
       )
     case 'shift':

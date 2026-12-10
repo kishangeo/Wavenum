@@ -1,5 +1,6 @@
 // Chemometrics tab: PCA scores / loadings and k-means grouping of the loaded spectra.
 // Author: Kishan Tiwari
+import { NumField } from './NumField'
 import Plotly from 'plotly.js-dist-min'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
@@ -97,7 +98,7 @@ export default function PcaPanel() {
           </select>
         </label>
         <label className="flex items-center justify-between gap-2">k-means groups (0 = off)
-          <input type="number" min={0} max={8} className="field !w-20" value={k} onChange={e => setK(Math.max(0, Math.min(8, +e.target.value)))} />
+          <NumField min={0} max={8} className="field !w-20" value={k} onValue={v => setK(Math.max(0, Math.min(8, v)))} />
         </label>
         <button className="btn btn-primary w-full" disabled={vis.length < 3 || busy} onClick={run}>{busy ? 'Computing…' : 'Run PCA'}</button>
       </div>

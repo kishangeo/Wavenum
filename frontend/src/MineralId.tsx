@@ -2,6 +2,7 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { XIcon } from './icons'
+import { NumField } from './NumField'
 import { TECH, api, appConfig, inTauri, dataOf, useActive, useStore, type Lib, type Match, type Mixture, type Technique } from './store'
 
 // K-alpha weighted averages (the XRD library is computed for Cu K-alpha 1.54184 A), plus Cu K-alpha-1
@@ -41,6 +42,8 @@ function BuildLibraries({ onDone }: { onDone: () => void }) {
 
 // the tab unmounts when another tab is picked; keep the list so coming back shows it at once
 let libCache: Lib[] | null = null
+// matching settings outlive the tab too, so the results on screen keep matching the settings shown
+const keep = { off: new Set<string>(), tol: {} as Partial<Record<Technique, number>>, w: [0.4, 0.2, 0.4], mixture: false, autoBase: true, usePeaks: false, wl: 1.54184, ran: '' }
 
 export default function MineralId() {
   const st = useStore()
@@ -49,15 +52,19 @@ export default function MineralId() {
   const [libs, setLibs] = useState<Lib[] | null>(libCache)  // null while loading
   const [readOnly, setReadOnly] = useState(false)
   useEffect(() => { appConfig().then(c => setReadOnly(c.read_only)) }, [])
-  const [off, setOff] = useState<Set<string>>(new Set())  // deselected library ids
-  const [tol, setTol] = useState(tech.tol)
-  const tolMax = +(tech.tol * 6).toFixed(2) // beyond ~6x the default window the blur flattens every spectrum
-  const tolOk = tol > 0 && tol <= tolMax
-  const [w, setW] = useState([0.4, 0.2, 0.4])
-  const [mixture, setMixture] = useState(false)
-  const [autoBase, setAutoBase] = useState(true)
-  const [usePeaks, setUsePeaks] = useState(false)
-  const [wl, setWl] = useState(1.54184)
+  const [off, setOff] = useState<Set<string>>(keep.off)  // deselected library ids
+  const [tol, setTolRaw] = useState(keep.tol[st.technique] ?? tech.tol)
+  const setTol = (v: number) => { keep.tol[st.technique] = v; setTolRaw(v) }
+  const tolMin = st.technique === 'xrd' ? 0.01 : 0.5
+  const tolMax = +(tech.tol * 2).toFixed(2) // beyond ~2x the default window wrong phases overtake the right one (quartz example at 24 cm-1)
+  const tolOk = tol >= tolMin && tol <= tolMax
+  const [w, setW] = useState(keep.w)
+  const [mixture, setMixture] = useState(keep.mixture)
+  const [autoBase, setAutoBase] = useState(keep.autoBase)
+  const [usePeaks, setUsePeaks] = useState(keep.usePeaks)
+  const [wl, setWl] = useState(keep.wl)
+  useEffect(() => { Object.assign(keep, { off, w, mixture, autoBase, usePeaks, wl }) }, [off, w, mixture, autoBase, usePeaks, wl])
+  const settings = JSON.stringify([st.technique, tol, w, [...off].sort(), mixture, autoBase, usePeaks, wl])
   const [folder, setFolder] = useState('')
   const [busy, setBusy] = useState('')
   const [q, setQ] = useState('')
@@ -67,7 +74,7 @@ export default function MineralId() {
 
   const refresh = () => api<Lib[]>('/libraries').then(l => setLibs(libCache = l)).catch(st.fail)
   useEffect(() => { refresh() }, [])
-  useEffect(() => { setTol(tech.tol); setFound({ q: '', hits: [] }); setQ('') }, [st.technique])
+  useEffect(() => { setTolRaw(keep.tol[st.technique] ?? tech.tol); setFound({ q: '', hits: [] }); setQ('') }, [st.technique])
   // library browser: search as you type
   useEffect(() => {
     if (q.trim().length < 2) return
@@ -93,6 +100,7 @@ export default function MineralId() {
         mixture, auto_baseline: autoBase && !corrected,
         peaks: usePeaks && a.peaks.length ? a.peaks.map(p => [p.x, p.y]) : null,
       }))
+      keep.ran = settings
       st.set({ matches: r.matches, mixture: r.mixture, selMatch: r.matches.length ? 0 : null })
       requestAnimationFrame(() => document.getElementById('mi-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     } catch (e) { st.fail(e) } finally { setBusy('') }
@@ -163,27 +171,10 @@ export default function MineralId() {
         </div>
       </details>
 
-      <div className="card space-y-1">
-        <div className="label">Browse library</div>
-        <input className="field" placeholder="Mineral name or formula, e.g. troilite, Fe2O3" value={q} onChange={e => setQ(e.target.value)} />
-        {hits.length > 0 && (
-          <ul className="max-h-40 overflow-y-auto text-xs">
-            {hits.map(h => (
-              <li key={h.lib + h.k} onClick={() => addRef(h)} title="Add this reference to the workspace"
-                className="flex cursor-pointer justify-between gap-2 rounded px-1 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-800">
-                <span className="truncate"><b>{h.name}</b> <span className="text-slate-500">{h.formula}</span></span>
-                <span className="shrink-0 text-[11px] text-slate-500">{h.info || h.library}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {q.trim().length >= 2 && found.q === q && !hits.length && <p className="text-[11px] text-slate-500">No {tech.label} reference matches “{q}”.</p>}
-      </div>
-
       <div className="card space-y-1.5">
         <div className="label">Matching engine</div>
         <label className="flex items-center justify-between gap-2 text-xs">Peak tolerance (± {tech.unit})
-          <input type="number" step={st.technique === 'xrd' ? 0.05 : 1} className="field !w-20" value={tol} min={st.technique === 'xrd' ? 0.01 : 0.5} max={tolMax} aria-invalid={!tolOk} onChange={e => setTol(+e.target.value)} />
+          <NumField step={st.technique === 'xrd' ? 0.05 : 1} className="field !w-20" value={tol} min={st.technique === 'xrd' ? 0.01 : 0.5} max={tolMax} aria-invalid={!tolOk} onValue={v => setTol(v)} />
         </label>
         {st.technique === 'xrd' && (
           <label className="flex items-center justify-between gap-2 text-xs">Radiation
@@ -201,7 +192,7 @@ export default function MineralId() {
         {st.technique !== 'xrd' && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Check for a 2-component mixture (NNLS)</label>}
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={usePeaks} onChange={e => setUsePeaks(e.target.checked)} /> Use my Peak Analyzer peaks ({a?.peaks.length ?? 0})</label>
         {!w.some(x => x > 0) && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Set at least one weight above 0.</p>}
-        {!tolOk && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Peak tolerance must be greater than 0 and at most {tolMax} {tech.unit}.</p>}
+        {!tolOk && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Peak tolerance must be between {tolMin} and {tolMax} {tech.unit}.</p>}
         <button className="btn btn-primary mt-2 w-full" disabled={!a || !!busy || !mine.length || !tolOk || !w.some(x => x > 0)} onClick={search}>{busy || 'Identify'}</button>
         {!a && <p className="text-center text-[11px] text-slate-500">Load a spectrum first: drop a file or open an example in the Data panel.</p>}
         {techsWithData.length > 1 && (
@@ -209,6 +200,23 @@ export default function MineralId() {
             Cross-technique ID ({techsWithData.map(t => TECH[t].label).join(' + ')})
           </button>
         )}
+      </div>
+
+      <div className="card space-y-1">
+        <div className="label">Browse library</div>
+        <input className="field" placeholder="Mineral name or formula, e.g. troilite, Fe2O3" value={q} onChange={e => setQ(e.target.value)} />
+        {hits.length > 0 && (
+          <ul className="max-h-40 overflow-y-auto text-xs">
+            {hits.map(h => (
+              <li key={h.lib + h.k} onClick={() => addRef(h)} title="Add this reference to the workspace"
+                className="flex cursor-pointer justify-between gap-2 rounded px-1 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-800">
+                <span className="truncate"><b>{h.name}</b> <span className="text-slate-500">{h.formula}</span></span>
+                <span className="shrink-0 text-[11px] text-slate-500">{h.info || h.library}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {q.trim().length >= 2 && found.q === q && !hits.length && <p className="text-[11px] text-slate-500">No {tech.label} reference matches “{q}”.</p>}
       </div>
 
       {cross && (
@@ -235,7 +243,14 @@ export default function MineralId() {
       )}
 
       {st.matches.length > 0 && (
-        <ol id="mi-results" className="scroll-mt-2 space-y-1">
+        <div id="mi-results" className="scroll-mt-2 space-y-1">
+        <div className="px-1 text-[11px] text-slate-500">
+          <div className="label !text-xs">Candidates</div>
+          Score combines cos (cosine similarity), r (Pearson correlation) and peaks (share of peaks matched).
+          {keep.ran && keep.ran !== settings && <p className="text-amber-700 dark:text-amber-400">Settings changed since this search. Press Identify to update.</p>}
+          {st.matches.filter(m => m.score >= 99.95).length > 2 && <p className="text-amber-700 dark:text-amber-400">Several candidates tie at 100%: lower the peak tolerance or give cosine or Pearson some weight.</p>}
+        </div>
+        <ol className="space-y-1">
           {st.matches.map((m, i) => (
             <li key={i} onClick={() => st.set({ selMatch: i })}
               className={`card cursor-pointer !p-1.5 text-xs ${i === st.selMatch ? '!border-teal-500 bg-teal-500/10' : ''}`}>
@@ -249,6 +264,7 @@ export default function MineralId() {
             </li>
           ))}
         </ol>
+        </div>
       )}
       {st.selMatch != null && <button className="btn w-full" onClick={() => st.set({ selMatch: null })}>Close mirror plot</button>}
     </div>

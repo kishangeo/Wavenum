@@ -1,4 +1,5 @@
 // Figure export dialog shared by the spectrum, PCA and map plots. Author: Kishan Tiwari
+import { NumField } from './NumField'
 import { useState } from 'react'
 import { FORMATS, exportFigure } from './exporter'
 import { ChevronDown } from './icons'
@@ -26,7 +27,7 @@ export default function FigureExport({ figure, filename }: { figure: (print: boo
   }
   const num = (k: 'size' | 'widthMm' | 'heightMm', label: string) => (
     <label className="flex items-center justify-between gap-2">{label}
-      <input type="number" className="field !w-20" min={1} value={f[k]} onChange={e => setFig({ [k]: Math.max(1, +e.target.value || 1) })} />
+      <NumField className="field !w-20" min={1} value={f[k]} onValue={v => setFig({ [k]: Math.max(1, v || 1) })} />
     </label>
   )
   return (

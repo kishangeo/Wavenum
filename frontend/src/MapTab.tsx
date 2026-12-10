@@ -1,5 +1,6 @@
 // Map tab: hyperspectral Raman / FTIR / XRD maps and element maps, after SpecXY's SpecMaps module.
 // Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
+import { NumField } from './NumField'
 import Plotly from 'plotly.js-dist-min'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand'
@@ -376,8 +377,8 @@ export default function MapPanel() {
           {ms.mask && (
             <>
               <div className="flex gap-1">
-                <label className="flex items-center gap-1">min<input type="number" className="field" value={ms.mask.lo} onChange={e => setMask({ lo: +e.target.value })} /></label>
-                <label className="flex items-center gap-1">max<input type="number" className="field" value={ms.mask.hi} onChange={e => setMask({ hi: +e.target.value })} /></label>
+                <label className="flex items-center gap-1">min<NumField className="field" value={ms.mask.lo} onValue={v => setMask({ lo: v })} /></label>
+                <label className="flex items-center gap-1">max<NumField className="field" value={ms.mask.hi} onValue={v => setMask({ hi: v })} /></label>
               </div>
               <label className="flex items-center gap-2"><input type="checkbox" checked={ms.mask.on} onChange={e => setMask({ on: e.target.checked })} /> Apply (also to region means and classes)</label>
             </>
@@ -388,7 +389,7 @@ export default function MapPanel() {
       {m?.axis && (
         <div className="card space-y-1">
           <div className="label">Classes (k-means)</div>
-          <label className="flex items-center justify-between gap-2">Number of classes<input type="number" min={2} max={10} className="field !w-16" value={k} onChange={e => setK(Math.max(2, Math.min(10, +e.target.value || 2)))} /></label>
+          <label className="flex items-center justify-between gap-2">Number of classes<NumField min={2} max={10} className="field !w-16" value={k} onValue={v => setK(Math.max(2, Math.min(10, v || 2)))} /></label>
           <button className="btn w-full" onClick={doClassify}>Classify spectra in x₁–x₂</button>
           <p className="text-[11px] text-slate-500">Groups pixels by spectral shape (area-normalised); each class mean goes to the workspace for identification.</p>
         </div>
