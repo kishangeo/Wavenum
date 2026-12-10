@@ -4,6 +4,9 @@ Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
 ## 0.13.1 (2026-12-10)
 - Mineral ID: settings (tolerance, weights, libraries, options) are kept when you switch tools, and a note appears when they change after a search; the results start with a short explanation of the scores and warn when several candidates tie at 100%; the peak tolerance is limited to twice the default (beyond that, wrong phases can outrank the right one); the matching settings come before the library browser.
+- Mineral ID: pigments, microplastics, carbohydrates, excipients, drugs, polymers and the archaeological sets are grouped under "Other materials", off by default, and their matches carry a tag (pigment, polymer and so on); once RRUFF is installed the synthetic starter profiles are off by default and tagged "synthetic" when used; the score is described as a match score, not a probability, and a "Close call" note appears when a different phase scores within 2 points of the top match.
+- Website: Google Tag Manager / Google Analytics removed, so the site sets no cookies; visits are counted only with cookie-free Vercel Web Analytics. The privacy policy says so, and now states that the desktop app asks GitHub for the latest version number at start-up.
+- Manual: source and terms for every downloadable library.
 - Number fields can be cleared and retyped without a stuck leading 0.
 - Preprocess: the crop step says when its range holds no data and is skipped.
 - The Curves menu closes on Escape or a click outside it.

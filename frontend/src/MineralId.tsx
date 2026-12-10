@@ -43,7 +43,24 @@ function BuildLibraries({ onDone }: { onDone: () => void }) {
 // the tab unmounts when another tab is picked; keep the list so coming back shows it at once
 let libCache: Lib[] | null = null
 // matching settings outlive the tab too, so the results on screen keep matching the settings shown
-const keep = { off: new Set<string>(), tol: {} as Partial<Record<Technique, number>>, w: [0.4, 0.2, 0.4], mixture: false, autoBase: true, usePeaks: false, wl: 1.54184, ran: '' }
+const keep = { off: new Set<string>(), seen: new Set<string>(), tol: {} as Partial<Record<Technique, number>>, w: [0.4, 0.2, 0.4], mixture: false, autoBase: true, usePeaks: false, wl: 1.54184, ran: '' }
+// non-mineral reference sets: off until chosen, and their matches carry a tag
+const OTHER: Record<string, string> = {
+  chsos_raman_pigments: 'pigment', ucl_raman_pigments: 'pigment', archaeometrielabor: 'artwork material',
+  slopp_raman_microplastics: 'polymer', primpke_ftir_microplastics: 'polymer', pslc_ftir_polymers: 'polymer',
+  carbohydrates_raman: 'organic', pharm_excipients: 'organic', swgdrug_ftir: 'drug', kimmel_ftir: 'archaeological',
+}
+const synthetic = (id: string) => id.startsWith('starter')
+// synthetic starter profiles step aside once measured RRUFF references for the technique are installed
+const offByDefault = (l: Lib, all: Lib[]) => l.id in OTHER || (synthetic(l.id) && all.some(x => x.technique === l.technique && x.id.startsWith('rruff')))
+/** Short tag for a match from a non-mineral or synthetic library (by library title). */
+const tagOf = (title: string, all: Lib[]) => {
+  const l = all.find(x => x.title === title)
+  return !l ? '' : OTHER[l.id] ?? (synthetic(l.id) ? 'synthetic' : '')
+}
+// different names for one phase ("calcite", "calcium_carbonate_calcite_Analar", "Quartz low") are not rivals
+const phaseKey = (n: string) => n.toLowerCase().split(/[\s_(,]/)[0]
+const samePhase = (a: string, b: string) => { const x = phaseKey(a), y = phaseKey(b); return !!x && !!y && (b.toLowerCase().includes(x) || a.toLowerCase().includes(y)) }
 
 export default function MineralId() {
   const st = useStore()
@@ -72,7 +89,15 @@ export default function MineralId() {
   const hits = found.q === q ? found.hits : []
   const [cross, setCross] = useState<Cross[] | null>(null)
 
-  const refresh = () => api<Lib[]>('/libraries').then(l => setLibs(libCache = l)).catch(st.fail)
+  const refresh = () => api<Lib[]>('/libraries').then(l => {
+    const fresh = l.filter(x => !keep.seen.has(x.id))
+    if (fresh.length) {
+      const o = new Set(keep.off)
+      for (const x of fresh) { keep.seen.add(x.id); if (offByDefault(x, l)) o.add(x.id) }
+      keep.off = o; setOff(o)
+    }
+    setLibs(libCache = l)
+  }).catch(st.fail)
   useEffect(() => { refresh() }, [])
   useEffect(() => { setTolRaw(keep.tol[st.technique] ?? tech.tol); setFound({ q: '', hits: [] }); setQ('') }, [st.technique])
   // library browser: search as you type
@@ -84,6 +109,15 @@ export default function MineralId() {
   }, [q, st.technique])
 
   const mine = (libs ?? []).filter(l => l.technique === st.technique)
+  const others = mine.filter(l => l.id in OTHER)
+  const libRow = (l: Lib) => (
+    <label key={l.id} className="flex items-center gap-2 text-xs" title={l.citation}>
+      <input type="checkbox" checked={!off.has(l.id)} onChange={e => { const s = new Set(off); e.target.checked ? s.delete(l.id) : s.add(l.id); setOff(s) }} />
+      <span className="flex-1 truncate">{l.title}</span><span className="tabular-nums text-slate-500">{l.n.toLocaleString()}</span>
+    </label>
+  )
+  const rival = st.matches.slice(1).find(m => !samePhase(st.matches[0].name, m.name))
+  const close = rival && st.matches[0].score - rival.score < 2 ? rival : null
   // has the user already baseline-corrected this spectrum?
   const corrected = !!a?.pipeline.some(s => s.enabled && (s.type === 'baseline' || s.type === 'derivative'))
   const techsWithData = (Object.keys(TECH) as Technique[]).filter(t => st.spectra.some(s => s.technique === t))
@@ -153,12 +187,15 @@ export default function MineralId() {
         <div className="mt-1 space-y-1">
           {libs === null && <p className="text-xs text-slate-500">Loading libraries…</p>}
           {libs !== null && !mine.length && <p className="text-xs text-slate-500">No {tech.label} library installed{readOnly ? ' on this server.' : '. Use Download & build full libraries, or import a folder below.'}</p>}
-          {mine.map(l => (
-            <label key={l.id} className="flex items-center gap-2 text-xs" title={l.citation}>
-              <input type="checkbox" checked={!off.has(l.id)} onChange={e => { const s = new Set(off); e.target.checked ? s.delete(l.id) : s.add(l.id); setOff(s) }} />
-              <span className="flex-1 truncate">{l.title}</span><span className="tabular-nums text-slate-500">{l.n.toLocaleString()}</span>
+          {mine.filter(l => !(l.id in OTHER)).map(libRow)}
+          {others.length > 0 && (<>
+            <label className="flex items-center gap-2 pt-1 text-xs font-medium" title="Pigments, polymers, organics and other non-mineral references">
+              <input type="checkbox" checked={others.every(l => !off.has(l.id))} ref={el => { if (el) el.indeterminate = others.some(l => !off.has(l.id)) && others.some(l => off.has(l.id)) }}
+                onChange={e => { const s = new Set(off); others.forEach(l => e.target.checked ? s.delete(l.id) : s.add(l.id)); setOff(s) }} />
+              Other materials <span className="font-normal text-slate-500">(off by default for mineral ID)</span>
             </label>
-          ))}
+            <div className="ml-4 space-y-1">{others.map(libRow)}</div>
+          </>)}
           {readOnly
             ? <p className="text-[11px] text-slate-500">Hosted version: open libraries only. Run Wavenum on your own computer for the full RRUFF collections and your own imports.</p>
             : !inTauri && <BuildLibraries onDone={refresh} />}
@@ -246,7 +283,7 @@ export default function MineralId() {
         <div id="mi-results" className="scroll-mt-2 space-y-1">
         <div className="px-1 text-[11px] text-slate-500">
           <div className="label !text-xs">Candidates</div>
-          Score combines cos (cosine similarity), r (Pearson correlation) and peaks (share of peaks matched).
+          Match score: how closely the spectrum resembles each reference, not a probability. It combines cos (cosine similarity), r (Pearson correlation) and peaks (share of peaks matched).
           {keep.ran && keep.ran !== settings && <p className="text-amber-700 dark:text-amber-400">Settings changed since this search. Press Identify to update.</p>}
           {st.matches.filter(m => m.score >= 99.95).length > 2 && <p className="text-amber-700 dark:text-amber-400">Several candidates tie at 100%: lower the peak tolerance or give cosine or Pearson some weight.</p>}
         </div>
@@ -257,10 +294,12 @@ export default function MineralId() {
               <div className="flex items-baseline gap-2">
                 <span className="w-4 text-slate-500">{i + 1}</span>
                 <span className="flex-1 truncate font-semibold">{m.name}</span>
-                <span className="tabular-nums font-semibold text-teal-600 dark:text-teal-400">{m.score.toFixed(1)}%</span>
+                {tagOf(m.library, libs ?? []) && <span className="shrink-0 rounded-full bg-amber-100 px-1.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">{tagOf(m.library, libs ?? [])}</span>}
+                <span className="tabular-nums font-semibold text-teal-600 dark:text-teal-400" title="Match score">{m.score.toFixed(1)}%</span>
               </div>
               <div className="ml-6 break-words text-slate-500">{[m.formula, m.system].filter(Boolean).join(' · ') || '—'}</div>
               <div className="ml-6 break-words text-[11px] text-slate-500">cos {m.cosine.toFixed(2)} · r {m.pearson.toFixed(2)} · peaks {(m.peak * 100).toFixed(0)}% · {m.library} {m.info}</div>
+              {i === 0 && close && <div className="ml-6 text-[11px] text-amber-700 dark:text-amber-400">Close call: {close.name} scores within {(m.score - close.score).toFixed(1)} points. Compare the main bands in the mirror plot.</div>}
             </li>
           ))}
         </ol>
