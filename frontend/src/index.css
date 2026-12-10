@@ -102,4 +102,6 @@ input[type=checkbox], input[type=radio] { width: 15px; height: 15px; flex-shrink
   header .btn, header button, .btn, select.field { min-height: 36px; }
   .btn-primary { min-height: 44px; }
   summary.label { min-height: 36px; }
+  .field { min-height: 36px; }
+  label:has(> input[type=checkbox]) { min-height: 36px; }
 }

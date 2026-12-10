@@ -102,10 +102,12 @@ export function figure(st: S, print: boolean) {
   // otherwise Plotly keeps stale axis ranges (e.g. after switching normalization on).
   const sig = st.spectra.filter(s => s.technique === st.technique)
     .map(s => `${s.id}:${s.visible}:${JSON.stringify(s.pipeline.map(p => [p.enabled, p.params]))}:${s.peaks.length}:${s.fit?.r2 ?? ''}:${s.proc ? 1 : 0}`).join('|')
+  const legendOn = st.fig.legend && data.some(t => t.showlegend !== false)
   const layout = {
     paper_bgcolor: bg, plot_bgcolor: bg, font: { family: st.fig.font, size: fontPx, color: fg },
-    modebar: { orientation: 'v', bgcolor: 'rgba(0,0,0,0)', color: fg + '80', activecolor: '#0071e3' }, margin: { l: 70, r: print || touch() ? 20 : 48, t: touch() ? 20 : 36, b: 55 }, showlegend: st.fig.legend && data.some(t => t.showlegend !== false),
-    legend: { x: 1, xanchor: 'right', y: 1, bgcolor: 'rgba(0,0,0,0)' },
+    modebar: { orientation: 'v', bgcolor: 'rgba(0,0,0,0)', color: fg + '80', activecolor: '#0071e3' }, margin: { l: 70, r: print || touch() ? 20 : 48, t: legendOn ? 44 : touch() ? 20 : 36, b: 55 }, showlegend: legendOn,
+    // above the plot area, so it never covers a peak
+    legend: { orientation: 'h', x: 1, xanchor: 'right', y: 1.01, yanchor: 'bottom', bgcolor: 'rgba(0,0,0,0)' },
     hovermode: 'x', shapes, annotations,
     uirevision: `${st.technique}|${match ? 'mirror' : st.plotMode}|${st.showBaseline}|${st.hiddenCurves.join(',')}|${sig}`,
     // with a residual panel the x axis (ticks, title) sits under that panel, not between the two
@@ -185,6 +187,13 @@ export default function Plot() {
     lastTech.current = st.technique
     Plotly.react(ref.current!, data, layout, { responsive: true, displaylogo: false, scrollZoom: true, displayModeBar: !touch() })
   }, [st.spectra, st.activeId, st.technique, st.dark, st.plotMode, st.showBaseline, st.matches, st.selMatch, st.tab, st.fig, st.hiddenCurves])
+  // 'responsive' follows window resizes only; panels opening or closing change the plot's width without one
+  useEffect(() => {
+    const el = ref.current!
+    const ro = new ResizeObserver(() => { if (el.offsetWidth && (el as any)._fullLayout) Plotly.Plots.resize(el) })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   useEffect(() => {
     const el = ref.current as any

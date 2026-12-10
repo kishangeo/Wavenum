@@ -7,6 +7,10 @@ Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 - Mineral ID: pigments, microplastics, carbohydrates, excipients, drugs, polymers and the archaeological sets are grouped under "Other materials", off by default, and their matches carry a tag (pigment, polymer and so on); once RRUFF is installed the synthetic starter profiles are off by default and tagged "synthetic" when used; the score is described as a match score, not a probability, and a "Close call" note appears when a different phase scores within 2 points of the top match.
 - Website: Google Tag Manager / Google Analytics removed, so the site sets no cookies; visits are counted only with cookie-free Vercel Web Analytics. The privacy policy says so, and now states that the desktop app asks GitHub for the latest version number at start-up.
 - Manual: source and terms for every downloadable library.
+- Mineral ID: Identify is disabled (with a message) when no library is ticked; the close-call note names the rival as a button that shows its mirror plot, with an "Open the plot" link on phones; a note says when no peaks matched, so the scores reflect shape only.
+- Number fields pull a value outside their range back into range when you leave them.
+- The plot follows its panel's width when panels open or close, and its legend sits above the plot instead of over the peaks.
+- Phones: a slimmer header, and taller checkbox rows and input fields. The privacy page links back to the app.
 - Number fields can be cleared and retyped without a stuck leading 0.
 - Preprocess: the crop step says when its range holds no data and is skipped.
 - The Curves menu closes on Escape or a click outside it.

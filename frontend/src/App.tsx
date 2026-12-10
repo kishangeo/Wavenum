@@ -36,6 +36,7 @@ export default function App() {
     return () => removeEventListener('beforeunload', warn)
   }, [hasData])
   useEffect(() => { dispatchEvent(new Event('resize')) }, [pane])
+  useEffect(() => { const show = () => setPane('plot'); addEventListener('wavenum:show-plot', show); return () => removeEventListener('wavenum:show-plot', show) }, [])
   useEffect(() => { if (st.mapExample) setPane('tools') }, [st.mapExample]) // Plotly re-measures panels that became visible
   const sideCls = pane === 'data' ? 'flex' : 'hidden xl:flex'
   const plotCls = pane === 'plot' ? 'flex' : 'hidden md:flex'
@@ -49,7 +50,7 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 glass border-b border-black/10 px-4 py-2 dark:border-white/10">
+      <header className="flex min-h-12 flex-wrap items-center gap-x-2 gap-y-1 glass border-b border-black/10 px-3 py-2 sm:gap-x-3 sm:px-4 dark:border-white/10">
         <h1 className="flex items-center gap-1.5 text-base font-bold tracking-tight"><img src="/logo.svg" alt="" width={24} height={24} className="h-6 w-6" />Wave<span className="-ml-1.5 text-teal-600 dark:text-teal-400">num</span></h1>
         <a href="https://github.com/kishangeo/Wavenum/releases" target="_blank" rel="noopener noreferrer" title="Release notes"
           className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium tabular-nums dark:bg-slate-800 text-slate-500 hover:text-teal-600 dark:border-slate-700">v{__APP_VERSION__}</a>

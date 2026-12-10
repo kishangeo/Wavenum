@@ -110,6 +110,7 @@ export default function MineralId() {
 
   const mine = (libs ?? []).filter(l => l.technique === st.technique)
   const others = mine.filter(l => l.id in OTHER)
+  const picked = mine.some(l => !off.has(l.id))
   const libRow = (l: Lib) => (
     <label key={l.id} className="flex items-center gap-2 text-xs" title={l.citation}>
       <input type="checkbox" checked={!off.has(l.id)} onChange={e => { const s = new Set(off); e.target.checked ? s.delete(l.id) : s.add(l.id); setOff(s) }} />
@@ -117,7 +118,7 @@ export default function MineralId() {
     </label>
   )
   const rival = st.matches.slice(1).find(m => !samePhase(st.matches[0].name, m.name))
-  const close = rival && st.matches[0].score - rival.score < 2 ? rival : null
+  const close = rival && st.matches[0].peak > 0 && st.matches[0].score - rival.score < 2 ? rival : null
   // has the user already baseline-corrected this spectrum?
   const corrected = !!a?.pipeline.some(s => s.enabled && (s.type === 'baseline' || s.type === 'derivative'))
   const techsWithData = (Object.keys(TECH) as Technique[]).filter(t => st.spectra.some(s => s.technique === t))
@@ -228,9 +229,10 @@ export default function MineralId() {
         </label>
         {st.technique !== 'xrd' && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Check for a 2-component mixture (NNLS)</label>}
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={usePeaks} onChange={e => setUsePeaks(e.target.checked)} /> Use my Peak Analyzer peaks ({a?.peaks.length ?? 0})</label>
+        {mine.length > 0 && !picked && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Tick at least one library to search.</p>}
         {!w.some(x => x > 0) && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Set at least one weight above 0.</p>}
         {!tolOk && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Peak tolerance must be between {tolMin} and {tolMax} {tech.unit}.</p>}
-        <button className="btn btn-primary mt-2 w-full" disabled={!a || !!busy || !mine.length || !tolOk || !w.some(x => x > 0)} onClick={search}>{busy || 'Identify'}</button>
+        <button className="btn btn-primary mt-2 w-full" disabled={!a || !!busy || !picked || !tolOk || !w.some(x => x > 0)} onClick={search}>{busy || 'Identify'}</button>
         {!a && <p className="text-center text-[11px] text-slate-500">Load a spectrum first: drop a file or open an example in the Data panel.</p>}
         {techsWithData.length > 1 && (
           <button className="btn w-full" disabled={!!busy} onClick={crossId} title="Matches one spectrum per technique and keeps phases found by more than one">
@@ -285,6 +287,7 @@ export default function MineralId() {
           <div className="label !text-xs">Candidates</div>
           Match score: how closely the spectrum resembles each reference, not a probability. It combines cos (cosine similarity), r (Pearson correlation) and peaks (share of peaks matched).
           {keep.ran && keep.ran !== settings && <p className="text-amber-700 dark:text-amber-400">Settings changed since this search. Press Identify to update.</p>}
+          {st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
           {st.matches.filter(m => m.score >= 99.95).length > 2 && <p className="text-amber-700 dark:text-amber-400">Several candidates tie at 100%: lower the peak tolerance or give cosine or Pearson some weight.</p>}
         </div>
         <ol className="space-y-1">
@@ -299,7 +302,10 @@ export default function MineralId() {
               </div>
               <div className="ml-6 break-words text-slate-500">{[m.formula, m.system].filter(Boolean).join(' · ') || '—'}</div>
               <div className="ml-6 break-words text-[11px] text-slate-500">cos {m.cosine.toFixed(2)} · r {m.pearson.toFixed(2)} · peaks {(m.peak * 100).toFixed(0)}% · {m.library} {m.info}</div>
-              {i === 0 && close && <div className="ml-6 text-[11px] text-amber-700 dark:text-amber-400">Close call: {close.name} scores within {(m.score - close.score).toFixed(1)} points. Compare the main bands in the mirror plot.</div>}
+              {i === 0 && close && <div className="ml-6 text-[11px] text-amber-700 dark:text-amber-400">Close call:{' '}
+                <button type="button" className="font-medium underline" onClick={e => { e.stopPropagation(); st.set({ selMatch: st.matches.indexOf(close) }) }}>{close.name}</button>{' '}
+                scores within {(m.score - close.score).toFixed(1)} points. Select it to see its mirror plot and compare the main bands.
+                <button type="button" className="mt-1 block min-h-9 font-medium underline md:hidden" onClick={e => { e.stopPropagation(); dispatchEvent(new Event('wavenum:show-plot')) }}>Open the plot</button></div>}
             </li>
           ))}
         </ol>
