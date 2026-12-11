@@ -1,0 +1,587 @@
+<!doctype html>
+<!-- Wavenum website. Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in> -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wavenum: Raman, FTIR and XRD spectra to minerals</title>
+  <meta name="description" content="Wavenum processes Raman, FTIR and XRD data, fits peaks and identifies minerals against open reference libraries, in the browser or as a Windows app. Free, open source, and your spectra are never stored.">
+  <meta name="author" content="Kishan Tiwari">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0071e3">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Wavenum">
+  <meta property="og:title" content="Wavenum: Raman, FTIR and XRD spectra to minerals">
+  <meta property="og:description" content="Process spectra, fit peaks and identify minerals in the browser or on Windows. Free and open source.">
+  <meta property="og:url" content="https://wavenum.vercel.app/">
+  <meta property="og:image" content="https://wavenum.vercel.app/assets/og.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://wavenum.vercel.app/">
+  <link rel="icon" href="/assets/wavenum-icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/assets/wavenum-icon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Wavenum",
+    "url": "https://wavenum.vercel.app/app/",
+    "description": "Raman, FTIR and XRD processing, peak fitting and mineral identification against open reference libraries, in the browser or as a Windows app. Free and open source.",
+    "applicationCategory": "EducationalApplication",
+    "applicationSubCategory": "Spectroscopy",
+    "operatingSystem": "Any (web browser), Windows 10, Windows 11",
+    "softwareVersion": "0.13.1",
+    "license": "https://opensource.org/licenses/MIT",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "author": { "@type": "Person", "name": "Kishan Tiwari", "email": "kishantiwari@iitkgp.ac.in", "url": "https://kishangeo.github.io/" },
+    "codeRepository": "https://github.com/kishangeo/Wavenum",
+    "screenshot": "https://wavenum.vercel.app/assets/shots/mineral-id.webp",
+    "identifier": "https://doi.org/10.5281/zenodo.24421170"
+  }
+  </script>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap nav-row">
+      <a class="brand" href="/"><img src="/assets/wavenum-icon.svg" alt="" width="28" height="28"><span>Wavenum</span></a>
+      <div class="nav-right">
+        <button class="menu-btn" type="button" aria-expanded="false" aria-controls="main-nav">Menu</button>
+      </div>
+      <nav id="main-nav" aria-label="Main">
+        <a href="#tools">Tools</a>
+        <a href="#accuracy">Accuracy</a>
+        <a href="#gallery">Gallery</a>
+        <a href="#features">All features</a>
+        <a href="#download">Download</a>
+        <a href="#cite">Cite</a>
+        <a href="#releases">Release notes</a>
+        <a href="https://github.com/kishangeo/Wavenum">GitHub</a>
+        <a class="nav-cta" href="/app/">Open the app</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="wrap hero" aria-labelledby="hero-title">
+      <div>
+        <h1 id="hero-title">From a raw spectrum to the mineral.</h1>
+        <p class="lead">Wavenum cleans up Raman, FTIR and XRD data, fits the peaks and searches open reference libraries for the mineral, with the sample and the best match drawn as a mirror plot to check by eye. It was built for meteorites and rocks, and it also knows pigments, polymers and microplastics. Use it in the browser or install it on Windows. Free, open source, and your spectra are never stored.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="/app/">Open the web app</a>
+          <a class="btn btn-ghost store-btn" href="https://apps.microsoft.com/detail/9MW3K9068R9X?mode=direct"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#f25022" d="M2 2h9.5v9.5H2z"/><path fill="#7fba00" d="M12.5 2H22v9.5h-9.5z"/><path fill="#00a4ef" d="M2 12.5h9.5V22H2z"/><path fill="#ffb900" d="M12.5 12.5H22V22h-9.5z"/></svg>Get it from Microsoft Store</a>
+        </div>
+        <p class="small hero-links">Nothing to install for the web app. For Windows without the Store: <a href="#download">download the installer</a>.</p>
+        <!-- VERSION:start (written by build.mjs from CHANGELOG.md) -->
+        <p class="version-line">Version 0.13.1, 10 December 2026. <a href="#releases">What's new</a></p>
+        <!-- VERSION:end -->
+        <p class="small">Made by <a href="https://kishangeo.github.io/">Kishan Tiwari</a>, a PhD researcher at IIT Kharagpur working on meteorites, who identifies the minerals of shocked meteorites with it. Questions go straight to <a href="mailto:kishantiwari@iitkgp.ac.in">the author</a>.</p>
+      </div>
+      <figure class="hero-shot">
+        <img src="/assets/shots/mineral-id.webp" width="2000" height="1194" fetchpriority="high" alt="Wavenum identifying a quartz Raman spectrum: processing pipeline on the left, mirror plot of the sample against the RRUFF quartz reference in the middle, ranked matches with Quartz at 95.2 % on the right">
+      </figure>
+    </section>
+
+    <section class="wrap facts" aria-label="At a glance">
+      <div><strong>Free and open source</strong><span>MIT licence, no account. Each release is archived on Zenodo with a DOI you can cite.</span></div>
+      <div><strong>Spectra stay yours</strong><span>The web app reads files in memory and keeps nothing. The Windows app works offline.</span></div>
+      <div><strong>About 27,000 references</strong><span>10,071 Raman, 2,466 FTIR and 14,347 XRD patterns in the Windows app.</span></div>
+      <div><strong>Three techniques, one sample</strong><span>Raman, FTIR and XRD of the same sample, with the phases they agree on.</span></div>
+    </section>
+
+    <section id="tools" class="wrap section" aria-labelledby="tools-title">
+      <h2 id="tools-title">What it does for you</h2>
+      <p class="section-lead">Each step a spectroscopist does by hand in a spreadsheet, a fitting program and a library viewer, in one window. Every number below comes from the example files that ship with the app, so you can repeat it in a minute.</p>
+
+      <article class="spot reveal">
+        <div class="spot-text">
+          <p class="kicker">Tools → Mineral ID</p>
+          <h3>Which mineral is it?</h3>
+          <p>Load a spectrum and press Identify. Wavenum corrects the baseline of a search copy, compares it with every reference by shape (cosine and Pearson) and by peak positions within a tolerance, and ranks the phases. The best match is drawn upside down under your spectrum with the matched peaks joined, so a wrong answer is easy to spot.</p>
+          <p>A note warns when a different phase scores within two points of the top one, and one click shows that rival instead. A two-phase check fits pairs of references to the spectrum for mixtures.</p>
+          <p class="small">Example file <em>Quartz Raman (CSV)</em>: Quartz 95.2, Quartz low 94.3, Edgarbaileyite 82.4.</p>
+        </div>
+        <figure class="spot-shot"><img src="/assets/shots/mineral-id.webp" width="2000" height="1194" loading="lazy" alt="Mineral ID: mirror plot of a quartz spectrum against the quartz reference and the ranked candidate list"></figure>
+      </article>
+
+      <article class="spot spot-flip reveal">
+        <div class="spot-text">
+          <p class="kicker">Tools → Peaks → Monte Carlo deconvolution</p>
+          <h3>How well is each band constrained?</h3>
+          <p>Find the peaks, fit Gaussian, Lorentzian or Voigt profiles and read centre, height, FWHM and area with the residual. Then let Wavenum repeat the fit hundreds of times from random starting values (after SpecXY, Gies et al. 2024): it reports mean ± sd of every parameter over the runs that fit as well as the best, with a histogram per peak.</p>
+          <p>From the fitted D and G bands of carbonaceous matter it gives peak temperatures with the calibrations of Beyssac et al. (2002) and Kouketsu et al. (2014); from the olivine doublet near 820 and 850 cm⁻¹, the forsterite content (Kuebler et al. 2006).</p>
+        </div>
+        <figure class="spot-shot"><img src="/assets/shots/monte-carlo.webp" width="2000" height="1194" loading="lazy" alt="Monte Carlo deconvolution of the D and G bands of carbonaceous matter: fit with residual, table of mean and standard deviation per band, histogram of the D-band position and the Raman thermometers"></figure>
+      </article>
+
+      <article class="spot reveal">
+        <div class="spot-text">
+          <p class="kicker">Map tab</p>
+          <h3>Where is each phase in the thin section?</h3>
+          <p>Open a Raman or FTIR map (text tables, Renishaw <code>.wdf</code>, line and depth scans) and draw band intensity, band area, ratios, band position or width. Add element maps from EPMA, EDS or LA-ICP-MS of the same area as layers, combine them in the map calculator, mask by value, and sort the pixels into k-means classes whose mean spectra go straight to Mineral ID.</p>
+          <p>For FTIR maps, the water calibration below turns integrated O–H absorbance into a map of ppm H₂O.</p>
+        </div>
+        <figure class="spot-shot"><img src="/assets/shots/map.webp" width="2000" height="1194" loading="lazy" alt="Map tab: total-intensity map of a quartz grain in calcite, 40 by 30 pixels, with the map controls"></figure>
+      </article>
+
+      <article class="spot spot-flip reveal">
+        <div class="spot-text">
+          <p class="kicker">XRD → Mineral ID</p>
+          <h3>Powder patterns from 14,343 crystal structures</h3>
+          <p>The XRD library is calculated from the CIF of every mineral structure in the Crystallography Open Database, so a pattern measured with any X-ray tube is compared through d-spacings. Drop in a CIF of your own and it becomes a calculated powder pattern on the plot. PANalytical, Rigaku and Bruker files open directly.</p>
+          <p class="small">Example file <em>Quartz XRD (PANalytical XRDML)</em>: Quartz first, at 86.9.</p>
+        </div>
+        <figure class="spot-shot"><img src="/assets/shots/xrd.webp" width="2000" height="1194" loading="lazy" alt="XRD identification of a quartz powder pattern against the COD library: mirror plot and ranked candidates"></figure>
+      </article>
+
+      <article class="spot reveal">
+        <div class="spot-text">
+          <p class="kicker">Tools → Digitizer</p>
+          <h3>A spectrum out of a figure in a paper</h3>
+          <p>Only have the published figure? Load the PNG, JPG or PDF page, click four axis values and the curve's colour, and Wavenum traces it into a spectrum you can process and search like any other.</p>
+          <p class="kicker">FTIR → Water content</p>
+          <p>Beer–Lambert water contents from the integrated O–H absorbance (after SpecDB, Gies et al. 2024), with the absorption coefficients of Libowitzky &amp; Rossman (1997), Bell et al. (1995, 2003), Withers et al. (2012), Johnson &amp; Rossman (2003) or your own.</p>
+        </div>
+        <figure class="spot-shot"><img src="/assets/shots/digitizer.webp" width="2000" height="1194" loading="lazy" alt="Digitizer: a published hematite Raman figure loaded with axis calibration controls"></figure>
+      </article>
+    </section>
+
+    <section id="accuracy" class="wrap section" aria-labelledby="acc-title">
+      <h2 id="acc-title">How often it finds the right mineral</h2>
+      <p class="section-lead">Measured with version 0.13.1. Each test hides the query from the library (the whole specimen for RRUFF) so the answer cannot simply be the same spectrum. The right mineral is sometimes second behind a near twin such as quartz and quartz low, which is why the mirror plot is always shown.</p>
+      <div class="acc-wrap reveal">
+        <table class="acc">
+          <thead><tr><th scope="col">Test</th><th scope="col">First</th><th scope="col">Top 3</th><th scope="col">Top 10</th></tr></thead>
+          <tbody>
+            <tr><td>Raman, RRUFF spectra<small>1,500 spectra, all spectra of the same specimen removed from the library</small></td><td class="n">71.8 %</td><td class="n">85.7 %</td><td class="n">90.8 %</td></tr>
+            <tr><td>Raman, other laboratories<small>112 Raman Open Database spectra (52 minerals) searched in RRUFF</small></td><td class="n">67.0 %</td><td class="n">73.2 %</td><td class="n">77.7 %</td></tr>
+            <tr><td>XRD, calculated patterns<small>1,000 patterns with counting noise, the same structure removed from the library</small></td><td class="n">73.7 %</td><td class="n">87.5 %</td><td class="n">92.3 %</td></tr>
+            <tr><td>FTIR, RRUFF infrared spectra<small>549 spectra of 166 minerals, leave one out</small></td><td class="n">65.4 %</td><td class="n">78.3 %</td><td class="n">86.3 %</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">Most Raman misses are minerals with three or fewer RRUFF spectra, and five of the Raman Open Database queries lack the bands of the mineral they are labelled as.</p>
+    </section>
+
+    <section class="trust" aria-labelledby="trust-title">
+      <div class="wrap trust-grid">
+        <div>
+          <h2 id="trust-title">Where your spectra go</h2>
+          <p class="section-lead">Unpublished data stays unpublished. No account, no cookies, no advertising. These are the only times Wavenum sends anything over the internet.</p>
+          <p class="small">Full text: <a href="/app/privacy.html">privacy policy</a>.</p>
+        </div>
+        <ul class="net-list">
+          <li><strong>Opening a file in the web app</strong><span>Sent to the app's server, read in memory to return the result, not stored or logged</span></li>
+          <li><strong>Visiting the web app</strong><span>Vercel Web Analytics counts the visit, without cookies</span></li>
+          <li><strong>Starting the Windows app</strong><span>Asks GitHub for the latest version number, nothing about you</span></li>
+          <li><strong>Downloading reference databases</strong><span>Only when you click it, from their public servers</span></li>
+          <li><strong>Everything else in the Windows app</strong><span>Offline: files open and save on your computer</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="gallery" class="wrap section" aria-labelledby="gallery-title">
+      <h2 id="gallery-title">Gallery</h2>
+      <p class="section-lead">Version 0.13.1 with its own example files. Click a picture to enlarge it; ← and → step through them.</p>
+      <div class="gallery">
+        <button class="shot shot-a" type="button"><img src="/assets/shots/mineral-id.webp" width="2000" height="1194" loading="lazy" alt="Mineral ID of a quartz Raman spectrum"><span>Mineral ID with mirror plot</span></button>
+        <button class="shot" type="button"><img src="/assets/shots/peaks.webp" width="2000" height="1194" loading="lazy" alt="Peak fit of the D and G bands with residual"><span>Peak fitting</span></button>
+        <button class="shot" type="button"><img src="/assets/shots/xrd.webp" width="2000" height="1194" loading="lazy" alt="XRD identification of quartz"><span>XRD identification</span></button>
+        <button class="shot" type="button"><img src="/assets/shots/map.webp" width="2000" height="1194" loading="lazy" alt="Raman map of a quartz grain in calcite"><span>Raman map</span></button>
+        <button class="shot" type="button"><img src="/assets/shots/pca.webp" width="2000" height="1194" loading="lazy" alt="PCA scores and loadings of quartz, calcite and hematite spectra"><span>PCA</span></button>
+        <button class="shot shot-w" type="button"><img src="/assets/shots/monte-carlo.webp" width="2000" height="1194" loading="lazy" alt="Monte Carlo deconvolution with histogram and thermometers"><span>Monte Carlo deconvolution</span></button>
+        <button class="shot shot-w" type="button"><img src="/assets/shots/digitizer.webp" width="2000" height="1194" loading="lazy" alt="Digitizer with a published figure"><span>Digitizer</span></button>
+      </div>
+    </section>
+
+    <section id="features" class="features-section" aria-labelledby="features-title">
+      <div class="wrap">
+        <h2 id="features-title">Everything it does</h2>
+        <p class="section-lead">Grouped the way the app's tools are. The full <a href="/app/manual.html">user manual</a> is also built into the app under Help.</p>
+        <div class="groups">
+          <div class="group"><h3>Processing</h3><ul>
+            <li>A pipeline per spectrum: every step can be switched off, reordered, undone, saved as a preset and applied to all spectra</li>
+            <li>Crop, cosmic-ray removal that keeps narrow real peaks</li>
+            <li>Baselines: ALS, airPLS, iterative polynomial, rubberband</li>
+            <li>Savitzky–Golay or moving-average smoothing</li>
+            <li>Normalisation (min–max, vector, area, SNV), derivatives, resampling</li>
+            <li>Transmittance ↔ absorbance, nm → Raman shift, x-axis calibration shift</li>
+            <li>Overlay or stacked plots, averages, scaled subtraction</li>
+          </ul></div>
+          <div class="group"><h3>Peaks</h3><ul>
+            <li>Automatic peak finding, or click to add and remove</li>
+            <li>Gaussian, Lorentzian and Voigt fits with components and residual; XRD d-spacings</li>
+            <li>Monte Carlo deconvolution: up to 1,000 fits, mean ± sd, histograms, every run as CSV</li>
+            <li>Olivine composition from the 820/850 cm⁻¹ doublet</li>
+            <li>Carbonaceous-matter thermometry from the D and G bands</li>
+          </ul></div>
+          <div class="group"><h3>Identification</h3><ul>
+            <li>Library search by cosine, Pearson and peak matching, with adjustable weights and tolerance</li>
+            <li>Mirror plot of sample against reference, close-call note</li>
+            <li>Automatic baseline of the search copy: raw spectra can be searched</li>
+            <li>Two-phase mixture check (non-negative least squares)</li>
+            <li>Cross-technique: phases supported by Raman, FTIR and XRD of the same sample</li>
+            <li>Library browser by mineral name or formula; import your own RRUFF-style folders <span class="win">Windows app</span></li>
+          </ul></div>
+          <div class="group"><h3>Water in nominally anhydrous minerals</h3><ul>
+            <li>Beer–Lambert H₂O from the O–H band of a spectrum or of fitted peaks</li>
+            <li>Thickness, density, and polarised, isotropic or random-grain orientation factors</li>
+            <li>Coefficients for olivine, pyroxenes, garnet, plagioclase, any mineral, or your own</li>
+            <li>ppm H₂O maps from FTIR maps</li>
+          </ul></div>
+          <div class="group"><h3>Maps and chemometrics</h3><ul>
+            <li>Raman, FTIR and XRD maps, line and depth scans, Renishaw <code>.wdf</code></li>
+            <li>Element maps (EPMA, EDS, LA-ICP-MS) as layers of the same area</li>
+            <li>Intensity, band area, ratio, position, FWHM and signal-quality maps</li>
+            <li>Map calculator, masks, k-means classes, region means, line profiles</li>
+            <li>PCA scores and loadings with k-means groups</li>
+          </ul></div>
+          <div class="group"><h3>Figures and sessions</h3><ul>
+            <li>Figures as PNG, JPG, TIFF, EPS, SVG or vector PDF at 150–1200 DPI</li>
+            <li>Size in mm with journal column presets, fonts, ticks, labels and legend</li>
+            <li>Choose which curves are drawn; the figure follows</li>
+            <li>Processed data, peak tables, PCA scores and map layers as CSV</li>
+            <li>Save and reopen the whole workspace as one session file</li>
+          </ul></div>
+        </div>
+
+        <h3 class="formats-title">File formats it reads</h3>
+        <ul class="formats">
+          <li><strong>Text tables, RRUFF text</strong> .txt .csv .xy .xye .dat .asc .dpt .prn</li>
+          <li><strong>Excel</strong> .xlsx, one spectrum per column</li>
+          <li><strong>JCAMP-DX</strong> .jdx .dx .jcm .jcamp</li>
+          <li><strong>Thermo / Galactic SPC</strong> .spc</li>
+          <li><strong>Nicolet OMNIC</strong> .spa</li>
+          <li><strong>Bruker OPUS</strong> .0 .1 …</li>
+          <li><strong>Agilent</strong> .asp</li>
+          <li><strong>Renishaw WiRE</strong> .wdf spectra, maps and depth scans</li>
+          <li><strong>specDB database</strong> .mat (SpecXY)</li>
+          <li><strong>Crystal structures</strong> .cif, as a calculated powder pattern</li>
+          <li><strong>PANalytical</strong> .xrdml</li>
+          <li><strong>Rigaku</strong> .ras · <strong>Bruker / Siemens</strong> .uxd</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="download" class="wrap section download-section" aria-labelledby="download-title">
+      <h2 id="download-title">Use it in the browser, or install it</h2>
+      <p class="section-lead">The same interface everywhere. The web app needs nothing installed; the Windows app adds the larger libraries and works without internet.</p>
+      <div class="platforms">
+        <div class="platform yours">
+          <h3>Web app</h3>
+          <p class="sub">Any computer, tablet or phone with a current browser.</p>
+          <a class="btn btn-primary" href="/app/">Open the web app</a>
+          <a href="/app/manual.html">User manual</a>
+        </div>
+        <div class="platform">
+          <h3>Microsoft Store</h3>
+          <p class="sub">Windows 10 and 11. Installs with every library and keeps itself up to date.</p>
+          <a class="btn btn-primary store-btn" href="https://apps.microsoft.com/detail/9MW3K9068R9X?mode=direct"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#f25022" d="M2 2h9.5v9.5H2z"/><path fill="#7fba00" d="M12.5 2H22v9.5h-9.5z"/><path fill="#00a4ef" d="M2 12.5h9.5V22H2z"/><path fill="#ffb900" d="M12.5 12.5H22V22h-9.5z"/></svg>Get it from Microsoft Store</a>
+          <span class="small">Recommended for Windows.</span>
+        </div>
+        <div class="platform">
+          <h3>Windows installer</h3>
+          <p class="sub">For PCs without the Store. Installs for your user, no administrator rights.</p>
+          <a class="btn btn-ghost" href="https://github.com/kishangeo/Wavenum/releases/latest/download/Wavenum-windows-x64-setup.exe">Download .exe (x64)</a>
+          <span class="small">Not code-signed yet: if SmartScreen stops it, choose More info → Run anyway.</span>
+        </div>
+        <div class="platform">
+          <h3>From source</h3>
+          <p class="sub">macOS, Linux or Windows, with Python 3.10+ and Node.js 18+. Runs on your own computer.</p>
+          <a class="btn btn-ghost" href="https://github.com/kishangeo/Wavenum#installation">Instructions on GitHub</a>
+          <a href="https://github.com/kishangeo/Wavenum">Source code (MIT)</a>
+        </div>
+      </div>
+
+      <div class="libs">
+        <div class="cell">
+          <h3>Libraries in the web app</h3>
+          <dl>
+            <dt>1,186</dt><dd>Raman spectra: Raman Open Database, literature peaks and starter profiles</dd>
+            <dt>14,347</dt><dd>XRD patterns calculated from COD structures</dd>
+            <dt>38</dt><dd>FTIR starter profiles</dd>
+          </dl>
+        </div>
+        <div class="cell cell-tint">
+          <h3>Libraries in the Windows app</h3>
+          <dl>
+            <dt>10,071</dt><dd>Raman spectra: RRUFF, Raman Open Database, pigments, microplastics, carbohydrates, excipients</dd>
+            <dt>14,347</dt><dd>XRD patterns calculated from COD structures</dd>
+            <dt>2,466</dt><dd>FTIR spectra: RRUFF infrared, microplastics, polymers, drugs, archaeological materials</dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section id="cite" class="wrap section" aria-labelledby="cite-title">
+      <h2 id="cite-title">Cite Wavenum</h2>
+      <p class="section-lead">If Wavenum helped your work, please cite the version you used. Every release is archived on Zenodo.</p>
+      <div class="cite reveal">
+        <p>Tiwari, K. (2026). <em>Wavenum: local-first Raman, FTIR and XRD processing and mineral identification</em> (Version 0.13.1). Zenodo. <a href="https://doi.org/10.5281/zenodo.25036922">https://doi.org/10.5281/zenodo.25036922</a></p>
+        <p class="small">All versions: <a href="https://doi.org/10.5281/zenodo.24421170">10.5281/zenodo.24421170</a>. The reference libraries have their own citations, listed in the app under Mineral ID and in the manual.</p>
+<pre>@software{tiwari_wavenum_2026,
+  author    = {Tiwari, Kishan},
+  title     = {Wavenum: local-first Raman, FTIR and XRD processing and mineral identification},
+  version   = {0.13.1},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25036922}
+}</pre>
+      </div>
+    </section>
+
+    <section id="releases" class="wrap section" aria-labelledby="releases-title">
+      <h2 id="releases-title">Release notes</h2>
+      <p class="section-lead">The web app and the Windows app are released together.</p>
+      <!-- RELEASES:start (written by build.mjs from CHANGELOG.md) -->
+      <article class="release latest">
+        <header><h3>0.13.1 <span class="tag">Latest</span></h3><time datetime="2026-12-10">10 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.13.1">On GitHub</a></header>
+        <ul>
+          <li>Mineral ID: settings (tolerance, weights, libraries, options) are kept when you switch tools, and a note appears when they change after a search; the results start with a short explanation of the scores and warn when several candidates tie at 100%; the peak tolerance is limited to twice the default (beyond that, wrong phases can outrank the right one); the matching settings come before the library browser.</li>
+          <li>Mineral ID: pigments, microplastics, carbohydrates, excipients, drugs, polymers and the archaeological sets are grouped under "Other materials", off by default, and their matches carry a tag (pigment, polymer and so on); once RRUFF is installed the synthetic starter profiles are off by default and tagged "synthetic" when used; the score is described as a match score, not a probability, and a "Close call" note appears when a different phase scores within 2 points of the top match.</li>
+          <li>Website: Google Tag Manager / Google Analytics removed, so the site sets no cookies; visits are counted only with cookie-free Vercel Web Analytics. The privacy policy says so, and now states that the desktop app asks GitHub for the latest version number at start-up.</li>
+          <li>Manual: source and terms for every downloadable library.</li>
+          <li>Mineral ID: Identify is disabled (with a message) when no library is ticked; the close-call note names the rival as a button that shows its mirror plot, with an "Open the plot" link on phones; a note says when no peaks matched, so the scores reflect shape only.</li>
+          <li>Number fields pull a value outside their range back into range when you leave them.</li>
+          <li>The plot follows its panel's width when panels open or close, and its legend sits above the plot instead of over the peaks.</li>
+          <li>Phones: a slimmer header, and taller checkbox rows and input fields. The privacy page links back to the app.</li>
+          <li>Number fields can be cleared and retyped without a stuck leading 0.</li>
+          <li>Preprocess: the crop step says when its range holds no data and is skipped.</li>
+          <li>The Curves menu closes on Escape or a click outside it.</li>
+          <li>Tool tabs sit in two rows of three on every screen size; on phones, buttons, menus and section headers are larger to tap.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.13.0</h3><time datetime="2026-12-09">9 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.13.0">On GitHub</a></header>
+        <ul>
+          <li>New look inspired by Apple's design: system blue accents, frosted header and toolbars, segmented controls, round colour wells, Apple-style sliders, menus and focus halo, and an iOS-style tab bar with icons on phones.</li>
+          <li>Mineral ID: cosine and Pearson scores stay within range at wide peak tolerances; the tolerance has an upper limit; Identify is blocked (with a message) when every score weight is 0; the score weights sit in a collapsible section below the tolerance; results scroll into view and their details wrap instead of being cut off on phones.</li>
+          <li>Easier first use: phones start on the Data panel, examples show a loading label, a "Next: identify the mineral" link and a dot on the Tools tab point to Mineral ID after a spectrum loads, and loading the same file twice numbers the copies.</li>
+          <li>Website: warns before a reload or close would discard loaded spectra; the drop zone and the privacy page state that uploaded files are processed in memory and not stored.</li>
+          <li>Phones: larger tap targets for the header buttons, checkboxes and tool tabs (two rows of three).</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.12.7</h3><time datetime="2026-12-03">3 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.12.7">On GitHub</a></header>
+        <ul>
+          <li>Desktop app: update check in the header. It looks for a newer release at launch and on click, and "Update to vX" opens Wavenum in the Microsoft Store.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.12.6</h3><time datetime="2026-11-29">29 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.12.6">On GitHub</a></header>
+        <ul>
+          <li>Website: descriptive page title, meta description and a main heading for search engines.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.12.5</h3><time datetime="2026-11-26">26 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.12.5">On GitHub</a></header>
+        <ul>
+          <li>Website: "Windows app" button in the header, linking to Wavenum in the Microsoft Store (not shown inside the desktop app).</li>
+          <li>Primary buttons use a darker teal, so their white labels meet the WCAG AA contrast ratio (5.5:1, was 3.7:1).</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.12.4</h3><time datetime="2026-11-26">26 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.12.4">On GitHub</a></header>
+        <ul>
+          <li>Website: peak fitting and Monte Carlo work on FTIR spectra again (spectra stored from high to low wavenumber were reported as having no peaks in the fit range).</li>
+          <li>Desktop app: Monte Carlo and peak fitting use exact derivatives, so Gaussian and Voigt Monte Carlo runs are about 7 times faster.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.12.3</h3><time datetime="2026-11-26">26 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.12.3">On GitHub</a></header>
+        <ul>
+          <li>Monte Carlo deconvolution is 3 to 6 times faster: the runs are fitted directly with SciPy (Levenberg-Marquardt, the method lmfit uses, with exact derivatives), and on the website each request stops at a time budget so long Voigt fits no longer hit the time limit.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.12.2</h3><time datetime="2026-11-25">25 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.12.2">On GitHub</a></header>
+        <ul>
+          <li>Mineral ID keeps its library list when you switch tabs and come back (it showed 0 entries).</li>
+          <li>Library browser: a slow reply to an earlier search no longer replaces the results of the current one.</li>
+          <li>Monte Carlo deconvolution sends fewer fits per request when many peaks are marked, so runs with 10 peaks finish on the website.</li>
+          <li>Header: shorter reference-data summary on mid-width screens, so the theme button no longer wraps in XRD mode.</li>
+          <li>New example: carbonaceous matter Raman (D and G bands) to try the carbon geothermometers.</li>
+          <li>UCL pigment names lose their trailing semicolons; release binaries no longer contain local build paths.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.12.1</h3><time datetime="2026-11-25">25 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.12.1">On GitHub</a></header>
+        <ul>
+          <li>specDB .mat files are read in the browser on the website (no upload; the hosted site rejected these large files), switch to FTIR and plot the first spectrum at once; the picker offers the rest.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.12.0</h3><time datetime="2026-11-25">25 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.12.0">On GitHub</a></header>
+        <ul>
+          <li>Import specDB MATLAB FTIR databases (.mat v7.3): pick any or all of the stored spectra; spot maps load as their mean.</li>
+          <li>Vercel Web Analytics on the website only (the desktop app makes no analytics calls); privacy policy updated.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.11.1</h3><time datetime="2026-11-24">24 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.11.1">On GitHub</a></header>
+        <ul>
+          <li>Desktop app: Google Tag Manager is loaded on the website only, so the desktop app makes no analytics calls.</li>
+          <li>Privacy policy states the website's Google Analytics use; Privacy link in the Help window.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.11.0</h3><time datetime="2026-11-24">24 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.11.0">On GitHub</a></header>
+        <ul>
+          <li>Digitizer: axis-calibration labels (Xmin, Xmax, Ymin, Ymax) stay on one line with their icons.</li>
+          <li>Phones: the Raman / XRD / FTIR switch gets its own full-width row under the logo, theme and Help buttons, and tool tab</li>
+          <li>Desktop app: the installer now carries every reference library (RRUFF Raman and FTIR, pigments, microplastics,</li>
+          <li>Desktop app: exports (figures, CSV, presets, sessions) open a Save As dialog to choose the folder and name, and links (website, release</li>
+          <li>Tablets: the header fits on one line (the tagline shows on wide screens only).</li>
+          <li>Desktop app packaged for the Microsoft Store; privacy policy page (/privacy.html).</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.10.2</h3><time datetime="2026-11-23">23 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.10.2">On GitHub</a></header>
+        <ul>
+          <li>Plot toolbar moved to a vertical column in its own margin, so it no longer overlaps the legend (spectrum, PCA and map</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.10.1</h3><time datetime="2026-11-23">23 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.10.1">On GitHub</a></header>
+        <ul>
+          <li>Interface refresh: white header, segmented technique switch, panels separated by hairline gaps, one corner radius,</li>
+          <li>Accessibility: visible keyboard focus rings, tool tabs announced as tabs, error messages read out by screen readers,</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.10.0</h3><time datetime="2026-11-23">23 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.10.0">On GitHub</a></header>
+        <ul>
+          <li>Match weights with peaks only now score the peaks of every library entry (before, the candidates were not ranked first, so</li>
+          <li>Mixture check rewritten: candidate phases come from the sample and from what each of the three best single phases leaves</li>
+          <li>Community pack: XRD patterns for reidite, hemleyite and elgoresyite, calculated from Crystallography Open Database structures.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.9.1</h3><time datetime="2026-11-22">22 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.9.1">On GitHub</a></header>
+        <ul>
+          <li>CIF files load on the website: the atomic scattering table now ships with the backend.</li>
+          <li>Google Search Console verification.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.9.0</h3><time datetime="2026-11-22">22 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.9.0">On GitHub</a></header>
+        <ul>
+          <li>robots.txt and sitemap.xml for search engines.</li>
+          <li>CIF files load on the website and without pymatgen: a built-in reader (backend/crystal.py, a port of the</li>
+          <li>Community minerals pack (databases/community): new meteorite shock minerals from published Raman peaks</li>
+          <li>The community pack also takes XRD entries (d-spacings; kopernikite from its published structure) and FTIR entries.</li>
+          <li>Download &amp; build full libraries also fetches the latest community pack; a GitHub workflow checks new entries</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.8.1</h3><time datetime="2026-11-22">22 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.8.1">On GitHub</a></header>
+        <ul>
+          <li>Monte Carlo fits run in batches of 10 with a progress bar, so the hosted site no longer times out.</li>
+          <li>Example maps can be opened from the Data panel's example list; PCA labels keep the end of long names;</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.8.0</h3><time datetime="2026-11-21">21 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.8.0">On GitHub</a></header>
+        <ul>
+          <li>Layout for phones and tablets: one panel at a time on phones (Data, Plot, Tools bar), plot beside a side panel on</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.7.1</h3><time datetime="2026-11-21">21 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.7.1">On GitHub</a></header>
+        <ul>
+          <li>Include the user manual (frontend/public/manual.html), which 0.7.0 left out of the repository because of</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.7.0</h3><time datetime="2026-11-21">21 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.7.0">On GitHub</a></header>
+        <ul>
+          <li>H₂O quantification from FTIR (Beer–Lambert, after SpecXY/SpecDB) for spectra, fitted peaks and maps, with</li>
+          <li>User manual (20 sections) in the app under Help, saved as PDF from the print dialog; also at /manual.html.</li>
+          <li>Version number in the header, linking to the release notes.</li>
+          <li>The header shows the reference data searched for the current technique: spectra, distinct phases and libraries.</li>
+          <li>Map layers without any values (e.g. a band window outside the axis) are refused with a message.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.6.0</h3><time datetime="2026-11-21">21 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.6.0">On GitHub</a></header>
+        <ul>
+          <li>Monte Carlo peak deconvolution after SpecXY: repeated fits from random starts with a per-peak maximum shift,</li>
+          <li>CITATION.cff, Zenodo metadata and this changelog.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.5.0</h3><time datetime="2026-11-21">21 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.5.0">On GitHub</a></header>
+        <ul>
+          <li>Map tab: Raman, FTIR, XRD and element maps; intensity, area, ratio, position, FWHM and quality maps;</li>
+          <li>Figure export as PNG, JPG, TIFF, EPS, SVG or PDF at a chosen DPI; curve selector.</li>
+          <li>New despike that keeps narrow real peaks; FTIR starter library; plot refresh and interface fixes.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.4.0</h3><time datetime="2026-11-21">21 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.4.0">On GitHub</a></header>
+        <ul>
+          <li>Vercel deployment with a read-only hosted mode.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.3.1</h3><time datetime="2026-11-21">21 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.3.1">On GitHub</a></header>
+        <ul>
+          <li>Screenshot in the README.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.3.0</h3><time datetime="2026-11-21">21 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.3.0">On GitHub</a></header>
+        <ul>
+          <li>Example files for every supported format, with an Examples menu.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.2.0</h3><time datetime="2026-11-21">21 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.2.0">On GitHub</a></header>
+        <ul>
+          <li>In-app download and build of the reference libraries; fixes to ROD parsing, CIF tags and the XRD wavelength.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.1.1</h3><time datetime="2026-11-21">21 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.1.1">On GitHub</a></header>
+        <ul>
+          <li>Area normalization on NumPy 2; digitizer PDFs rendered with pdf.js.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.1.0</h3><time datetime="2026-11-21">21 November 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.1.0">On GitHub</a></header>
+        <ul>
+          <li>First public release.</li>
+        </ul>
+      </article>
+      <!-- RELEASES:end -->
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-row">
+      <div>
+        <a class="brand" href="/"><img src="/assets/wavenum-icon.svg" alt="" width="24" height="24"><span>Wavenum</span></a>
+        <p class="small">Made by <a href="https://kishangeo.github.io/">Kishan Tiwari</a>, IIT Kharagpur · <a href="mailto:kishantiwari@iitkgp.ac.in">kishantiwari@iitkgp.ac.in</a></p>
+      </div>
+      <p class="small">
+        <a href="/app/">Web app</a> ·
+        <a href="https://apps.microsoft.com/detail/9MW3K9068R9X?mode=direct">Microsoft Store</a> ·
+        <a href="/app/manual.html">Manual</a> ·
+        <a href="/app/privacy.html">Privacy</a> ·
+        <a href="https://github.com/kishangeo/Wavenum">GitHub</a> ·
+        <a href="https://github.com/kishangeo/Wavenum/blob/main/LICENSE">MIT licence</a>
+      </p>
+    </div>
+  </footer>
+
+  <dialog id="viewer" aria-label="Screenshot">
+    <button class="close" type="button" autofocus>Close</button>
+    <button class="nav-btn prev" id="viewer-prev" type="button" aria-label="Previous picture">‹</button>
+    <figure><img id="viewer-img" alt=""><figcaption><span id="viewer-caption"></span><span class="count" id="viewer-count"></span></figcaption></figure>
+    <button class="nav-btn next" id="viewer-next" type="button" aria-label="Next picture">›</button>
+  </dialog>
+</body>
+</html>

@@ -1,10 +1,33 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "cd frontend && npm ci && npm run build && cd .. && rm -rf public && cp -r frontend/dist public",
+  "buildCommand": "cd frontend && npm ci && npm run build -- --base=/app/ && cd .. && node site/build.mjs && rm -rf public && cp -r site/public public && cp -r frontend/dist public/app",
   "functions": {
     "app.py": {
       "maxDuration": 60,
-      "excludeFiles": "{frontend/**,public/**,docs/**,databases/raw/**,databases/extracted/**,samples/formats/**,**/__pycache__/**,**/node_modules/**}"
+      "excludeFiles": "{frontend/**,public/**,site/**,docs/**,databases/raw/**,databases/extracted/**,samples/formats/**,**/__pycache__/**,**/node_modules/**}"
     }
-  }
+  },
+  "redirects": [
+    { "source": "/app", "destination": "/app/", "permanent": true },
+    { "source": "/manual.html", "destination": "/app/manual.html", "permanent": true },
+    { "source": "/privacy.html", "destination": "/app/privacy.html", "permanent": true },
+    { "source": "/privacy", "destination": "/app/privacy.html", "permanent": true }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+      ]
+    },
+    {
+      "source": "/((?!app/|api/).*)",
+      "headers": [
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'self'" }
+      ]
+    },
+    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] }
+  ]
 }

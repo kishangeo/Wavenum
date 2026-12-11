@@ -61,7 +61,7 @@ export const defaultPipeline = (x: number[]): Step[] =>
 
 // In the desktop app (Tauri) requests go to Rust commands; in the browser to the Python server.
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
-const WEB = 'https://wavenum.vercel.app' // relative links (the manual) open from the website in the desktop app
+const WEB = 'https://wavenum.vercel.app/app' // relative links (the manual) open from the web app in the desktop app
 
 // Desktop app: the webview cannot open new tabs, so links leaving the app go to the system browser.
 if (inTauri) document.addEventListener('click', e => {

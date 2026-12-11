@@ -94,13 +94,16 @@ saved as a JSON preset and batch-applied to all spectra.
 ## User manual
 
 The full manual is built into the app: click **Help** in the header (it can be saved as a PDF from there).
-It is also on the website at [wavenum.vercel.app/manual.html](https://wavenum.vercel.app/manual.html) and in
+It is also on the website at [wavenum.vercel.app/app/manual.html](https://wavenum.vercel.app/app/manual.html) and in
 this repository as [`frontend/public/manual.html`](frontend/public/manual.html).
 
 The header shows the version and how much reference data Wavenum is searching for the selected technique
 (spectra, distinct phase names and libraries), counted from the libraries actually installed.
 
 ## Installation
+
+The web app runs at [wavenum.vercel.app/app](https://wavenum.vercel.app/app/), with nothing to install; the project website,
+with downloads, is [wavenum.vercel.app](https://wavenum.vercel.app/).
 
 On Windows, the simplest way is the desktop app from the
 [Microsoft Store](https://apps.microsoft.com/detail/9MW3K9068R9X): it needs no Python or Node.js and works offline.

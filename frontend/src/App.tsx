@@ -51,7 +51,7 @@ export default function App() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex min-h-12 flex-wrap items-center gap-x-2 gap-y-1 glass border-b border-black/10 px-3 py-2 sm:gap-x-3 sm:px-4 dark:border-white/10">
-        <h1 className="flex items-center gap-1.5 text-base font-bold tracking-tight"><img src="/logo.svg" alt="" width={24} height={24} className="h-6 w-6" />Wave<span className="-ml-1.5 text-teal-600 dark:text-teal-400">num</span></h1>
+        <h1 className="flex items-center gap-1.5 text-base font-bold tracking-tight"><img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" width={24} height={24} className="h-6 w-6" />Wave<span className="-ml-1.5 text-teal-600 dark:text-teal-400">num</span></h1>
         <a href="https://github.com/kishangeo/Wavenum/releases" target="_blank" rel="noopener noreferrer" title="Release notes"
           className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium tabular-nums dark:bg-slate-800 text-slate-500 hover:text-teal-600 dark:border-slate-700">v{__APP_VERSION__}</a>
         <span className="hidden text-xs text-slate-500 xl:inline">spectral processing · peak analysis · mineral identification</span>
@@ -153,7 +153,7 @@ function UpdateCheck() {
 }
 
 function Help({ version, onClose }: { version: string; onClose: () => void }) {
-  const src = `/manual.html?v=${encodeURIComponent(version)}`
+  const src = `${import.meta.env.BASE_URL}manual.html?v=${encodeURIComponent(version)}`
   let frame: HTMLIFrameElement | null = null
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -167,7 +167,7 @@ function Help({ version, onClose }: { version: string; onClose: () => void }) {
           <span className="flex-1 text-sm font-semibold">Wavenum user manual · v{version}</span>
           <button className="btn btn-primary" onClick={() => frame?.contentWindow?.print()}>Save as PDF / print</button>
           <a className="btn" href={src} target="_blank" rel="noopener noreferrer">Open in new tab</a>
-          <a className="hidden text-xs text-slate-500 underline sm:inline" href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy</a>
+          <a className="hidden text-xs text-slate-500 underline sm:inline" href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noopener noreferrer">Privacy</a>
           <button className="btn" aria-label="Close" onClick={onClose}><XIcon /></button>
         </div>
         <iframe ref={el => { frame = el }} src={src} title="Wavenum user manual" className="min-h-0 flex-1 bg-white" />
