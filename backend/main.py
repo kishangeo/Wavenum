@@ -229,7 +229,11 @@ def import_library(r: ImportReq):
     return _guard(library.import_folder, r.folder, r.technique, r.title)
 
 
-if DIST.exists():
+# On Vercel the build writes public/: the website at / and the app (built with base /app/) at /app/.
+PUBLIC = Path(__file__).resolve().parent.parent / 'public'
+if os.environ.get('VERCEL') and PUBLIC.exists():
+    app.mount('/', StaticFiles(directory=PUBLIC, html=True), name='site')
+elif DIST.exists():
     app.mount('/', StaticFiles(directory=DIST, html=True), name='ui')
 
 if __name__ == '__main__':
