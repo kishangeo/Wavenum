@@ -3,7 +3,7 @@ import Plotly from 'plotly.js-cartesian-dist-min'
 import { useEffect, useRef, useState } from 'react'
 import FigureExport from './FigureExport'
 import { ChevronDown } from './icons'
-import { TECH, dataOf, download, extent, useStore, type Spectrum } from './store'
+import { TECH, dataOf, discardSession, download, extent, useStore, type Spectrum } from './store'
 
 type S = ReturnType<typeof useStore.getState>
 export type Curve = { key: string; label: string; color: string; shown: boolean; spectrumId?: string }
@@ -173,6 +173,22 @@ function Curves() {
   )
 }
 
+// the autosaved session from last time: restore or discard (shown only while nothing is open)
+export function RestoreOffer({ className = '' }: { className?: string }) {
+  const st = useStore()
+  const prev = st.saved
+  if (!prev || st.spectra.length) return null
+  return (
+    <div className={`mt-3 flex flex-col items-center gap-1.5 rounded-xl border border-slate-200 p-3 text-center text-xs dark:border-slate-700 ${className}`}>
+      <span>Your last session ({prev.spectra.length} {prev.spectra.length === 1 ? 'spectrum' : 'spectra'}, {new Date(prev.saved).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}) is saved on this computer.</span>
+      <span className="flex gap-1">
+        <button className="btn btn-primary" onClick={() => { st.loadSession(prev); st.set({ saved: null }) }}>Restore it</button>
+        <button className="btn" onClick={discardSession}>Discard</button>
+      </span>
+    </div>
+  )
+}
+
 export default function Plot() {
   const ref = useRef<HTMLDivElement>(null)
   const st = useStore()
@@ -247,6 +263,7 @@ export default function Plot() {
             <p className="text-sm font-semibold">No {TECH[st.technique].label} spectra yet</p>
             <p className="max-w-xs text-xs text-slate-500">Drop files anywhere in this window, or open one. To try Wavenum first, pick a file under “Open an example file…”.</p>
             <label htmlFor="spectrum-file" className="btn btn-primary cursor-pointer">Open a file</label>
+            <RestoreOffer />
           </div>
         )}
       </div>

@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { DownIcon, UpIcon, XIcon } from './icons'
 import { loadDigitizerFile } from './Digitizer'
-import { STEP_LABEL, TECH, api, inTauri, dataOf, download, exampleFile, interp, newStep, useActive, useStore, type Example, type StepType } from './store'
+import { RestoreOffer } from './Plot'
+import { STEP_LABEL, TECH, api, inTauri, dataOf, download, exampleFile, interp, newStep, sessionOf, useActive, useStore, type Example, type StepType } from './store'
 
 type Pending = { name: string; columns: string[]; data: number[][]; xi: number; yi: number }
 
@@ -108,10 +109,7 @@ export default function Sidebar() {
     const keep = bi.map(v => !Number.isNaN(v))
     st.addSpectrum(`${active.name} − ${k}×${b.name}`, a.x.filter((_, i) => keep[i]), a.y.map((v, i) => v - k * bi[i]).filter((_, i) => keep[i]))
   }
-  const saveSession = () => download('session.wavenum.json', JSON.stringify({
-    app: 'Wavenum', version: 1, technique: st.technique, fig: st.fig,
-    spectra: st.spectra.map(({ id, proc, fit, ...s }) => s),
-  }), 'application/json')
+  const saveSession = () => download('session.wavenum.json', JSON.stringify(sessionOf(useStore.getState())), 'application/json')
   // One wide CSV: each spectrum contributes its own x and y column pair (grids may differ).
   const exportAll = () => {
     const ds = mine.map(s => ({ name: s.name.replace(/,/g, ' '), ...dataOf(s) }))
@@ -133,6 +131,7 @@ export default function Sidebar() {
         <span className="text-slate-500">loads as <b>{TECH[st.technique].label}</b> — switch technique first if needed</span>
         <input id="spectrum-file" type="file" multiple className="hidden" onChange={e => { if (e.target.files) upload(e.target.files); e.target.value = '' }} />
       </label>
+      <RestoreOffer className="!mt-0 md:hidden" />
       {!inTauri && <p className="-mt-1 text-center text-[11px] text-slate-500">Free to use. Files are processed, not stored. <a className="underline" href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noopener noreferrer">Privacy</a></p>}
 
       {examples.length > 0 && (

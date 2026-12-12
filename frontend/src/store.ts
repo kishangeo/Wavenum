@@ -155,6 +155,7 @@ export async function api<T = any>(path: string, body?: unknown): Promise<T> {
 
 type State = {
   technique: Technique; dark: boolean; tab: Tab; mapExample?: string
+  saved?: Saved | null  // autosaved session offered for restore at start-up
   spectra: Spectrum[]; activeId: string | null
   plotMode: 'overlay' | 'stacked'; showBaseline: boolean; peakEdit: boolean
   matches: Match[]; mixture: Mixture | null; selMatch: number | null
@@ -295,3 +296,35 @@ export async function saveBlob(name: string, blob: Blob) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }
+
+// Autosave: the open spectra are kept on this computer (the browser's own storage, never uploaded) so a
+// reload or crash loses nothing. Restore or Discard is offered on the empty screen; removing every spectrum clears it.
+const idb = <T,>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest) => new Promise<T>((ok, no) => {
+  const r = indexedDB.open('wavenum', 1)
+  r.onupgradeneeded = () => r.result.createObjectStore('kv')
+  r.onerror = () => no(r.error)
+  r.onsuccess = () => {
+    const q = fn(r.result.transaction('kv', mode).objectStore('kv'))
+    q.onsuccess = () => ok(q.result as T)
+    q.onerror = () => no(q.error)
+  }
+})
+export const sessionOf = (s: State) => ({
+  app: 'Wavenum', version: 1, technique: s.technique, fig: s.fig,
+  spectra: s.spectra.map(({ id, proc, fit, ...rest }) => rest),
+})
+export type Saved = ReturnType<typeof sessionOf> & { saved: number }
+// read once at start-up, before anything new is written
+export const lastSession: Promise<Saved | null> = typeof indexedDB === 'undefined' ? Promise.resolve(null)
+  : idb<Saved | undefined>('readonly', s => s.get('session')).then(v => (v?.spectra?.length ? v : null)).catch(() => null)
+export const discardSession = () => { useStore.setState({ saved: null }); return idb('readwrite', s => s.delete('session')).catch(() => undefined) }
+lastSession.then(saved => useStore.setState({ saved }))
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+useStore.subscribe((s, prev) => {
+  if (s.spectra === prev.spectra && s.fig === prev.fig && s.technique === prev.technique) return
+  clearTimeout(saveTimer)
+  if (!s.spectra.length) { if (prev.spectra.length) discardSession(); return }
+  saveTimer = setTimeout(() => {
+    lastSession.then(() => idb('readwrite', st => st.put({ ...sessionOf(useStore.getState()), saved: Date.now() }, 'session'))).catch(() => undefined)
+  }, 1000)
+})
