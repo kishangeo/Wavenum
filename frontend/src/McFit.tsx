@@ -16,6 +16,10 @@ const stats = (v: number[]) => {
   return { m, sd, lo: Math.min(...v), hi: Math.max(...v) }
 }
 const f = (v: number) => (Math.abs(v) >= 1e5 || (Math.abs(v) < 0.01 && v !== 0) ? v.toExponential(2) : v.toFixed(2))
+// an sd far below the last shown digit of the mean is rounding noise: print it on the mean's scale ("0.00")
+const fsd = (sd: number, m: number) => (sd < Math.max(Math.abs(m), 1) * 1e-6 ? (Math.abs(m) >= 1e5 ? '0' : '0.00') : f(sd))
+// all kept runs give the same value: a histogram of rounding noise says nothing
+const same = (v: number[]) => { const s = stats(v); return s.hi - s.lo <= Math.max(Math.abs(s.m), 1) * 1e-6 }
 
 export default function McFit({ a, profile, range }: { a: Spectrum; profile: string; range: [string, string] }) {
   const st = useStore()
@@ -69,7 +73,7 @@ export default function McFit({ a, profile, range }: { a: Spectrum; profile: str
 
   useEffect(() => {
     if (!ref.current) return
-    if (!mc || !kept.length) { Plotly.purge(ref.current); return }
+    if (!mc || !kept.length || same(kept.map(r => r.table[peak]?.[param]))) { Plotly.purge(ref.current); return }
     const fg = st.dark ? '#e5e5ea' : '#3a3a3c'
     const ax = { color: fg, gridcolor: st.dark ? '#1e293b' : '#e2e8f0', zeroline: false }
     Plotly.react(ref.current, [{
@@ -120,7 +124,7 @@ export default function McFit({ a, profile, range }: { a: Spectrum; profile: str
                     <td className="px-1 text-left">{i + 1}</td>
                     {PARAMS.map(p => {
                       const s = stats(kept.map(r => r.table[i][p[0]]))
-                      return <td key={p[0]} className="px-1" title={`range ${f(s.lo)} – ${f(s.hi)}`}>{f(s.m)} ± {f(s.sd)}</td>
+                      return <td key={p[0]} className="px-1" title={`range ${f(s.lo)} – ${f(s.hi)}`}>{f(s.m)} ± {fsd(s.sd, s.m)}</td>
                     })}
                   </tr>
                 ))}
@@ -135,6 +139,7 @@ export default function McFit({ a, profile, range }: { a: Spectrum; profile: str
               {PARAMS.map(p => <option key={p[0]} value={p[0]}>{p[1]}</option>)}
             </select>
           </div>
+          {same(kept.map(r => r.table[peak]?.[param])) && <p className="text-xs text-slate-500">All {kept.length} kept runs converge to the same value: the fit has a single solution for it (this is not its measurement uncertainty).</p>}
           <div ref={ref} />
           <button className="btn w-full" onClick={csv}>All runs (.csv)</button>
         </>

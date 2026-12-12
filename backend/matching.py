@@ -60,12 +60,13 @@ def _match_spectra(x, y, technique, lib_ids, tol, w, peaks):
     q[i0:i1] = uniform_filter1d(q[i0:i1], blur, mode='nearest')
     c1, c2 = np.concatenate([[0], np.cumsum(q)]), np.concatenate([[0], np.cumsum(q * q)])
     cands = []
+    libs = {lid: L.load(lid) for lid in lib_ids}  # once: L.load checks the file on disk at every call
     for lid in lib_ids:
-        meta, M = L.load(lid)
+        meta, M = libs[lid]
         if meta['kind'] != 'spectra' or meta['technique'] != technique:
             continue
         ent = meta['entries']
-        Mf = uniform_filter1d(M[:, i0:i1].astype(np.float64) / 255, blur, axis=1, mode='nearest')
+        Mf = uniform_filter1d(M[:, i0:i1].astype(np.float32) / 255, blur, axis=1, mode='nearest')
         # overlap of each entry's valid range with the sample's
         a = np.maximum(np.searchsorted(g, [e['lo'] for e in ent]), i0)
         b = np.minimum(np.searchsorted(g, [e['hi'] for e in ent]) + 1, i1)
@@ -73,9 +74,11 @@ def _match_spectra(x, y, technique, lib_ids, tol, w, peaks):
         sq, sqq = c1[b] - c1[a], c2[b] - c2[a]          # sample sums over each overlap
         # reference sums over the same overlap as the sample sums, or the blur leaks reference
         # intensity outside it and cosine/Pearson can exceed 1 (wide tolerance)
-        j = np.arange(i0, i1)
-        Mf *= (j >= a[:, None]) & (j < b[:, None])
-        sm, smm, smq = Mf.sum(1), (Mf * Mf).sum(1), Mf @ q[i0:i1]
+        part = np.flatnonzero((a > i0) | (b < i1))  # only rows that do not cover the whole sample range
+        if len(part):
+            j = np.arange(i0, i1)
+            Mf[part] *= (j >= a[part, None]) & (j < b[part, None])
+        sm, smm, smq = Mf.sum(1, dtype=np.float64), np.einsum('ij,ij->i', Mf, Mf, dtype=np.float64), Mf @ q[i0:i1]
         with np.errstate(divide='ignore', invalid='ignore'):
             cos = smq / np.sqrt(smm * sqq)
             pear = (n * smq - sm * sq) / np.sqrt((n * smm - sm ** 2) * (n * sqq - sq ** 2))
@@ -88,7 +91,7 @@ def _match_spectra(x, y, technique, lib_ids, tol, w, peaks):
     out = []
     # with no weight on the correlations there is no first-pass ranking: score the peaks of every candidate
     for cos, pear, lid, k in (cands[:PREFILTER] if w[0] + w[1] > 0 else cands):
-        meta, M = L.load(lid)
+        meta, M = libs[lid]
         e = meta['entries'][k]
         rp = np.array([p for p in e['peaks'] if lo <= p[0] <= hi]).reshape(-1, 2)
         sps = sp[(sp[:, 0] >= e['lo']) & (sp[:, 0] <= e['hi'])] if len(sp) else sp

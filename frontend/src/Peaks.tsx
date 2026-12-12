@@ -71,6 +71,17 @@ function Olivine({ peaks }: { peaks: { x: number; y: number }[] }) {
   )
 }
 
+// A band the fit left out shows as a bump in the residual, well above its noise: return its position.
+export function missedPeak(f: Fit, centers: number[]) {
+  const r = f.residual.map((_, i, v) => { const w = v.slice(Math.max(0, i - 2), i + 3); return w.reduce((s, a) => s + a, 0) / w.length })
+  const d = f.residual.slice(1).map((v, i) => Math.abs(v - f.residual[i])).sort((p, q) => p - q)
+  const noise = (d[d.length >> 1] ?? 0) / 0.954  // median |first difference| of white noise = 0.954 sd
+  const span = Math.max(...f.fit) - Math.min(...f.fit)
+  const i = r.indexOf(Math.max(...r))
+  const x = f.x[i], gap = Math.abs(f.x[f.x.length - 1] - f.x[0]) / 100
+  return r[i] > 6 * noise && r[i] > 0.03 * span && centers.every(c => Math.abs(c - x) > gap) ? x : null
+}
+
 export default function Peaks() {
   const st = useStore()
   const a = useActive()
@@ -99,15 +110,15 @@ export default function Peaks() {
 
   if (!a) return <p className="text-xs text-slate-500">Load a spectrum to analyse peaks.</p>
 
-  const fit = async () => {
+  const fit = async (peaks = a.peaks) => {
     setBusy(true)
     try {
       const d = dataOf(a)
       const r = await api<Fit>('/peaks/fit', {
-        x: d.x, y: d.y, centers: a.peaks.map(p => p.x), profile,
+        x: d.x, y: d.y, centers: peaks.map(p => p.x), profile,
         xmin: range[0] === '' ? null : +range[0], xmax: range[1] === '' ? null : +range[1],
       })
-      st.patch(a.id, { fit: r })
+      st.patch(a.id, { peaks, fit: r })
     } catch (e) { st.fail(e) } finally { setBusy(false) }
   }
 
@@ -154,7 +165,16 @@ export default function Peaks() {
           Region <input className="field" placeholder="min" value={range[0]} onChange={e => setRange([e.target.value, range[1]])} />
           – <input className="field" placeholder="max" value={range[1]} onChange={e => setRange([range[0], e.target.value])} />
         </div>
-        <button className="btn btn-primary w-full" disabled={!a.peaks.length || busy} onClick={fit}>{busy ? 'Fitting…' : `Fit ${a.peaks.length} peak(s)`}</button>
+        <button className="btn btn-primary w-full" disabled={!a.peaks.length || busy} onClick={() => fit()}>{busy ? 'Fitting…' : `Fit ${a.peaks.length} peak(s)`}</button>
+        {(() => {
+          const m = a.fit && missedPeak(a.fit, a.peaks.map(p => p.x))
+          if (m == null) return null
+          const d = dataOf(a), k = d.x.reduce((b, x, i) => (Math.abs(x - m) < Math.abs(d.x[b] - m) ? i : b), 0)
+          const add = () => fit([...a.peaks, { x: d.x[k], y: d.y[k] }].sort((p, q) => p.x - q.x))
+          return <p className="rounded-md bg-amber-50 p-1.5 text-xs text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+            The residual has a peak near {m.toFixed(xrd ? 2 : 0)} {xrd ? '°' : 'cm⁻¹'}: a band may be missing.{' '}
+            <button className="font-semibold underline" disabled={busy} onClick={add}>Add it and refit</button></p>
+        })()}
         <p className="text-[11px] text-slate-500">Fits every marked peak inside the region (blank = whole spectrum) plus a linear background.</p>
       </div>
 

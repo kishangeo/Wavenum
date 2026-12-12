@@ -1,5 +1,5 @@
 // Left sidebar: upload, spectra manager, arithmetic, session, pipeline stack. Author: Kishan Tiwari
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DownIcon, UpIcon, XIcon } from './icons'
 import { loadDigitizerFile } from './Digitizer'
 import { STEP_LABEL, TECH, api, inTauri, dataOf, download, exampleFile, interp, newStep, useActive, useStore, type Example, type StepType } from './store'
@@ -68,6 +68,20 @@ export default function Sidebar() {
       } catch (e) { st.fail(`${f.name}: ${e instanceof Error ? e.message : e}`) } finally { setLoading('') }
     }
   }
+  // files dropped anywhere in the window load too, unless a drop zone (map, digitizer) already took them
+  const up = useRef(upload)
+  up.current = upload
+  useEffect(() => {
+    const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }
+    const drop = (e: DragEvent) => {
+      if (e.defaultPrevented || !e.dataTransfer?.files.length) return
+      e.preventDefault()
+      if (!['map', 'dig'].includes(useStore.getState().tab)) up.current(e.dataTransfer.files)
+    }
+    addEventListener('dragover', over)
+    addEventListener('drop', drop)
+    return () => { removeEventListener('dragover', over); removeEventListener('drop', drop) }
+  }, [])
   const move = (i: number, d: number) => {
     if (!active) return
     const p = [...active.pipeline]
@@ -114,10 +128,10 @@ export default function Sidebar() {
         onDrop={e => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files) }}
         className={`flex cursor-pointer flex-col items-center gap-0.5 rounded-xl border border-dashed p-3 text-center text-xs transition-colors ${over ? 'border-teal-500 bg-teal-500/10' : 'border-slate-300 bg-white hover:border-teal-500 dark:border-slate-700 dark:bg-slate-900'}`}>
         <svg aria-hidden="true" viewBox="0 0 24 24" className="mb-1 size-7 text-teal-700 dark:text-teal-500" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15V4m-4 4 4-4 4 4M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /></svg>
-        <span className="text-[13px] font-semibold">Drop spectra here or click to browse</span>
+        <span className="text-[13px] font-semibold"><span className="pointer-coarse:hidden">Drop spectra here or click to browse</span><span className="hidden pointer-coarse:inline">Tap to choose spectrum files</span></span>
         <span className="text-slate-500">text · xlsx · JCAMP · SPC · SPA · OPUS · WDF · ASP · XRDML · RAS · UXD · CIF · specDB .mat</span>
         <span className="text-slate-500">loads as <b>{TECH[st.technique].label}</b> — switch technique first if needed</span>
-        <input type="file" multiple className="hidden" onChange={e => { if (e.target.files) upload(e.target.files); e.target.value = '' }} />
+        <input id="spectrum-file" type="file" multiple className="hidden" onChange={e => { if (e.target.files) upload(e.target.files); e.target.value = '' }} />
       </label>
       {!inTauri && <p className="-mt-1 text-center text-[11px] text-slate-500">Free to use. Files are processed, not stored. <a className="underline" href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noopener noreferrer">Privacy</a></p>}
 

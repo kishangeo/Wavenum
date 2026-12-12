@@ -242,8 +242,11 @@ export default function Plot() {
       <div className="relative min-h-0 flex-1">
         <div ref={ref} className="absolute inset-0" />
         {!st.spectra.some(s => s.technique === st.technique) && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-slate-400">
-            Load {TECH[st.technique].label} spectra from the Data panel to begin
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white p-6 text-center dark:bg-[#1c1c1e]">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-10 text-slate-300 dark:text-slate-600" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17l4-6 3 4 4-10 3 8 4-3" /></svg>
+            <p className="text-sm font-semibold">No {TECH[st.technique].label} spectra yet</p>
+            <p className="max-w-xs text-xs text-slate-500">Drop files anywhere in this window, or open one. To try Wavenum first, pick a file under “Open an example file…”.</p>
+            <label htmlFor="spectrum-file" className="btn btn-primary cursor-pointer">Open a file</label>
           </div>
         )}
       </div>

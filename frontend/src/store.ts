@@ -26,6 +26,12 @@ export type Match = {
   pairs: [number, number][]; ref_peaks: [number, number][]; ref: { x: number[]; y: number[] }
 }
 export type Mixture = { r2: number; single_r2: number; gain: number; likely: boolean; components: { name: string; fraction: number }[] }
+
+// RRUFF glues the species suffix onto the name ("AllaniteCe"): show it the IMA way, "Allanite-(Ce)".
+const EL = 'He|Li|Be|Ne|Na|Mg|Al|Si|Cl|Ar|Ca|Sc|Ti|Cr|Mn|Fe|Co|Ni|Cu|Zn|Ga|Ge|As|Se|Br|Kr|Rb|Sr|Zr|Nb|Mo|Tc|Ru|Rh|Pd|Ag|Cd|In|Sn|Sb|Te|Xe|Cs|Ba|La|Ce|Pr|Nd|Pm|Sm|Eu|Gd|Tb|Dy|Ho|Er|Tm|Yb|Lu|Hf|Ta|Re|Os|Ir|Pt|Au|Hg|Tl|Pb|Bi|Po|At|Rn|Fr|Ra|Ac|Th|Pa|OH|H|B|C|N|O|F|P|S|K|V|Y|I|W|U'
+const SUFFIX = new RegExp(`^([A-Z][a-z]{3,})((?:${EL})+)$`)
+export const mineralName = (n: string) => n.replace(SUFFIX, (m, base, sfx) => (/^[IVX]+$/.test(sfx) ? m : `${base}-(${sfx})`))
+export const niceNames = <T extends { name: string }>(v: T[]) => v.map(m => ({ ...m, name: mineralName(m.name) }))
 export type Lib = { id: string; title: string; technique: Technique; kind: string; citation: string; n: number }
 export type Fig = { font: string; size: number; xLabel: string; yLabel: string; ticks: 'outside' | 'inside'; legend: boolean; widthMm: number; heightMm: number; dpi: number; format: import('./exporter').ExportFormat }
 export type Tab = 'pre' | 'peaks' | 'id' | 'pca' | 'map' | 'dig'

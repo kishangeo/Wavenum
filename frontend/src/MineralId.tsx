@@ -3,7 +3,7 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import { XIcon } from './icons'
 import { NumField } from './NumField'
-import { TECH, api, appConfig, inTauri, dataOf, useActive, useStore, type Lib, type Match, type Mixture, type Technique } from './store'
+import { TECH, api, appConfig, inTauri, dataOf, useActive, useStore, niceNames, type Lib, type Match, type Mixture, type Technique } from './store'
 
 // K-alpha weighted averages (the XRD library is computed for Cu K-alpha 1.54184 A), plus Cu K-alpha-1
 const TUBES: [string, number][] = [['Cu Kα', 1.54184], ['Cu Kα1', 1.5406], ['Co Kα', 1.79026], ['Mo Kα', 0.71073], ['Fe Kα', 1.93736], ['Cr Kα', 2.29100]]
@@ -104,7 +104,7 @@ export default function MineralId() {
   useEffect(() => {
     if (q.trim().length < 2) return
     let live = true  // a reply to an older query must not overwrite a newer one
-    const t = setTimeout(() => api<Hit[]>(`/libraries/search?technique=${st.technique}&q=${encodeURIComponent(q)}`).then(h => live && setFound({ q, hits: h })).catch(e => live && st.fail(e)), 200)
+    const t = setTimeout(() => api<Hit[]>(`/libraries/search?technique=${st.technique}&q=${encodeURIComponent(q)}`).then(h => live && setFound({ q, hits: niceNames(h) })).catch(e => live && st.fail(e)), 200)
     return () => { live = false; clearTimeout(t) }
   }, [q, st.technique])
 
@@ -136,7 +136,7 @@ export default function MineralId() {
         peaks: usePeaks && a.peaks.length ? a.peaks.map(p => [p.x, p.y]) : null,
       }))
       keep.ran = settings
-      st.set({ matches: r.matches, mixture: r.mixture, selMatch: r.matches.length ? 0 : null })
+      st.set({ matches: niceNames(r.matches), mixture: r.mixture && { ...r.mixture, components: niceNames(r.mixture.components) }, selMatch: r.matches.length ? 0 : null })
       requestAnimationFrame(() => document.getElementById('mi-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     } catch (e) { st.fail(e) } finally { setBusy('') }
   }
@@ -149,7 +149,7 @@ export default function MineralId() {
         const s = st.spectra.find(x => x.technique === t && x.visible) ?? st.spectra.find(x => x.technique === t)!
         const base = !s.pipeline.some(p => p.enabled && p.type === 'baseline')
         const r = await api<{ matches: Match[] }>('/match', body(t, dataOf(s), { n: 40, auto_baseline: base }))
-        for (const m of r.matches) {
+        for (const m of niceNames(r.matches)) {
           const key = m.name.toLowerCase().replace(/[^a-z0-9]/g, '')
           acc[key] ??= { name: m.name, mean: 0, by: {} }
           acc[key].by[t] = Math.max(acc[key].by[t] ?? 0, m.score)
