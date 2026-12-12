@@ -22,6 +22,17 @@ import peaks as pk  # noqa: E402
 import processing  # noqa: E402
 
 app = FastAPI(title='Wavenum')
+
+
+@app.middleware('http')
+async def revalidate_pages(request, call_next):
+    # pages must be checked on every visit: a cached page after an update points to script files that no longer exist
+    r = await call_next(request)
+    if r.headers.get('content-type', '').startswith('text/html'):
+        r.headers['Cache-Control'] = 'no-cache'
+    return r
+
+
 # On a hosted deployment (Vercel sets VERCEL=1) the filesystem is read-only and shared:
 # building or importing libraries is only possible when Wavenum runs on your own computer.
 READ_ONLY = bool(os.environ.get('VERCEL') or os.environ.get('WAVENUM_READ_ONLY'))

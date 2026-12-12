@@ -150,7 +150,7 @@ export default function DigitizerPanel() {
         {NAMES.map((n, i) => (
           <label key={n} className="flex items-center gap-2">
             <span className={`inline-flex w-14 shrink-0 items-center gap-1 whitespace-nowrap ${d.pts[i] ? 'text-teal-600 dark:text-teal-400' : 'text-slate-400'}`}>{d.pts[i] ? <CheckIcon className="h-3 w-3" /> : <CircleIcon className="h-3 w-3" />} {n}</span>
-            <input className="field" placeholder={`${n} value`} value={d.vals[i]} onChange={e => d.set({ vals: d.vals.map((s, k) => (k === i ? e.target.value : s)) })} />
+            <input className="field" aria-label={`${n} value`} placeholder={`${n} value`} value={d.vals[i]} onChange={e => d.set({ vals: d.vals.map((s, k) => (k === i ? e.target.value : s)) })} />
           </label>
         ))}
         <button className="btn w-full" onClick={() => d.set({ pts: [], color: null, curve: [] })}>Reset points</button>

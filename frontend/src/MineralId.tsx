@@ -3,7 +3,7 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import { XIcon } from './icons'
 import { NumField } from './NumField'
-import { TECH, api, appConfig, inTauri, dataOf, useActive, useStore, niceNames, type Lib, type Match, type Mixture, type Technique } from './store'
+import { TECH, api, appConfig, inTauri, dataOf, useActive, useStore, niceNames, pressable, type Lib, type Match, type Mixture, type Technique } from './store'
 
 // K-alpha weighted averages (the XRD library is computed for Cu K-alpha 1.54184 A), plus Cu K-alpha-1
 const TUBES: [string, number][] = [['Cu Kα', 1.54184], ['Cu Kα1', 1.5406], ['Co Kα', 1.79026], ['Mo Kα', 0.71073], ['Fe Kα', 1.93736], ['Cr Kα', 2.29100]]
@@ -202,7 +202,7 @@ export default function MineralId() {
             : !inTauri && <BuildLibraries onDone={refresh} />}
           {st.technique !== 'xrd' && !readOnly && (
             <div className="flex gap-1 pt-1">
-              <input className="field" placeholder="Folder of RRUFF .txt files, e.g. D:\RRUFF\raman" value={folder} onChange={e => setFolder(e.target.value)} />
+              <input className="field" aria-label="RRUFF folder" placeholder="Folder of RRUFF .txt files, e.g. D:\RRUFF\raman" value={folder} onChange={e => setFolder(e.target.value)} />
               <button className="btn" disabled={!folder || !!busy} onClick={importFolder}>Import</button>
             </div>
           )}
@@ -243,11 +243,11 @@ export default function MineralId() {
 
       <div className="card space-y-1">
         <div className="label">Browse library</div>
-        <input className="field" placeholder="Mineral name or formula, e.g. troilite, Fe2O3" value={q} onChange={e => setQ(e.target.value)} />
+        <input className="field" type="search" aria-label="Search the library" placeholder="Mineral name or formula, e.g. troilite, Fe2O3" value={q} onChange={e => setQ(e.target.value)} />
         {hits.length > 0 && (
           <ul className="max-h-40 overflow-y-auto text-xs">
             {hits.map(h => (
-              <li key={h.lib + h.k} onClick={() => addRef(h)} title="Add this reference to the workspace"
+              <li key={h.lib + h.k} {...pressable(() => addRef(h))} title="Add this reference to the workspace"
                 className="flex cursor-pointer justify-between gap-2 rounded px-1 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-800">
                 <span className="truncate"><b>{h.name}</b> <span className="text-slate-500">{h.formula}</span></span>
                 <span className="shrink-0 text-[11px] text-slate-500">{h.info || h.library}</span>
@@ -292,7 +292,7 @@ export default function MineralId() {
         </div>
         <ol className="space-y-1">
           {st.matches.map((m, i) => (
-            <li key={i} onClick={() => st.set({ selMatch: i })}
+            <li key={i} {...pressable(() => st.set({ selMatch: i }))} aria-pressed={i === st.selMatch}
               className={`card cursor-pointer !p-1.5 text-xs ${i === st.selMatch ? '!border-teal-500 bg-teal-500/10' : ''}`}>
               <div className="flex items-baseline gap-2">
                 <span className="w-4 text-slate-500">{i + 1}</span>

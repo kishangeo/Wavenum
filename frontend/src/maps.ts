@@ -203,7 +203,7 @@ export function decodeBinaryMap(buf: ArrayBuffer, technique: Technique): SpecMap
 
 // ---------------------------------------------------------------- map types (SpecXY Eqs. 1-7)
 
-export type MetricKind = 'intensity' | 'area' | 'ratio' | 'logratio' | 'position' | 'fwhm' | 'quality'
+export type MetricKind = 'intensity' | 'total' | 'area' | 'ratio' | 'logratio' | 'position' | 'fwhm' | 'quality'
 export const METRICS: [MetricKind, string, string][] = [
   ['intensity', 'Intensity at x₁', 'SpecXY Eq. 1'],
   ['area', 'Integrated area x₁–x₂ (linear baseline)', 'SpecXY Eq. 2'],
@@ -241,6 +241,13 @@ export function metric(m: SpecMap, kind: MetricKind, x1: number, x2: number): Fl
       case 'intensity': out[p] = at(a, c, o, x1); break
       case 'ratio': out[p] = at(a, c, o, x1) / at(a, c, o, x2); break
       case 'logratio': out[p] = Math.log(at(a, c, o, x1)) / Math.log(at(a, c, o, x2)); break
+      case 'total': {
+        // plain integral, no baseline: a line through the window ends rises wherever an end sits on a band
+        let sum = 0
+        for (let k = i0; k < i1; k++) sum += 0.5 * (c[o + k] + c[o + k + 1]) * (a[k + 1] - a[k])
+        out[p] = sum
+        break
+      }
       case 'area': {
         // subtract the straight line through the window ends, then integrate (trapezoids)
         const ya = c[o + i0], yb = c[o + i1], xa = a[i0], xb = a[i1]

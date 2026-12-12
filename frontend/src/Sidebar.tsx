@@ -137,7 +137,7 @@ export default function Sidebar() {
 
       {examples.length > 0 && (
         <div className="space-y-1">
-          <select className="field" value="" onChange={e => { const v = e.target.value; if (v.startsWith('map:')) st.set({ tab: 'map', mapExample: v.slice(4) }); else if (v) openExample(v) }} title="Load a bundled example file">
+          <select className="field" value="" onChange={e => { const v = e.target.value; if (v.startsWith('map:')) { st.set({ tab: 'map', mapExample: v.slice(4) }); setExHint(examples.find(x => x.file === v.slice(4))?.learn ?? '') } else if (v) openExample(v) }} title="Load a bundled example file">
             <option value="">{loading ? `Loading ${loading}…` : 'Open an example file…'}</option>
             {(['raman', 'ftir', 'xrd'] as const).map(t => (
               <optgroup key={t} label={TECH[t].label}>
@@ -150,7 +150,7 @@ export default function Sidebar() {
               </optgroup>
             )}
           </select>
-          {exHint && <p className="text-[11px] text-slate-500">{exHint} <button className="text-slate-400 hover:text-rose-500" onClick={() => setExHint('')}><XIcon className="h-3 w-3" /></button></p>}
+          {exHint && <p className="text-[11px] text-slate-500">{exHint} <button className="text-slate-400 hover:text-rose-500" aria-label="Hide tip" title="Hide tip" onClick={() => setExHint('')}><XIcon className="h-3 w-3" /></button></p>}
         </div>
       )}
 
@@ -193,7 +193,7 @@ export default function Sidebar() {
       <div className="label" aria-live="polite">Spectra ({mine.length}){loading && <span className="font-normal text-teal-700 dark:text-teal-400"> · Loading {loading}…</span>}{others > 0 && <span className="normal-case"> · {others} in other techniques</span>}</div>
       <ul className="space-y-1">
         {mine.map(s => (
-          <li key={s.id} onClick={() => st.set({ activeId: s.id })}
+          <li key={s.id} onClick={() => st.set({ activeId: s.id })} onFocus={() => st.set({ activeId: s.id })}
             className={`flex items-center gap-1 rounded-md border px-1 py-0.5 ${s.id === st.activeId ? 'border-transparent bg-teal-500/15 dark:bg-teal-500/25' : 'border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
             <input type="checkbox" title="Show / hide" checked={s.visible} onClick={e => e.stopPropagation()} onChange={e => st.patch(s.id, { visible: e.target.checked })} />
             <input type="color" title="Colour" value={s.color} onClick={e => e.stopPropagation()} onChange={e => st.patch(s.id, { color: e.target.value })} className="mx-0.5 shrink-0" />

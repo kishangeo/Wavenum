@@ -62,8 +62,8 @@ export default function FigureExport({ figure, filename }: { figure: (print: boo
             </select>
           </label>
           {num('size', 'Font size (pt)')}
-          <input className="field" placeholder="X axis label (default by technique)" value={f.xLabel} onChange={e => setFig({ xLabel: e.target.value })} />
-          <input className="field" placeholder="Y axis label (default by technique)" value={f.yLabel} onChange={e => setFig({ yLabel: e.target.value })} />
+          <input className="field" aria-label="X axis label" placeholder="X axis label (default by technique)" value={f.xLabel} onChange={e => setFig({ xLabel: e.target.value })} />
+          <input className="field" aria-label="Y axis label" placeholder="Y axis label (default by technique)" value={f.yLabel} onChange={e => setFig({ yLabel: e.target.value })} />
           <label className="flex items-center justify-between gap-2">Tick marks
             <select className="field !w-36" value={f.ticks} onChange={e => setFig({ ticks: e.target.value as any })}><option>outside</option><option>inside</option></select>
           </label>

@@ -4,7 +4,7 @@
 import { NumField } from './NumField'
 import Plotly from 'plotly.js-dist-min'
 import { useEffect, useRef, useState } from 'react'
-import { api, dataOf, download, inTauri, useStore, type Fit, type FitRow, type Spectrum } from './store'
+import { api, dataOf, download, inTauri, pressable, useStore, type Fit, type FitRow, type Spectrum } from './store'
 
 type Mc = { best: Fit; runs: { r2: number; table: FitRow[] }[]; centers: number[]; max_shift: number }
 const PARAMS = [['center', 'Position'], ['fwhm', 'FWHM'], ['area', 'Area'], ['height', 'Height']] as const
@@ -120,7 +120,7 @@ export default function McFit({ a, profile, range }: { a: Spectrum; profile: str
               <thead><tr className="text-slate-500"><th className="px-1 text-left font-medium">Peak</th>{PARAMS.map(p => <th key={p[0]} className="px-1 font-medium">{p[1]} ± sd</th>)}</tr></thead>
               <tbody>
                 {mc.centers.map((_, i) => (
-                  <tr key={i} className={'cursor-pointer border-t border-slate-200 dark:border-slate-800 ' + (i === peak ? 'bg-teal-50 dark:bg-teal-950' : '')} onClick={() => setPeak(i)}>
+                  <tr key={i} className={'cursor-pointer border-t border-slate-200 dark:border-slate-800 ' + (i === peak ? 'bg-teal-50 dark:bg-teal-950' : '')} {...pressable(() => setPeak(i))} aria-pressed={i === peak}>
                     <td className="px-1 text-left">{i + 1}</td>
                     {PARAMS.map(p => {
                       const s = stats(kept.map(r => r.table[i][p[0]]))

@@ -228,7 +228,7 @@ export default function MapPanel() {
     }
     const a = nm.axis
     const lo = a[0], hi = a[a.length - 1]
-    const total = newLayer('Total intensity', metric(nm, 'area', lo, hi), `area ${lo.toFixed(0)}–${hi.toFixed(0)}`)
+    const total = newLayer('Total intensity', metric(nm, 'total', lo, hi), `integral ${lo.toFixed(0)}–${hi.toFixed(0)}, no baseline`)
     ms.set({ map: nm, layers: [total], active: total.id, mask: null, preview: null, clicks: [] })
     setX1(String(Math.round(lo + (hi - lo) * 0.4)))
     setX2(String(Math.round(lo + (hi - lo) * 0.6)))

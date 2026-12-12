@@ -162,8 +162,8 @@ export default function Peaks() {
           <option value="lorentzian">Lorentzian</option><option value="gaussian">Gaussian</option><option value="voigt">Voigt</option>
         </select>
         <div className="flex items-center gap-1 text-xs">
-          Region <input className="field" placeholder="min" value={range[0]} onChange={e => setRange([e.target.value, range[1]])} />
-          – <input className="field" placeholder="max" value={range[1]} onChange={e => setRange([range[0], e.target.value])} />
+          Region <input className="field" inputMode="decimal" aria-label="Fit region start" placeholder="min" value={range[0]} onChange={e => setRange([e.target.value, range[1]])} />
+          – <input className="field" inputMode="decimal" aria-label="Fit region end" placeholder="max" value={range[1]} onChange={e => setRange([range[0], e.target.value])} />
         </div>
         <button className="btn btn-primary w-full" disabled={!a.peaks.length || busy} onClick={() => fit()}>{busy ? 'Fitting…' : `Fit ${a.peaks.length} peak(s)`}</button>
         {(() => {
