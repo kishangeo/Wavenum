@@ -12,7 +12,7 @@ import {
 } from './maps'
 import { ptToPx, touch } from './Plot'
 import Water from './Water'
-import { TECH, download, exampleFile, mapBinary, useStore, type Example } from './store'
+import { EXAMPLES, TECH, download, exampleFile, mapBinary, useStore } from './store'
 
 type Tool = 'pixel' | 'region' | 'line'
 type MapState = {
@@ -205,8 +205,8 @@ export default function MapPanel() {
   const [norm, setNorm] = useState(false)
   const [calcA, setCalcA] = useState(''), [calcB, setCalcB] = useState(''), [op, setOp] = useState<CalcOp>('÷')
   const [k, setK] = useState(3)
-  const [examples, setExamples] = useState<Example[]>([])
-  useEffect(() => { import('./store').then(s => s.api<Example[]>('/examples')).then(e => setExamples(e.filter(x => x.map))).catch(() => {}) }, [])
+  const examples = EXAMPLES.filter(x => x.map)
+
   const active = ms.layers.find(l => l.id === ms.active)
 
   const addLayer = (l: Layer) => {

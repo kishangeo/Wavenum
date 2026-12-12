@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { DownIcon, UpIcon, XIcon } from './icons'
 import { loadDigitizerFile } from './Digitizer'
 import { RestoreOffer } from './Plot'
-import { STEP_LABEL, TECH, api, inTauri, dataOf, download, exampleFile, interp, newStep, sessionOf, useActive, useStore, type Example, type StepType } from './store'
+import { STEP_LABEL, TECH, api, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, sessionOf, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
 
 type Pending = { name: string; columns: string[]; data: number[][]; xi: number; yi: number }
 
@@ -18,8 +18,7 @@ export default function Sidebar() {
   const [subK, setSubK] = useState('1')
   const mine = st.spectra.filter(s => s.technique === st.technique)
   const others = st.spectra.length - mine.length
-  const [examples, setExamples] = useState<Example[]>([])
-  useEffect(() => { api<Example[]>('/examples').then(e => setExamples(e)).catch(() => setExamples([])) }, [])
+  const examples = EXAMPLES
   // the tip belongs to the technique it was shown for, so switching technique hides it
   const [hint, setHint] = useState<{ tech: string; text: string } | null>(null)
   const exHint = hint?.tech === st.technique ? hint.text : ''
@@ -54,6 +53,8 @@ export default function Sidebar() {
         fd.append('file', f)
         // specDB .mat files are often 100+ MB: read them in the browser instead of uploading (hosting limit ~4.5 MB)
         const browserMat = f.name.toLowerCase().endsWith('.mat') && !('__TAURI_INTERNALS__' in window)
+        if (!inTauri && !browserMat && f.size > WEB_LIMIT_MB * 1e6)
+          throw new Error(`${(f.size / 1e6).toFixed(1)} MB is more than the website accepts (${WEB_LIMIT_MB} MB). Crop or split the file, or use the Windows app, which has no limit.`)
         const t = browserMat
           ? { columns: [] as string[], data: [] as number[][], spectra: await (await import('./specdb')).readSpecDB(await f.arrayBuffer()) }
           : await api<{ columns: string[]; data: number[][]; spectra?: Named[] }>('/parse', fd)

@@ -242,6 +242,9 @@ def import_library(r: ImportReq):
 
 # On Vercel the build writes public/: the website at / and the app (built with base /app/) at /app/.
 PUBLIC = Path(__file__).resolve().parent.parent / 'public'
+# example files as plain static files, as the website serves them (public/app/examples on Vercel)
+if EXAMPLES.exists():
+    app.mount('/examples', StaticFiles(directory=EXAMPLES), name='examples')
 if os.environ.get('VERCEL') and PUBLIC.exists():
     app.mount('/', StaticFiles(directory=PUBLIC, html=True), name='site')
 elif DIST.exists():

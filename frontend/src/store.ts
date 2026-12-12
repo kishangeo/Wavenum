@@ -1,5 +1,6 @@
 // Wavenum state + API client. Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 import { create } from 'zustand'
+import exampleList from '../../samples/examples/examples.json'
 
 export type Technique = 'raman' | 'xrd' | 'ftir'
 
@@ -117,6 +118,8 @@ let configPromise: Promise<AppConfig> | null = null
 export const appConfig = () => (configPromise ??= api<AppConfig>('/config').catch(() => ({ read_only: false, desktop: false })))
 
 export type Example = { file: string; technique: Technique; title: string; learn: string; digitizer?: boolean; map?: boolean }
+// the example list is built into the app, so the menu is there at once (no server round trip at start-up)
+export const EXAMPLES = exampleList as Example[]
 
 /** One bundled example as a File, from the Python server or the desktop app's resources. */
 export async function exampleFile(name: string): Promise<File> {
@@ -125,12 +128,26 @@ export async function exampleFile(name: string): Promise<File> {
     const buf = await invoke<ArrayBuffer>('example_file', { req: { name } })
     return new File([buf], name)
   }
-  const r = await fetch(`/api/examples/${encodeURIComponent(name)}`)
+  // served as static files: from the CDN on the website, by the local server otherwise
+  const r = await fetch(`${import.meta.env.BASE_URL}examples/${encodeURIComponent(name)}`).catch(() => { throw new Error(OFFLINE) })
   if (!r.ok) throw new Error(`Could not load example ${name}`)
   return new File([await r.blob()], name)
 }
 
 /** Renishaw .wdf map -> binary map (u32 header length, JSON header, float32 spectra), from either backend. */
+// the host refuses request bodies above about 4.5 MB
+export const WEB_LIMIT_MB = 4.5
+const OFFLINE = 'Cannot reach the Wavenum server. Check your internet connection and try again.'
+// the server's message if it sent one; the host's own errors come bare, so say what happened and what to do
+async function httpError(r: Response) {
+  const detail = (await r.json().catch(() => null))?.detail
+  if (typeof detail === 'string') return new Error(detail)
+  if (Array.isArray(detail)) return new Error(`The server could not read the request: ${detail[0]?.msg ?? 'invalid data'}`)
+  if (r.status === 413) return new Error(`Too large for the website (the limit per request is ${WEB_LIMIT_MB} MB). The Windows app has no limit.`)
+  if (r.status >= 502 && r.status <= 504) return new Error('The server took too long or is busy. Try again in a moment; the Windows app runs without a server.')
+  return new Error(`Server error ${r.status} ${r.statusText}`)
+}
+
 export async function mapBinary(f: File): Promise<ArrayBuffer> {
   if (inTauri) {
     const { invoke } = await import('@tauri-apps/api/core')
@@ -138,18 +155,20 @@ export async function mapBinary(f: File): Promise<ArrayBuffer> {
   }
   const fd = new FormData()
   fd.append('file', f)
-  const r = await fetch('/api/map/wdf', { method: 'POST', body: fd })
-  if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail ?? `${r.status} ${r.statusText}`)
+  if (f.size > WEB_LIMIT_MB * 1e6) throw new Error(`${(f.size / 1e6).toFixed(1)} MB is more than the website accepts (${WEB_LIMIT_MB} MB). Export the map as text, or use the Windows app, which has no limit.`)
+  const r = await fetch('/api/map/wdf', { method: 'POST', body: fd }).catch(() => { throw new Error(OFFLINE) })
+  if (!r.ok) throw await httpError(r)
   return r.arrayBuffer()
 }
+
 
 export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   if (inTauri) return viaTauri<T>(path, body)
   const init: RequestInit = body === undefined ? {} : body instanceof FormData
     ? { method: 'POST', body }
     : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
-  const r = await fetch('/api' + path, init)
-  if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail ?? `${r.status} ${r.statusText}`)
+  const r = await fetch('/api' + path, init).catch(() => { throw new Error(OFFLINE) })
+  if (!r.ok) throw await httpError(r)
   return r.json()
 }
 
