@@ -42,6 +42,7 @@ export default function App() {
   const plotCls = pane === 'plot' ? 'flex' : 'hidden md:flex'
   const toolCls = pane === 'tools' ? 'flex' : pane === 'plot' ? 'hidden md:flex' : 'hidden xl:flex'
   useEffect(() => { document.documentElement.classList.toggle('dark', st.dark) }, [st.dark])
+  const themeClick = () => { const d = !st.dark; st.set({ dark: d }); try { localStorage.setItem('wavenum-theme', d ? 'dark' : 'light') } catch { /* storage blocked */ } }
   useEffect(() => {
     if (!st.error) return
     const t = setTimeout(() => st.set({ error: null }), 6000)
@@ -77,7 +78,7 @@ export default function App() {
               className={`flex-1 rounded-md px-3 py-1 text-xs sm:flex-none font-medium transition-colors ${st.technique === t ? 'bg-white text-slate-900 shadow-sm shadow-black/10 dark:bg-slate-600 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>{TECH[t].label}</button>
           ))}
         </div>
-        <button className="btn btn-plain" aria-label={st.dark ? 'Light theme' : 'Dark theme'} onClick={() => st.set({ dark: !st.dark })}>{st.dark ? <><SunIcon /><span className="hidden sm:inline"> Light</span></> : <><MoonIcon /><span className="hidden sm:inline"> Dark</span></>}</button>
+        <button className="btn btn-plain" aria-label={st.dark ? 'Light theme' : 'Dark theme'} onClick={themeClick}>{st.dark ? <><SunIcon /><span className="hidden sm:inline"> Light</span></> : <><MoonIcon /><span className="hidden sm:inline"> Dark</span></>}</button>
       </header>
       <div className="flex min-h-0 flex-1 gap-px bg-slate-200 dark:bg-slate-800">
         <div className={`${sideCls} w-full min-w-0 shrink-0 md:w-72`}><Sidebar /></div>

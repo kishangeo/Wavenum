@@ -171,6 +171,11 @@ type State = {
   fail: (e: unknown) => void
 }
 
+// theme: the user's last choice, else the system setting (a preference only, no data)
+const savedDark = () => {
+  try { const t = localStorage.getItem('wavenum-theme'); if (t) return t === 'dark' } catch { /* storage blocked */ }
+  return !matchMedia?.('(prefers-color-scheme: light)').matches
+}
 const timers: Record<string, ReturnType<typeof setTimeout>> = {}
 let lastPush = 0
 
@@ -188,7 +193,7 @@ export const useStore = create<State>((set, get) => {
     }, 60)
   }
   return {
-    technique: 'raman', dark: true, tab: 'pre', spectra: [], activeId: null,
+    technique: 'raman', dark: savedDark(), tab: 'pre', spectra: [], activeId: null,
     plotMode: 'overlay', showBaseline: false, peakEdit: false,
     matches: [], mixture: null, selMatch: null,
     fig: { font: 'Arial', size: 10, xLabel: '', yLabel: '', ticks: 'outside', legend: true, widthMm: 180, heightMm: 110, dpi: 600, format: 'png' },

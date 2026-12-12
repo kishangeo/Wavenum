@@ -1,7 +1,7 @@
 // Map tab: hyperspectral Raman / FTIR / XRD maps and element maps, after SpecXY's SpecMaps module.
 // Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 import { NumField } from './NumField'
-import Plotly from 'plotly.js-dist-min'
+import Plotly from 'plotly.js-cartesian-dist-min'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand'
 import FigureExport from './FigureExport'

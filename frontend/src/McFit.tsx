@@ -2,7 +2,7 @@
 // the fit is repeated from random starts and the spread of equally good solutions is shown.
 // Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 import { NumField } from './NumField'
-import Plotly from 'plotly.js-dist-min'
+import Plotly from 'plotly.js-cartesian-dist-min'
 import { useEffect, useRef, useState } from 'react'
 import { api, dataOf, download, inTauri, pressable, useStore, type Fit, type FitRow, type Spectrum } from './store'
 

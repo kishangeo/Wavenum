@@ -1,7 +1,7 @@
 // Chemometrics tab: PCA scores / loadings and k-means grouping of the loaded spectra.
 // Author: Kishan Tiwari
 import { NumField } from './NumField'
-import Plotly from 'plotly.js-dist-min'
+import Plotly from 'plotly.js-cartesian-dist-min'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import FigureExport from './FigureExport'

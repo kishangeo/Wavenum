@@ -1,6 +1,6 @@
 // Publication figure export shared by every plot: PNG, JPG, TIFF, EPS (raster at the chosen DPI, with the
 // DPI written into the file), SVG and PDF (vector). Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
-import Plotly from 'plotly.js-dist-min'
+import Plotly from 'plotly.js-cartesian-dist-min'
 import { saveBlob } from './store'
 
 export type ExportFormat = 'png' | 'jpg' | 'tiff' | 'eps' | 'svg' | 'pdf'

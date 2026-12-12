@@ -1,5 +1,5 @@
 // Centre canvas: Plotly chart, view modes, curve selector, data and figure export. Author: Kishan Tiwari
-import Plotly from 'plotly.js-dist-min'
+import Plotly from 'plotly.js-cartesian-dist-min'
 import { useEffect, useRef, useState } from 'react'
 import FigureExport from './FigureExport'
 import { ChevronDown } from './icons'
