@@ -44,6 +44,11 @@ export default function App() {
   useEffect(() => { document.documentElement.classList.toggle('dark', st.dark) }, [st.dark])
   const themeClick = () => { const d = !st.dark; st.set({ dark: d }); try { localStorage.setItem('wavenum-theme', d ? 'dark' : 'light') } catch { /* storage blocked */ } }
   useEffect(() => {
+    if (!st.removed) return
+    const t = setTimeout(() => st.set({ removed: null }), 8000)
+    return () => clearTimeout(t)
+  }, [st.removed])
+  useEffect(() => {
     if (!st.error) return
     const t = setTimeout(() => st.set({ error: null }), 6000)
     return () => clearTimeout(t)
@@ -117,6 +122,13 @@ export default function App() {
           className="glass-bar fixed bottom-[4.5rem] left-1/2 z-50 flex max-w-[min(32rem,calc(100vw-1.5rem))] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-2xl px-3.5 py-2.5 text-left text-xs shadow-xl ring-1 shadow-black/15 ring-black/10 xl:bottom-4 dark:ring-white/10">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-[#ff3b30] dark:text-[#ff453a]" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 5h2v7h-2V7Zm0 9h2v2h-2v-2Z" /></svg>
             <span className="min-w-0 break-words">{st.error}</span></button>
+      )}
+      {st.removed && !st.error && (
+        <div role="status" aria-live="polite"
+          className="glass-bar fixed bottom-[4.5rem] left-1/2 z-50 flex max-w-[min(32rem,calc(100vw-1.5rem))] -translate-x-1/2 items-center gap-3 rounded-2xl py-2 pr-2 pl-3.5 text-xs shadow-xl ring-1 shadow-black/15 ring-black/10 xl:bottom-4 dark:ring-white/10">
+          <span className="min-w-0 truncate">Removed “{st.removed.s.name}”</span>
+          <button type="button" className="btn btn-primary shrink-0" onClick={st.restore}>Undo</button>
+        </div>
       )}
       {!inTauri && <Analytics />}
     </div>

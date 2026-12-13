@@ -184,6 +184,8 @@ type State = {
   addSpectrum: (name: string, x: number[], y: number[], technique?: Technique) => void
   patch: (id: string, p: Partial<Spectrum>) => void
   remove: (id: string) => void
+  removed?: { s: Spectrum; i: number; active: boolean } | null  // the last removed spectrum, kept briefly for Undo
+  restore: () => void
   setPipeline: (id: string, pipeline: Step[]) => void
   undo: () => void
   applyToAll: () => void
@@ -237,8 +239,18 @@ export const useStore = create<State>((set, get) => {
     },
     patch: (id, p) => set(st => ({ spectra: st.spectra.map(s => (s.id === id ? { ...s, ...p } : s)) })),
     remove: id => set(st => {
+      const i = st.spectra.findIndex(s => s.id === id)
+      if (i < 0) return {}
       const spectra = st.spectra.filter(s => s.id !== id)
-      return { spectra, activeId: st.activeId === id ? spectra.find(s => s.technique === st.technique)?.id ?? null : st.activeId }
+      return { spectra, removed: { s: st.spectra[i], i, active: st.activeId === id },
+        activeId: st.activeId === id ? spectra.find(s => s.technique === st.technique)?.id ?? null : st.activeId }
+    }),
+    restore: () => set(st => {
+      const r = st.removed
+      if (!r) return {}
+      const spectra = [...st.spectra]
+      spectra.splice(Math.min(r.i, spectra.length), 0, r.s)
+      return { spectra, removed: null, activeId: r.active || !st.activeId ? r.s.id : st.activeId }
     }),
     setPipeline: (id, pipeline) => {
       const old = get().spectra.find(s => s.id === id)
@@ -272,7 +284,7 @@ export const useStore = create<State>((set, get) => {
       if (o?.app !== 'Wavenum' || !Array.isArray(o.spectra)) throw new Error('Not a Wavenum session file')
       const spectra: Spectrum[] = o.spectra.map((s: any) => ({ ...s, id: uid(), peaks: s.peaks ?? [], proc: undefined, fit: undefined }))
       const technique: Technique = o.technique in TECH ? o.technique : 'raman'
-      set({ spectra, technique, fig: { ...get().fig, ...Object.fromEntries(Object.entries(o.fig ?? {}).filter(([k]) => k in get().fig)) }, history: [], matches: [], mixture: null, selMatch: null,
+      set({ spectra, technique, fig: { ...get().fig, ...Object.fromEntries(Object.entries(o.fig ?? {}).filter(([k]) => k in get().fig)) }, history: [], removed: null, matches: [], mixture: null, selMatch: null,
         activeId: spectra.find(s => s.technique === technique)?.id ?? null })
       spectra.forEach(s => reprocess(s.id))
     },
