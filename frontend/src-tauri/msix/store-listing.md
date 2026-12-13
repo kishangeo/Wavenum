@@ -1,0 +1,81 @@
+# Wavenum: Microsoft Store listing
+
+Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
+
+## Pricing and availability
+Free, all markets.
+
+## Properties
+- Primary category: Productivity. Secondary: Education.
+- Privacy policy URL: https://wavenum.vercel.app/privacy.html
+- Website: https://wavenum.vercel.app
+- Support contact: kishantiwari@iitkgp.ac.in
+
+## Age ratings (IARC)
+Answer No to every question. Expected rating: 3+.
+
+## Submission options: restricted capability justification (runFullTrust)
+Wavenum is a desktop scientific application packaged with the Desktop Bridge. It runs local spectral analysis and reads and writes data files that the user chooses through standard Open and Save dialogs. It collects no data and sends no user files anywhere. Network access is used only when the user opens a web link or downloads optional public reference databases.
+
+## Short description (270 characters or fewer)
+Process Raman, FTIR and XRD spectra and identify minerals offline. Baseline correction, smoothing, peak fitting, library matching against RRUFF and other open databases, mixture checks, PCA, maps and plot digitizing, with publication-ready figure export.
+
+## Description
+Wavenum is a local-first spectroscopy workbench for Raman, FTIR and XRD data, built for geoscientists, mineralogists and materials researchers.
+
+Open spectra from most instrument formats, clean them up, fit peaks, and identify phases against open reference libraries that ship with the app. Everything runs on your computer: no account, no upload, no internet needed.
+
+Processing: despike, smoothing, baseline correction, normalization, cropping and averaging, with a reusable pipeline.
+Peak fitting: Gaussian, Lorentzian, pseudo-Voigt and Voigt models, with Monte Carlo deconvolution for parameter uncertainties.
+Mineral identification: match against RRUFF Raman, FTIR and XRD, the Raman Open Database, COD minerals and other open collections, with a mixture check that flags two-phase spectra.
+FTIR water quantification: H2O content from OH bands using published absorption coefficients.
+Maps: Raman, FTIR, XRD and element maps; intensity, area, ratio, position and width maps; k-means classes and line profiles.
+PCA, plot digitizing from published figures, and figure export as PNG, TIFF, SVG, EPS or PDF at any DPI.
+
+Wavenum is free and open source under the MIT License. Created by Kishan Tiwari, Indian Institute of Technology Kharagpur.
+
+## What's new
+Leave blank for the first submission.
+
+## Product features (up to 20)
+- Raman, FTIR and XRD processing in one app
+- Works fully offline; no account or upload
+- Reference libraries included: RRUFF, ROD, COD and more
+- Mineral identification with ranked matches
+- Two-phase mixture detection
+- Baseline correction, smoothing and despiking
+- Peak fitting with Gaussian, Lorentzian and Voigt profiles
+- Monte Carlo peak deconvolution with uncertainties
+- FTIR water (H2O) quantification
+- Hyperspectral maps with k-means classes
+- Principal component analysis (PCA)
+- Plot digitizer for published figures
+- Export figures as PNG, TIFF, SVG, EPS or PDF
+- Export data as CSV
+- Opens most instrument file formats, including Renishaw .wdf
+- Built-in user manual
+- Light and dark themes
+- Free and open source (MIT)
+
+## Keywords (7, entered one at a time)
+Raman spectroscopy
+FTIR
+XRD
+mineral identification
+spectroscopy
+peak fitting
+geology
+
+## Copyright and trademark info
+Copyright (c) 2026 Kishan Tiwari. MIT License.
+
+## Additional license terms
+https://github.com/kishangeo/Wavenum/blob/main/LICENSE
+
+## Developed by
+Kishan Tiwari
+
+## Images still needed
+- Desktop screenshots: 1366x768 or larger, PNG, 4 recommended (spectrum with fit, mineral ID results, map, PCA).
+- 9:16 poster art 1440x2160 and 1:1 box art 2160x2160.
+- Tile icons 300, 150 and 71 px (made from icons/app-icon.png).

@@ -107,7 +107,9 @@ with downloads, is [wavenum.vercel.app](https://wavenum.vercel.app/).
 
 On Windows, the simplest way is the desktop app from the
 [Microsoft Store](https://apps.microsoft.com/detail/9MW3K9068R9X): it needs no Python or Node.js and works offline.
-To run it from source instead:
+Its source code (a Rust core and a Tauri shell around the same interface) is in this repository too; building it is
+described in [DESKTOP.md](DESKTOP.md).
+To run the web version from source instead:
 
 Requirements: Python 3.10 or newer, and Node.js 18 or newer (only to build the interface).
 

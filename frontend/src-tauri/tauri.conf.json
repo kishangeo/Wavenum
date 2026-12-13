@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Wavenum",
+  "version": "0.13.2",
+  "identifier": "io.github.kishangeo.wavenum",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      { "label": "main", "title": "Wavenum", "width": 1440, "height": 900, "minWidth": 1024, "minHeight": 640, "center": true, "dragDropEnabled": false }
+    ],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Kishan Tiwari",
+    "copyright": "Copyright (c) 2026 Kishan Tiwari. MIT License.",
+    "homepage": "https://github.com/kishangeo/Wavenum",
+    "category": "Education",
+    "shortDescription": "Raman, FTIR and XRD processing and mineral identification",
+    "longDescription": "Wavenum is a local-first spectroscopy workbench for Raman, FTIR and XRD data: preprocessing, peak fitting, library matching, mixture checks, PCA and plot digitizing. Created by Kishan Tiwari.",
+    "license": "MIT",
+    "licenseFile": "../../LICENSE",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "resources": {
+      "../../databases/library/*": "library/",
+      "../../samples/examples/*": "examples/"
+    },
+    "windows": {
+      "nsis": { "installMode": "currentUser", "displayLanguageSelector": false },
+      "webviewInstallMode": { "type": "downloadBootstrapper" }
+    }
+  }
+}

@@ -1,0 +1,725 @@
+//! Spectrum file parsing: text tables, Excel, and instrument / exchange formats.
+//! Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
+//!
+//! Text tables (.txt .csv .xy .dat ... and RRUFF text), Excel (.xlsx .xls .ods), JCAMP-DX (.jdx .dx .jcm),
+//! Galactic/Thermo SPC, Nicolet OMNIC SPA, Bruker OPUS (.0 .1 ...), Renishaw WiRE WDF, Agilent ASP,
+//! PANalytical XRDML, Rigaku RAS, Bruker/Siemens UXD, specDB MATLAB projects (.mat) and CIF (computed powder pattern). Files holding several
+//! spectra yield the first.
+
+use crate::util::Res;
+use serde::Serialize;
+use std::collections::HashMap;
+
+#[derive(Serialize, Debug, Clone)]
+pub struct Table {
+    pub columns: Vec<String>,
+    pub data: Vec<Vec<f64>>, // one vector per column
+    /// Files holding many spectra on different x grids (specDB) fill this instead of columns / data.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub spectra: Vec<Named>,
+}
+
+#[derive(Serialize, Debug, Clone)]
+pub struct Named {
+    pub name: String,
+    pub x: Vec<f64>,
+    pub y: Vec<f64>,
+}
+
+fn xy(x: Vec<f64>, y: Vec<f64>, xn: &str, yn: &str) -> Res<Table> {
+    let (mut xs, mut ys) = (Vec::new(), Vec::new());
+    for (a, b) in x.into_iter().zip(y) {
+        if a.is_finite() && b.is_finite() {
+            xs.push(a);
+            ys.push(b);
+        }
+    }
+    if xs.len() < 3 {
+        return Err("No usable data points in file".into());
+    }
+    Ok(Table { columns: vec![xn.into(), yn.into()], data: vec![xs, ys], spectra: vec![] })
+}
+
+fn linspace(a: f64, b: f64, n: usize) -> Vec<f64> {
+    if n < 2 {
+        return vec![a; n];
+    }
+    (0..n).map(|i| a + (b - a) * i as f64 / (n - 1) as f64).collect()
+}
+
+// ------------------------------------------------------------------ text and Excel tables
+
+fn is_sep(c: char) -> bool {
+    matches!(c, ',' | ';' | '\t' | ' ')
+}
+
+fn tokens(line: &str) -> Vec<String> {
+    line.trim().split(is_sep).filter(|t| !t.is_empty()).map(String::from).collect()
+}
+
+fn to_float(t: &str) -> Option<f64> {
+    t.parse::<f64>().ok()
+}
+
+/// Finds the numeric block of a table, skipping metadata and header lines.
+pub fn parse_table(rows: &[Vec<String>]) -> Res<Table> {
+    let num: Vec<Vec<Option<f64>>> = rows.iter().map(|r| r.iter().map(|t| to_float(t)).collect()).collect();
+    let is_num: Vec<bool> = num.iter().map(|r| r.len() >= 2 && r.iter().all(|v| v.is_some())).collect();
+    if !is_num.iter().any(|&b| b) {
+        return Err("No numeric data columns found".into());
+    }
+    // most common column count among numeric rows (ties: the count seen first)
+    let mut counts: Vec<(usize, usize)> = Vec::new();
+    for (r, &ok) in num.iter().zip(&is_num) {
+        if ok {
+            match counts.iter_mut().find(|c| c.0 == r.len()) {
+                Some(c) => c.1 += 1,
+                None => counts.push((r.len(), 1)),
+            }
+        }
+    }
+    let ncol = counts.iter().fold((0, 0), |best, &c| if c.1 > best.1 { c } else { best }).0;
+    let keep: Vec<usize> = (0..rows.len()).filter(|&i| is_num[i] && num[i].len() == ncol).collect();
+    let header = if keep[0] > 0 { &rows[keep[0] - 1] } else { &rows[0] };
+    let columns = if keep[0] > 0 && header.len() == ncol {
+        header.clone()
+    } else {
+        (1..=ncol).map(|i| format!("Column {i}")).collect()
+    };
+    let mut data = vec![Vec::with_capacity(keep.len()); ncol];
+    for &i in &keep {
+        let r: Vec<f64> = num[i].iter().map(|v| v.unwrap()).collect();
+        if r.iter().all(|v| v.is_finite()) {
+            for (c, v) in r.into_iter().enumerate() {
+                data[c].push(v);
+            }
+        }
+    }
+    Ok(Table { columns, data, spectra: vec![] })
+}
+
+pub fn parse_text(text: &str) -> Res<Table> {
+    let text = text.trim_start_matches('\u{feff}');
+    // decimal commas: ';' or tab separated numbers using ',' and no '.'
+    let fixed;
+    let text = if !text.contains('.') && text.contains(',') && (text.contains(';') || text.contains('\t')) {
+        fixed = text.replace(',', ".");
+        fixed.as_str()
+    } else {
+        text
+    };
+    let rows: Vec<Vec<String>> = text.lines().map(tokens).collect();
+    parse_table(&rows)
+}
+
+fn parse_excel(raw: &[u8]) -> Res<Table> {
+    use calamine::{open_workbook_auto_from_rs, Data, Reader};
+    let mut wb = open_workbook_auto_from_rs(std::io::Cursor::new(raw.to_vec())).map_err(|e| format!("Could not read workbook: {e}"))?;
+    let sheet = wb.sheet_names().first().cloned().ok_or("Workbook has no sheets")?;
+    let range = wb.worksheet_range(&sheet).map_err(|e| e.to_string())?;
+    let rows: Vec<Vec<String>> = range
+        .rows()
+        .map(|r| {
+            r.iter()
+                .filter_map(|c| match c {
+                    Data::Empty => None,
+                    Data::Float(v) => Some(v.to_string()),
+                    Data::Int(v) => Some(v.to_string()),
+                    Data::String(s) => Some(s.clone()),
+                    Data::Bool(b) => Some(b.to_string()),
+                    other => Some(other.to_string()),
+                })
+                .collect()
+        })
+        .collect();
+    parse_table(&rows)
+}
+
+// ------------------------------------------------------------------ JCAMP-DX
+
+fn jcamp_tokens(line: &str) -> Vec<(char, String)> {
+    // returns (kind, text): kind 'a' AFFN, 's' SQZ, 'd' DIF, 'u' DUP
+    let mut out: Vec<(char, String)> = Vec::new();
+    let chars: Vec<char> = line.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let kind = match c {
+            '@' | 'A'..='I' | 'a'..='i' => 's',
+            '%' | 'J'..='R' | 'j'..='r' => 'd',
+            'S'..='Z' | 's' => 'u',
+            '0'..='9' | '.' => 'a',
+            '+' | '-' => 'a',
+            _ => {
+                i += 1;
+                continue;
+            }
+        };
+        let mut t = String::new();
+        t.push(c);
+        i += 1;
+        while i < chars.len() {
+            let d = chars[i];
+            let prev = t.chars().last().unwrap();
+            let cont = d.is_ascii_digit() || d == '.' || (kind == 'a' && (d == 'E' || d == 'e'))
+                || (kind == 'a' && (d == '+' || d == '-') && (prev == 'E' || prev == 'e'));
+            if !cont {
+                break;
+            }
+            t.push(d);
+            i += 1;
+        }
+        out.push((kind, t));
+    }
+    out
+}
+
+fn sqz_digit(c: char) -> (f64, char) {
+    // value of the leading pseudo-digit and its family
+    match c {
+        '@' => (0.0, 's'),
+        'A'..='I' => ((c as u8 - b'A' + 1) as f64, 's'),
+        'a'..='i' => (-((c as u8 - b'a' + 1) as f64), 's'),
+        '%' => (0.0, 'd'),
+        'J'..='R' => ((c as u8 - b'J' + 1) as f64, 'd'),
+        'j'..='r' => (-((c as u8 - b'j' + 1) as f64), 'd'),
+        'S'..='Z' => ((c as u8 - b'S' + 1) as f64, 'u'),
+        's' => (9.0, 'u'),
+        _ => (0.0, 'a'),
+    }
+}
+
+fn pseudo_value(t: &str) -> f64 {
+    let mut it = t.chars();
+    let (lead, _) = sqz_digit(it.next().unwrap());
+    let rest: String = it.collect();
+    let neg = lead < 0.0;
+    let s = format!("{}{}", lead.abs() as i64, rest);
+    let v: f64 = s.parse().unwrap_or(0.0);
+    if neg { -v } else { v }
+}
+
+/// Decodes one (X++(Y..Y)) data line into its numbers (X first). `dif_last` reports whether the
+/// line ended in DIF form (then the next line's first Y repeats this line's last Y).
+fn jcamp_line(line: &str) -> (Vec<f64>, bool) {
+    let mut vals: Vec<f64> = Vec::new();
+    let mut last_dif: Option<f64> = None;
+    let mut ended_dif = false;
+    for (kind, t) in jcamp_tokens(line) {
+        match kind {
+            'a' => match t.parse::<f64>() {
+                Ok(v) => {
+                    vals.push(v);
+                    last_dif = None;
+                    ended_dif = false;
+                }
+                Err(_) => continue,
+            },
+            's' => {
+                vals.push(pseudo_value(&t));
+                last_dif = None;
+                ended_dif = false;
+            }
+            'd' => {
+                let d = pseudo_value(&t);
+                let prev = *vals.last().unwrap_or(&0.0);
+                vals.push(prev + d);
+                last_dif = Some(d);
+                ended_dif = true;
+            }
+            'u' => {
+                let n = pseudo_value(&t) as usize;
+                for _ in 1..n {
+                    let prev = *vals.last().unwrap_or(&0.0);
+                    vals.push(match last_dif { Some(d) => prev + d, None => prev });
+                }
+            }
+            _ => {}
+        }
+    }
+    (vals, ended_dif)
+}
+
+pub fn read_jcamp(raw: &[u8]) -> Res<Table> {
+    let text = String::from_utf8_lossy(raw);
+    let mut ldr: HashMap<String, String> = HashMap::new();
+    let mut mode: Option<String> = None;
+    let (mut ys, mut pts): (Vec<f64>, Vec<(f64, f64)>) = (Vec::new(), Vec::new());
+    let mut prev_dif = false;
+    let mut first_x: Option<f64> = None;
+    for line in text.lines() {
+        let l = line.trim();
+        if let Some(rest) = l.strip_prefix("##") {
+            let (k, v) = rest.split_once('=').unwrap_or((rest, ""));
+            let key = k.trim().to_uppercase().replace([' ', '-', '_', '/'], "");
+            if key == "END" && (!ys.is_empty() || !pts.is_empty()) {
+                break;
+            }
+            let v = v.trim().to_string();
+            mode = match key.as_str() {
+                "XYDATA" if v.replace(' ', "").to_uppercase().contains("X++(Y..Y)") => Some("xy".into()),
+                // point pairs, also when written as ##XYDATA=(XY..XY)
+                "XYDATA" | "XYPOINTS" | "PEAKTABLE" | "DATATABLE" => Some("pairs".into()),
+                _ => None,
+            };
+            ldr.entry(key).or_insert(v);
+            continue;
+        }
+        if l.starts_with("$$") || l.is_empty() {
+            continue;
+        }
+        let l = l.split("$$").next().unwrap_or("");
+        match mode.as_deref() {
+            Some("xy") => {
+                let (vals, ended) = jcamp_line(l);
+                if vals.len() < 2 {
+                    continue;
+                }
+                if first_x.is_none() {
+                    first_x = Some(vals[0]);
+                }
+                let skip = if prev_dif && !ys.is_empty() { 2 } else { 1 };
+                ys.extend_from_slice(&vals[skip.min(vals.len())..]);
+                prev_dif = ended;
+            }
+            Some("pairs") => {
+                let v: Vec<f64> = jcamp_tokens(l).into_iter().filter_map(|(_, t)| t.parse().ok()).collect();
+                for p in v.chunks(2) {
+                    if p.len() == 2 {
+                        pts.push((p[0], p[1]));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let num = |k: &str| ldr.get(k).and_then(|v| v.split_whitespace().next()).and_then(|v| v.parse::<f64>().ok());
+    let xf = num("XFACTOR").unwrap_or(1.0);
+    let yf = num("YFACTOR").unwrap_or(1.0);
+    let xu = ldr.get("XUNITS").cloned().unwrap_or_else(|| "x".into());
+    let yu = ldr.get("YUNITS").cloned().unwrap_or_else(|| "y".into());
+    if !ys.is_empty() {
+        let n = ys.len();
+        let x0 = num("FIRSTX").unwrap_or(first_x.unwrap_or(0.0) * xf);
+        let x = match (num("LASTX"), num("DELTAX")) {
+            (Some(x1), _) => linspace(x0, x1, n),
+            (None, Some(dx)) => (0..n).map(|i| x0 + dx * i as f64).collect(),
+            _ => (0..n).map(|i| i as f64).collect(),
+        };
+        let mut t = xy(x, ys.iter().map(|v| v * yf).collect(), &xu, &yu)?;
+        if t.data[0].first() > t.data[0].last() {
+            t.data[0].reverse();
+            t.data[1].reverse();
+        }
+        return Ok(t);
+    }
+    if !pts.is_empty() {
+        pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        return xy(pts.iter().map(|p| p.0 * xf).collect(), pts.iter().map(|p| p.1 * yf).collect(), &xu, &yu);
+    }
+    Err("JCAMP file has no XY data block".into())
+}
+
+// ------------------------------------------------------------------ binary helpers
+
+fn u16le(b: &[u8], o: usize) -> Res<u16> {
+    b.get(o..o + 2).map(|s| u16::from_le_bytes(s.try_into().unwrap())).ok_or_else(|| "file truncated".into())
+}
+fn u32le(b: &[u8], o: usize) -> Res<u32> {
+    b.get(o..o + 4).map(|s| u32::from_le_bytes(s.try_into().unwrap())).ok_or_else(|| "file truncated".into())
+}
+fn i32le(b: &[u8], o: usize) -> Res<i32> {
+    u32le(b, o).map(|v| v as i32)
+}
+fn u64le(b: &[u8], o: usize) -> Res<u64> {
+    b.get(o..o + 8).map(|s| u64::from_le_bytes(s.try_into().unwrap())).ok_or_else(|| "file truncated".into())
+}
+fn f32le(b: &[u8], o: usize) -> Res<f32> {
+    u32le(b, o).map(f32::from_bits)
+}
+fn f64le(b: &[u8], o: usize) -> Res<f64> {
+    u64le(b, o).map(f64::from_bits)
+}
+fn f32s(b: &[u8], o: usize, n: usize) -> Res<Vec<f64>> {
+    (0..n).map(|i| f32le(b, o + 4 * i).map(|v| v as f64)).collect()
+}
+
+// ------------------------------------------------------------------ SPC
+
+/// Galactic SPC, new format (version byte 0x4B).
+pub fn read_spc(raw: &[u8]) -> Res<Table> {
+    if raw.len() < 512 {
+        return Err("file too short for SPC".into());
+    }
+    let (ftflgs, fversn, fexp) = (raw[0], raw[1], raw[3] as i8);
+    if fversn != 0x4B {
+        return Err(format!("Unsupported SPC version {fversn:#x} (only new-format 0x4B)"));
+    }
+    let fnpts = i32le(raw, 4)? as usize;
+    let (ffirst, flast) = (f64le(raw, 8)?, f64le(raw, 16)?);
+    let (xyxys, txvals, y16, tmulti_exp) = (ftflgs & 0x40 != 0, ftflgs & 0x80 != 0, ftflgs & 0x01 != 0, ftflgs & 0x04 != 0);
+    let mut pos = 512;
+    let mut x: Option<Vec<f64>> = None;
+    if txvals && !xyxys {
+        x = Some(f32s(raw, pos, fnpts)?);
+        pos += 4 * fnpts;
+    }
+    let subexp = *raw.get(pos + 1).ok_or("file truncated")? as i8;
+    let mut n = fnpts;
+    if xyxys {
+        n = i32le(raw, pos + 16)? as usize;
+    }
+    pos += 32;
+    if xyxys {
+        x = Some(f32s(raw, pos, n)?);
+        pos += 4 * n;
+    }
+    let exp = if tmulti_exp || xyxys { subexp } else { fexp };
+    let y: Vec<f64> = if exp == -128 {
+        f32s(raw, pos, n)?
+    } else if y16 {
+        (0..n).map(|i| u16le(raw, pos + 2 * i).map(|v| v as i16 as f64 * 2f64.powi(exp as i32 - 16))).collect::<Res<_>>()?
+    } else {
+        (0..n).map(|i| i32le(raw, pos + 4 * i).map(|v| v as f64 * 2f64.powi(exp as i32 - 32))).collect::<Res<_>>()?
+    };
+    let x = x.unwrap_or_else(|| linspace(ffirst, flast, n));
+    xy(x, y, "x", "y")
+}
+
+// ------------------------------------------------------------------ OMNIC SPA
+
+/// Nicolet OMNIC .spa: section table at 304 (16-byte entries: u16 type, u32 offset, u32 size).
+/// Type 2 = spectrum header (points @+4, first/last x @+16/+20), type 3 = float32 intensities.
+pub fn read_spa(raw: &[u8]) -> Res<Table> {
+    let n_sec = u16le(raw, 294)? as usize;
+    let (mut hdr, mut data) = (None, None);
+    for i in 0..n_sec {
+        let o = 304 + 16 * i;
+        let typ = u16le(raw, o)?;
+        let (off, size) = (u32le(raw, o + 2)? as usize, u32le(raw, o + 6)? as usize);
+        if typ == 2 && hdr.is_none() {
+            hdr = Some(off);
+        }
+        if typ == 3 && data.is_none() {
+            data = Some((off, size));
+        }
+    }
+    let (hdr, (doff, dsize)) = match (hdr, data) {
+        (Some(h), Some(d)) => (h, d),
+        _ => return Err("Not a readable OMNIC .spa file".into()),
+    };
+    let n = (u32le(raw, hdr + 4)? as usize).min(dsize / 4);
+    let (first, last) = (f32le(raw, hdr + 16)? as f64, f32le(raw, hdr + 20)? as f64);
+    xy(linspace(first, last, n), f32s(raw, doff, n)?, "Wavenumber", "Intensity")
+}
+
+// ------------------------------------------------------------------ Bruker OPUS
+
+struct OpusBlock {
+    code: u32,
+    len: usize,
+    off: usize,
+}
+
+fn opus_params(raw: &[u8], off: usize, len: usize) -> HashMap<String, f64> {
+    let mut out = HashMap::new();
+    let end = (off + 4 * len).min(raw.len());
+    let mut p = off;
+    while p + 8 <= end {
+        let name = String::from_utf8_lossy(&raw[p..p + 3]).to_string();
+        if name == "END" {
+            break;
+        }
+        let (typ, size) = match (u16le(raw, p + 4), u16le(raw, p + 6)) {
+            (Ok(t), Ok(s)) => (t, 2 * s as usize),
+            _ => break,
+        };
+        let v = p + 8;
+        match typ {
+            0 => if let Ok(x) = i32le(raw, v) { out.insert(name, x as f64); },
+            1 => if let Ok(x) = f64le(raw, v) { out.insert(name, x); },
+            _ => {}
+        }
+        p = v + size;
+    }
+    out
+}
+
+pub fn read_opus(raw: &[u8]) -> Res<Table> {
+    if u32le(raw, 0)? != 0xfefe0a0a {
+        return Err("Not a Bruker OPUS file".into());
+    }
+    let dirp = i32le(raw, 12)? as usize;
+    let nb = i32le(raw, 20)? as usize;
+    let blocks: Vec<OpusBlock> = (0..nb)
+        .filter_map(|i| {
+            let o = dirp + 12 * i;
+            Some(OpusBlock { code: u32le(raw, o).ok()?, len: i32le(raw, o + 4).ok()? as usize, off: i32le(raw, o + 8).ok()? as usize })
+        })
+        .collect();
+    let field = |c: u32| ((c >> 2) & 3, (c >> 4) & 0x3f, (c >> 10) & 0x7f); // (type, param, data)
+    // candidate data blocks: not interferogram (2) or phase (3); ratioed (3) before sample (1) before reference (2)
+    let mut cands: Vec<(u32, &OpusBlock)> = blocks
+        .iter()
+        .filter(|b| { let (_, pa, da) = field(b.code); pa == 0 && da != 0 && da != 2 && da != 3 })
+        .map(|b| { let (ty, _, _) = field(b.code); (match ty { 3 => 0, 1 => 1, 2 => 2, _ => 3 }, b) })
+        .collect();
+    cands.sort_by_key(|c| c.0);
+    for (_, b) in cands {
+        // its data-status parameters: same code with param field = 1
+        let want = (b.code & !(0x3f << 4)) | (1 << 4);
+        let Some(pb) = blocks.iter().find(|p| p.code == want) else { continue };
+        let p = opus_params(raw, pb.off, pb.len);
+        let (Some(&npt), Some(&fxv), Some(&lxv)) = (p.get("NPT"), p.get("FXV"), p.get("LXV")) else { continue };
+        let n = (npt as usize).min(b.len);
+        let csf = p.get("CSF").copied().unwrap_or(1.0);
+        let y: Vec<f64> = if p.get("DPF").copied().unwrap_or(1.0) == 2.0 {
+            (0..n).map(|i| i32le(raw, b.off + 4 * i).map(|v| v as f64 * csf)).collect::<Res<_>>()?
+        } else {
+            f32s(raw, b.off, n)?.into_iter().map(|v| v * csf).collect()
+        };
+        let label = match field(b.code).2 { 4 => "Absorbance", 5 => "Transmittance", 1 => "Single channel", _ => "Intensity" };
+        let mut t = xy(linspace(fxv, lxv, n), y, "Wavenumber", label)?;
+        if t.data[0].first() > t.data[0].last() {
+            t.data[0].reverse();
+            t.data[1].reverse();
+        }
+        return Ok(t);
+    }
+    Err("No spectrum block found in OPUS file".into())
+}
+
+// ------------------------------------------------------------------ Renishaw WDF
+
+/// Renishaw WiRE .wdf: 16-byte block headers (4-char name, u32 uid, u64 size). WDF1 header gives points
+/// per spectrum (@60) and x-list length (@88); DATA holds float32 spectra, XLST the float32 x axis.
+pub fn read_wdf(raw: &[u8]) -> Res<Table> {
+    if raw.get(0..4) != Some(b"WDF1") {
+        return Err("Not a Renishaw WDF file".into());
+    }
+    let pps = u32le(raw, 60)? as usize;
+    let xlen = u32le(raw, 88)? as usize;
+    let (mut data, mut xlst) = (None, None);
+    let mut p = 0usize;
+    while p + 16 <= raw.len() {
+        let name = &raw[p..p + 4];
+        let size = u64le(raw, p + 8)? as usize;
+        if size < 16 {
+            break;
+        }
+        match name {
+            b"DATA" if data.is_none() => data = Some(p + 16),
+            b"XLST" if xlst.is_none() => xlst = Some(p + 16 + 8),
+            _ => {}
+        }
+        p += size;
+    }
+    let (d, xo) = data.zip(xlst).ok_or("WDF file has no DATA / XLST block")?;
+    let n = pps.min(xlen);
+    // first spectrum that is not all zero (depth series can start with an empty one); maps -> Map tab
+    let count = (u64le(raw, 72)? as usize).max(1);
+    let mut y = f32s(raw, d, n)?;
+    for i in 0..count {
+        let Ok(s) = f32s(raw, d + 4 * i * pps, n) else { break };
+        if s.iter().any(|v| *v != 0.0) {
+            y = s;
+            break;
+        }
+    }
+    let mut t = xy(f32s(raw, xo, n)?, y, "Raman shift", "Counts")?;
+    if t.data[0].first() > t.data[0].last() {
+        t.data[0].reverse();
+        t.data[1].reverse();
+    }
+    Ok(t)
+}
+
+// ------------------------------------------------------------------ small text formats
+
+/// Agilent .asp: point count, first x, last x, three more header lines, then one Y per line.
+pub fn read_asp(raw: &[u8]) -> Res<Table> {
+    let v: Vec<f64> = String::from_utf8_lossy(raw).split_whitespace().filter_map(|t| t.parse().ok()).collect();
+    if v.len() < 7 {
+        return Err("Not an Agilent .asp file".into());
+    }
+    let n = (v[0] as usize).min(v.len() - 6);
+    xy(linspace(v[1], v[2], n), v[6..6 + n].to_vec(), "Wavenumber", "Intensity")
+}
+
+pub fn read_xrdml(raw: &[u8]) -> Res<Table> {
+    let text = String::from_utf8_lossy(raw);
+    let doc = roxmltree::Document::parse(&text).map_err(|e| format!("Bad XRDML: {e}"))?;
+    let nums = |n: roxmltree::Node| -> Vec<f64> { n.text().unwrap_or("").split_whitespace().filter_map(|t| t.parse().ok()).collect() };
+    let y_el = doc.descendants().find(|n| n.has_tag_name("intensities")).or_else(|| doc.descendants().find(|n| n.has_tag_name("counts"))).ok_or("No intensities in XRDML file")?;
+    let y = nums(y_el);
+    let pos = doc.descendants().find(|n| n.has_tag_name("positions") && n.attribute("axis") == Some("2Theta")).ok_or("No 2Theta axis in XRDML file")?;
+    let child = |name: &str| pos.children().find(|c| c.has_tag_name(name));
+    let x = if let Some(l) = child("listPositions") {
+        nums(l)
+    } else {
+        let s = child("startPosition").and_then(|c| c.text()?.trim().parse().ok()).ok_or("XRDML without start position")?;
+        let e = child("endPosition").and_then(|c| c.text()?.trim().parse().ok()).ok_or("XRDML without end position")?;
+        linspace(s, e, y.len())
+    };
+    xy(x, y, "2theta", "Counts")
+}
+
+/// Rigaku .ras: 'x y attenuation' rows between *RAS_INT_START and *RAS_INT_END.
+pub fn read_ras(raw: &[u8]) -> Res<Table> {
+    let text = String::from_utf8_lossy(raw);
+    let a = text.find("*RAS_INT_START").ok_or("No intensity block in .ras file")?;
+    let b = text[a..].find("*RAS_INT_END").map(|i| a + i).ok_or("No intensity block in .ras file")?;
+    let (mut x, mut y) = (Vec::new(), Vec::new());
+    for line in text[a + 14..b].lines() {
+        let v: Vec<f64> = line.split_whitespace().take(3).filter_map(|t| t.parse().ok()).collect();
+        if v.len() >= 2 {
+            x.push(v[0]);
+            y.push(v[1] * v.get(2).copied().unwrap_or(1.0));
+        }
+    }
+    xy(x, y, "2theta", "Counts")
+}
+
+/// Bruker/Siemens UXD: '_START', '_STEPSIZE' keywords then counts (or 2theta/count pairs).
+pub fn read_uxd(raw: &[u8]) -> Res<Table> {
+    let text = String::from_utf8_lossy(raw);
+    let mut kv: HashMap<String, f64> = HashMap::new();
+    let mut rows: Vec<Vec<f64>> = Vec::new();
+    for line in text.lines() {
+        let l = line.trim();
+        if let Some(rest) = l.strip_prefix('_') {
+            if let Some((k, v)) = rest.split_once('=') {
+                if let Ok(v) = v.trim().parse() {
+                    kv.insert(k.trim().to_uppercase(), v);
+                }
+            }
+        } else if l.starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '.') {
+            rows.push(l.split_whitespace().filter_map(|t| t.parse().ok()).collect());
+        }
+    }
+    if !rows.is_empty() && rows.iter().all(|r| r.len() == 2) {
+        return xy(rows.iter().map(|r| r[0]).collect(), rows.iter().map(|r| r[1]).collect(), "2theta", "Counts");
+    }
+    let v: Vec<f64> = rows.concat();
+    let (s, st) = (kv.get("START").copied().ok_or("UXD file without _START")?, kv.get("STEPSIZE").copied().ok_or("UXD file without _STEPSIZE")?);
+    xy((0..v.len()).map(|i| s + st * i as f64).collect(), v, "2theta", "Counts")
+}
+
+// ------------------------------------------------------------------ specDB (MATLAB v7.3 = HDF5)
+
+/// specDB project: data2save.DB holds x_signal / y_signal per entry (cells of object references into
+/// /#refs#) and data2save.Meta.SampleName the names. Multi-row entries (spot maps) give their mean.
+pub fn read_specdb(raw: &[u8]) -> Res<Table> {
+    use hdf5_reader::{reference::read_object_references, Dataset, Hdf5File};
+    let e = |e: hdf5_reader::error::Error| e.to_string();
+    let f = Hdf5File::from_bytes(raw).map_err(|_| "Not a MATLAB v7.3 (HDF5) file; only specDB .mat files are supported".to_string())?;
+    let refs = f.group("/#refs#").map_err(e)?;
+    let by_addr: HashMap<u64, Dataset> = refs.datasets().map_err(e)?.into_iter().map(|d| (d.address(), d)).collect();
+    let cells = |path: &str| -> Res<Vec<u64>> {
+        let d = f.dataset(path).map_err(|_| "Not a specDB file (no data2save.DB); only specDB .mat files are supported".to_string())?;
+        read_object_references(&d.read_raw_bytes().map_err(e)?, refs.offset_size()).map_err(e)
+    };
+    let (xs, ys, names) = (cells("/data2save/DB/x_signal")?, cells("/data2save/DB/y_signal")?, cells("/data2save/Meta/SampleName")?);
+    let nums = |a: u64| by_addr.get(&a).and_then(|d| d.read_array::<f64>().ok()).map(|a| a.iter().copied().collect::<Vec<f64>>());
+    let mut out = Vec::new();
+    for (i, (&xa, &ya)) in xs.iter().zip(&ys).enumerate() {
+        let (Some(x), Some(y)) = (nums(xa), nums(ya)) else { continue };
+        let n = x.len();
+        if n < 3 || y.len() % n != 0 {
+            continue;
+        }
+        let k = y.len() / n;
+        let mean: Vec<f64> = (0..n).map(|j| (0..k).map(|r| y[r * n + j]).sum::<f64>() / k as f64).collect();
+        let mut name = names.get(i).and_then(|a| by_addr.get(a)).and_then(|d| d.read_array::<u16>().ok())
+            .map(|c| String::from_utf16_lossy(&c.iter().copied().collect::<Vec<u16>>()))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| format!("spectrum {}", i + 1));
+        if k > 1 {
+            name += &format!(" (mean of {k})");
+        }
+        if let Ok(t) = xy(x, mean, "x", "y") {
+            let mut d = t.data.into_iter();
+            out.push(Named { name, x: d.next().unwrap(), y: d.next().unwrap() });
+        }
+    }
+    if out.is_empty() {
+        return Err("No spectra found in specDB file".into());
+    }
+    Ok(Table { columns: vec![], data: vec![], spectra: out })
+}
+
+// ------------------------------------------------------------------ dispatch
+
+pub fn parse_file(name: &str, raw: &[u8]) -> Res<Table> {
+    let lower = name.to_lowercase();
+    let ext = lower.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
+    let r = match ext {
+        "jdx" | "dx" | "jcm" | "jcamp" => read_jcamp(raw),
+        "spc" => read_spc(raw),
+        "spa" => read_spa(raw),
+        "wdf" => read_wdf(raw),
+        "asp" => read_asp(raw),
+        "xrdml" => read_xrdml(raw),
+        "ras" => read_ras(raw),
+        "uxd" => read_uxd(raw),
+        "mat" => read_specdb(raw),
+        "xlsx" | "xls" | "xlsm" | "ods" => parse_excel(raw),
+        "cif" => crate::crystal::cif_profile(&String::from_utf8_lossy(raw)).and_then(|(x, y)| xy(x, y, "2theta (Cu Ka, computed)", "Intensity")),
+        e if !e.is_empty() && e.chars().all(|c| c.is_ascii_digit()) => read_opus(raw),
+        _ => parse_text(&String::from_utf8_lossy(raw)),
+    };
+    r.map_err(|e| if e.starts_with("Could not read") { e } else { format!("Could not read {name}: {e}") })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn text_table_with_header_and_decimal_comma() {
+        let t = parse_text("# meta line\nShift;Int\n100,5;1,0\n101,5;2,0\n102,5;3,0\n").unwrap();
+        assert_eq!(t.columns, vec!["Shift", "Int"]);
+        assert_eq!(t.data[0][0], 100.5);
+    }
+    #[test]
+    fn small_formats() {
+        let r = read_ras(b"*RAS_INT_START\n10.0 5 1\n10.1 7 2\n10.2 6 1\n*RAS_INT_END\n").unwrap();
+        assert_eq!(r.data[1], vec![5.0, 14.0, 6.0]);
+        let u = read_uxd(b"_STEPSIZE = 0.5\n_START = 10\n_COUNTS\n1 2 3 4\n5 6\n").unwrap();
+        assert_eq!(*u.data[0].last().unwrap(), 12.5);
+        let x = read_xrdml(br#"<xrdMeasurements xmlns="http://www.xrdml.com/XRDMeasurement/1.5"><xrdMeasurement><scan><dataPoints><positions axis="2Theta" unit="deg"><startPosition>10</startPosition><endPosition>20</endPosition></positions><intensities unit="counts">1 2 3 9 3 2 1 1 1 1 1</intensities></dataPoints></scan></xrdMeasurement></xrdMeasurements>"#).unwrap();
+        assert_eq!(x.data[0][3], 13.0);
+        assert_eq!(x.data[1][3], 9.0);
+    }
+    #[test]
+    fn specdb_samples() {
+        // local specDB exports, if any (none are in the repository): each must read with named spectra
+        let d = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples");
+        let Ok(dir) = std::fs::read_dir(d) else { return };
+        for e in dir.flatten() {
+            let name = e.file_name().to_string_lossy().to_lowercase();
+            if !(name.contains("specdb") && name.ends_with(".mat")) { continue }
+            let t = read_specdb(&std::fs::read(e.path()).unwrap()).unwrap();
+            assert!(!t.spectra.is_empty() && t.spectra.iter().all(|s| !s.name.is_empty()), "{name}");
+        }
+    }
+    #[test]
+    fn jcamp_asdf() {
+        // SQZ / DIF / DUP: values 1 2 3 4 4 4 5 ; line 2 starts with the y-check value
+        let j = "##TITLE=t\n##XUNITS=1/CM\n##YUNITS=ABS\n##FIRSTX=1\n##LASTX=7\n##NPOINTS=7\n##YFACTOR=1\n##XYDATA=(X++(Y..Y))\n1 AJJJ%T\n6 DJ\n##END=\n";
+        let t = read_jcamp(j.as_bytes()).unwrap();
+        assert_eq!(t.data[1], vec![1.0, 2.0, 3.0, 4.0, 4.0, 4.0, 5.0]);
+        assert_eq!(t.data[0][6], 7.0);
+        // (XY..XY) pairs under ##XYDATA, written in descending x
+        let p = read_jcamp(b"##TITLE=p
+##XUNITS=1/CM
+##YUNITS=A
+##YFACTOR=2
+##XYDATA=(XY..XY)
+4000, 0.1
+3998, 0.2 3996, 0.4
+##END=
+").unwrap();
+        assert_eq!(p.data[0], vec![3996.0, 3998.0, 4000.0]);
+        assert_eq!(p.data[1], vec![0.8, 0.4, 0.2]);
+    }
+}

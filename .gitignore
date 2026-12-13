@@ -2,6 +2,9 @@
 .venv/
 node_modules/
 frontend/dist/
+# desktop app (Rust/Tauri) build output and generated schemas
+/target/
+frontend/src-tauri/gen/
 __pycache__/
 *.pyc
 .claude/

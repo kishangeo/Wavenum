@@ -1,0 +1,19 @@
+[package]
+name = "wavenum-core"
+version = "0.13.2"
+edition = "2021"
+authors = ["Kishan Tiwari <kishantiwari@iitkgp.ac.in>"]
+license = "MIT"
+description = "Spectral processing, peak fitting and library matching for Wavenum"
+
+[dependencies]
+calamine = "0.38.0"
+hdf5-reader = "0.13"
+nalgebra = "0.35.0"
+num-complex = "0.4.6"
+rayon = "1.12.0"
+roxmltree = "0.21.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+ureq = { version = "3.5.2", default-features = false, features = ["native-tls"] }
+zip = { version = "9.8.1", default-features = false, features = ["deflate"] }

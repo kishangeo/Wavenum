@@ -1,0 +1,18 @@
+[package]
+name = "wavenum"
+version = "0.13.2"
+edition = "2021"
+authors = ["Kishan Tiwari <kishantiwari@iitkgp.ac.in>"]
+license = "MIT"
+description = "Wavenum desktop app: Raman, FTIR and XRD processing and mineral identification"
+repository = "https://github.com/kishangeo/Wavenum"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rfd = "0.15"
+wavenum-core = { path = "../../wavenum-core" }
