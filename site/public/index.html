@@ -30,7 +30,7 @@
     "applicationCategory": "EducationalApplication",
     "applicationSubCategory": "Spectroscopy",
     "operatingSystem": "Any (web browser), Windows 10, Windows 11",
-    "softwareVersion": "0.13.1",
+    "softwareVersion": "0.13.2",
     "license": "https://opensource.org/licenses/MIT",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -76,7 +76,7 @@
         </div>
         <p class="small hero-links">Nothing to install for the web app. For Windows without the Store: <a href="#download">download the installer</a>.</p>
         <!-- VERSION:start (written by build.mjs from CHANGELOG.md) -->
-        <p class="version-line">Version 0.13.1, 10 December 2026. <a href="#releases">What's new</a></p>
+        <p class="version-line">Version 0.13.2, 13 December 2026. <a href="#releases">What's new</a></p>
         <!-- VERSION:end -->
         <p class="small">Made by <a href="https://kishangeo.github.io/">Kishan Tiwari</a>, a PhD researcher at IIT Kharagpur working on meteorites, who identifies the minerals of shocked meteorites with it. Questions go straight to <a href="mailto:kishantiwari@iitkgp.ac.in">the author</a>.</p>
       </div>
@@ -338,7 +338,19 @@
       <p class="section-lead">The web app and the Windows app are released together.</p>
       <!-- RELEASES:start (written by build.mjs from CHANGELOG.md) -->
       <article class="release latest">
-        <header><h3>0.13.1 <span class="tag">Latest</span></h3><time datetime="2026-12-10">10 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.13.1">On GitHub</a></header>
+        <header><h3>0.13.2 <span class="tag">Latest</span></h3><time datetime="2026-12-13">13 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.13.2">On GitHub</a></header>
+        <ul>
+          <li>Autosave: the open spectra (with their processing steps and peaks) are saved on your own computer, never uploaded, and the start screen offers to restore or discard them after a reload, crash or closing the app. Removing every spectrum deletes the saved copy. The privacy page and manual describe it.</li>
+          <li>Mineral ID: faster spectral search on the website (about twice as fast, same scores); species names follow IMA style, e.g. Allanite-(Ce); result rows can be chosen with the keyboard.</li>
+          <li>Peaks: after a fit, a hint points out a band the residual suggests is missing, with "Add it and refit". Monte Carlo runs that all converge to one value say so instead of drawing an empty histogram.</li>
+          <li>Maps: the overview layer is a plain integral, so it is never negative; the map examples show a short tip.</li>
+          <li>Easier start: an empty-plot prompt with an "Open a file" button; files can be dropped anywhere in the window, also in the desktop app; the example menu appears at once.</li>
+          <li>Website: the app script is about a third of its former size (a smaller Plotly build), example files and scripts are cached, pages always check for updates, and server errors say what to do (offline, file too large, server busy).</li>
+          <li>The light or dark theme follows the system until you choose one, and the choice is remembered.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.13.1</h3><time datetime="2026-12-10">10 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.13.1">On GitHub</a></header>
         <ul>
           <li>Mineral ID: settings (tolerance, weights, libraries, options) are kept when you switch tools, and a note appears when they change after a search; the results start with a short explanation of the scores and warn when several candidates tie at 100%; the peak tolerance is limited to twice the default (beyond that, wrong phases can outrank the right one); the matching settings come before the library browser.</li>
           <li>Mineral ID: pigments, microplastics, carbohydrates, excipients, drugs, polymers and the archaeological sets are grouped under "Other materials", off by default, and their matches carry a tag (pigment, polymer and so on); once RRUFF is installed the synthetic starter profiles are off by default and tagged "synthetic" when used; the score is described as a match score, not a probability, and a "Close call" note appears when a different phase scores within 2 points of the top match.</li>

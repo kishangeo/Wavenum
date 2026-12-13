@@ -2,6 +2,15 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
+## 0.13.2 (2026-12-13)
+- Autosave: the open spectra (with their processing steps and peaks) are saved on your own computer, never uploaded, and the start screen offers to restore or discard them after a reload, crash or closing the app. Removing every spectrum deletes the saved copy. The privacy page and manual describe it.
+- Mineral ID: faster spectral search on the website (about twice as fast, same scores); species names follow IMA style, e.g. Allanite-(Ce); result rows can be chosen with the keyboard.
+- Peaks: after a fit, a hint points out a band the residual suggests is missing, with "Add it and refit". Monte Carlo runs that all converge to one value say so instead of drawing an empty histogram.
+- Maps: the overview layer is a plain integral, so it is never negative; the map examples show a short tip.
+- Easier start: an empty-plot prompt with an "Open a file" button; files can be dropped anywhere in the window, also in the desktop app; the example menu appears at once.
+- Website: the app script is about a third of its former size (a smaller Plotly build), example files and scripts are cached, pages always check for updates, and server errors say what to do (offline, file too large, server busy).
+- The light or dark theme follows the system until you choose one, and the choice is remembered.
+
 ## 0.13.1 (2026-12-10)
 - Mineral ID: settings (tolerance, weights, libraries, options) are kept when you switch tools, and a note appears when they change after a search; the results start with a short explanation of the scores and warn when several candidates tie at 100%; the peak tolerance is limited to twice the default (beyond that, wrong phases can outrank the right one); the matching settings come before the library browser.
 - Mineral ID: pigments, microplastics, carbohydrates, excipients, drugs, polymers and the archaeological sets are grouped under "Other materials", off by default, and their matches carry a tag (pigment, polymer and so on); once RRUFF is installed the synthetic starter profiles are off by default and tagged "synthetic" when used; the score is described as a match score, not a probability, and a "Close call" note appears when a different phase scores within 2 points of the top match.
