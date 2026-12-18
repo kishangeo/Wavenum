@@ -708,6 +708,10 @@ mod tests {
         let t = parse_file("a_processed.csv", b"# Wavenum 0.13.4, Raman spectrum a\n# processing: Smoothing (window 11)\nx,y\n100,1\n200,2\n300,3\n").unwrap();
         assert_eq!(t.data[0], vec![100.0, 200.0, 300.0]);
         assert_eq!(t.data.last().unwrap(), &vec![1.0, 2.0, 3.0]);
+        // with the UTF-8 byte-order mark that Wavenum's CSV exports carry for Excel
+        for raw in [&b"\xef\xbb\xbf# W\nx,y\n100,1\n200,2\n"[..], &b"\xef\xbb\xbfx,y\n100,1\n200,2\n"[..]] {
+            assert_eq!(parse_file("b.csv", raw).unwrap().data[0], vec![100.0, 200.0]);
+        }
     }
     #[test]
     fn jcamp_asdf() {

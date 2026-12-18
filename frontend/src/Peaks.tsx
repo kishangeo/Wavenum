@@ -133,7 +133,8 @@ export default function Peaks() {
     head.push('d (Å)')
     rows.forEach(r => r.push(1.5406 / (2 * Math.sin((r[0] * Math.PI) / 360))))
   }
-  const text = (sep: string) => [head.join(sep), ...rows.map(r => r.map(v => (Number.isNaN(v) ? '' : v)).join(sep))].join('\n')
+  const unitHead = head.map(h => h === 'Center' || h === 'FWHM' ? `${h} (${TECH[st.technique].unit})` : h) // exported tables carry units
+  const text = (sep: string) => [unitHead.join(sep), ...rows.map(r => r.map(v => (Number.isNaN(v) ? '' : v)).join(sep))].join('\n')
   const fmt = (v: number, i: number) => (Number.isNaN(v) ? '–' : head[i] === 'R²' || head[i] === 'd (Å)' ? v.toFixed(4) : Math.abs(v) >= 1e6 || (Math.abs(v) < 0.01 && v !== 0) ? v.toExponential(2) : v.toFixed(2))
   const slider = (label: string, v: number, set: (n: number) => void, min: number, max: number, step: number) => (
     <label className="block text-xs">
