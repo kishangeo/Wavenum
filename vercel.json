@@ -12,7 +12,8 @@
     { "source": "/app", "destination": "/app/", "permanent": true },
     { "source": "/manual.html", "destination": "/app/manual.html", "permanent": true },
     { "source": "/privacy.html", "destination": "/app/privacy.html", "permanent": true },
-    { "source": "/privacy", "destination": "/app/privacy.html", "permanent": true }
+    { "source": "/privacy", "destination": "/app/privacy.html", "permanent": true },
+    { "source": "/manual", "destination": "/app/manual.html", "permanent": true }
   ],
   "headers": [
     {
