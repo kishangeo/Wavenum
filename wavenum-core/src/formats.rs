@@ -703,6 +703,13 @@ mod tests {
         }
     }
     #[test]
+    fn commented_csv() {
+        // Wavenum's own processed-data export starts with '#' lines
+        let t = parse_file("a_processed.csv", b"# Wavenum 0.13.4, Raman spectrum a\n# processing: Smoothing (window 11)\nx,y\n100,1\n200,2\n300,3\n").unwrap();
+        assert_eq!(t.data[0], vec![100.0, 200.0, 300.0]);
+        assert_eq!(t.data.last().unwrap(), &vec![1.0, 2.0, 3.0]);
+    }
+    #[test]
     fn jcamp_asdf() {
         // SQZ / DIF / DUP: values 1 2 3 4 4 4 5 ; line 2 starts with the y-check value
         let j = "##TITLE=t\n##XUNITS=1/CM\n##YUNITS=ABS\n##FIRSTX=1\n##LASTX=7\n##NPOINTS=7\n##YFACTOR=1\n##XYDATA=(X++(Y..Y))\n1 AJJJ%T\n6 DJ\n##END=\n";

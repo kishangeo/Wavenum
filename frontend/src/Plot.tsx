@@ -3,7 +3,9 @@ import Plotly from 'plotly.js-cartesian-dist-min'
 import { useEffect, useRef, useState } from 'react'
 import FigureExport from './FigureExport'
 import { ChevronDown } from './icons'
-import { TECH, dataOf, discardSession, download, extent, useStore, type Spectrum } from './store'
+import { STEP_LABEL, TECH, dataOf, discardSession, download, extent, useStore, type Spectrum } from './store'
+
+declare const __APP_VERSION__: string
 
 type S = ReturnType<typeof useStore.getState>
 export type Curve = { key: string; label: string; color: string; shown: boolean; spectrumId?: string }
@@ -120,7 +122,10 @@ export function figure(st: S, print: boolean) {
 
 function toCsv(s: Spectrum, sep: string) {
   const d = dataOf(s)
-  return ['x' + sep + 'y', ...d.x.map((x, i) => x + sep + d.y[i])].join('\n')
+  // '#' lines record what was done, for methods sections; Wavenum and most programs skip them when reading the file back
+  const steps = s.pipeline.filter(p => p.enabled).map(p => `${STEP_LABEL[p.type]} (${Object.entries(p.params).map(([k, v]) => `${k} ${v}`).join(', ')})`)
+  return [`# Wavenum ${__APP_VERSION__}, ${TECH[s.technique].label} spectrum ${s.name}`, `# processing: ${steps.join('; ') || 'none (raw data)'}`,
+    'x' + sep + 'y', ...d.x.map((x, i) => x + sep + d.y[i])].join('\n')
 }
 
 /** Show or hide one curve; spectra use their visibility flag, derived curves the hidden list. */
