@@ -70,6 +70,43 @@ async fn save_file(app: tauri::AppHandle, request: Request<'_>) -> Out<String> {
     Ok(dest.display().to_string())
 }
 
+/// Update button: Microsoft Store copies (installed under WindowsApps) are updated by the Store, so its page
+/// opens. Otherwise the release's installer is downloaded to the temp folder and started, and Wavenum closes
+/// so that the installer can replace it; the installer offers to start the new version at the end.
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle, version: String) -> Out<String> {
+    if version.is_empty() || !version.chars().all(|c| c.is_ascii_digit() || c == '.') {
+        return Err("Unexpected version number".into());
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    if exe.to_string_lossy().to_lowercase().contains("\\windowsapps\\") {
+        open_url("https://apps.microsoft.com/detail/9MW3K9068R9X?mode=direct".into()).await?;
+        return Ok("store".into());
+    }
+    let url = format!("https://github.com/kishangeo/Wavenum/releases/download/v{version}/Wavenum-windows-x64-setup.exe");
+    let dir = std::env::temp_dir().join("wavenum-update");
+    let dest = dir.join(format!("Wavenum-{version}-setup.exe"));
+    let path = dest.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Out<()> {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let part = dest.with_extension("part");
+        // curl.exe ships with Windows 10 and 11; written under a temporary name so a broken download never looks complete
+        let mut c = std::process::Command::new("curl.exe");
+        c.args(["-fsSL", "--retry", "2", "-o"]).arg(&part).arg(&url);
+        #[cfg(windows)]
+        { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); } // no console window
+        let out = c.output().map_err(|e| format!("Could not start the download: {e}"))?;
+        if !out.status.success() || std::fs::metadata(&part).map(|m| m.len() < 1_000_000).unwrap_or(true) {
+            let _ = std::fs::remove_file(&part);
+            return Err("Could not download the update. Check your internet connection and try again.".into());
+        }
+        std::fs::rename(&part, &dest).map_err(|e| e.to_string())
+    }).await.map_err(|e| e.to_string())??;
+    std::process::Command::new(&path).spawn().map_err(|e| format!("Could not start the installer: {e}"))?;
+    app.exit(0);
+    Ok("installing".into())
+}
+
 /// External links (website, release notes, manual) open in the system browser; only http(s) is allowed.
 #[tauri::command]
 async fn open_url(url: String) -> Out<()> {
@@ -347,7 +384,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             parse, process, peaks_find, peaks_fit, peaks_mc, libraries, stats, libraries_search, libraries_entry,
-            libraries_import, libraries_folder, libraries_build, libraries_build_status, match_spectrum, pca, examples, example_file, config, map_wdf, save_file, open_url
+            libraries_import, libraries_folder, libraries_build, libraries_build_status, match_spectrum, pca, examples, example_file, config, map_wdf, save_file, open_url, install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running Wavenum");

@@ -142,7 +142,8 @@ const newer = (a: string, b: string) => {
   return false
 }
 
-// Desktop app: checks GitHub for a newer release at launch and on click; updates install from the Microsoft Store.
+// Desktop app: checks GitHub for a newer release at launch and on click. The update button downloads the installer
+// and starts it (Microsoft Store copies open the Store, which updates them).
 function UpdateCheck() {
   const [state, setState] = useState<'idle' | 'checking' | 'latest' | 'error' | string>('idle')
   const check = () => {
@@ -153,9 +154,16 @@ function UpdateCheck() {
       .catch(() => setState('error'))
   }
   useEffect(check, [])
+  const install = (v: string) => {
+    setState('downloading')
+    import('@tauri-apps/api/core').then(({ invoke }) => invoke<string>('install_update', { version: v }))
+      .then(() => setState(v))
+      .catch(e => { setState(v); useStore.getState().fail(e) })
+  }
+  if (state === 'downloading') return <button className="btn btn-primary" disabled aria-live="polite">Downloading update…</button>
   if (/^\d/.test(state)) return (
-    <a className="btn btn-primary" href="https://apps.microsoft.com/detail/9MW3K9068R9X?mode=direct" target="_blank" rel="noopener noreferrer"
-      title={`Wavenum ${state} is available. Opens the Microsoft Store to update.`}>Update to v{state}</a>
+    <button className="btn btn-primary" onClick={() => install(state)}
+      title={`Wavenum ${state} is available. Downloads and installs it; Wavenum restarts when the installer finishes.`}>Update to v{state}</button>
   )
   return (
     <button className="btn btn-plain" onClick={check} disabled={state === 'checking'} aria-live="polite"
