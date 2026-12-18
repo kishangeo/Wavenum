@@ -44,6 +44,21 @@ export default function App() {
   useEffect(() => { document.documentElement.classList.toggle('dark', st.dark) }, [st.dark])
   const themeClick = () => { const d = !st.dark; st.set({ dark: d }); try { localStorage.setItem('wavenum-theme', d ? 'dark' : 'light') } catch { /* storage blocked */ } }
   useEffect(() => {
+    // Ctrl+Z (Cmd+Z): bring back a removed spectrum, else undo the last processing change; text fields keep their own undo
+    const k = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return
+      const t = e.target as HTMLElement
+      if (t.closest('input, textarea, select, [contenteditable="true"]')) return
+      const s = useStore.getState()
+      if (s.removed) s.restore()
+      else if (s.history.length) s.undo()
+      else return
+      e.preventDefault()
+    }
+    addEventListener('keydown', k)
+    return () => removeEventListener('keydown', k)
+  }, [])
+  useEffect(() => {
     if (!st.removed) return
     const t = setTimeout(() => st.set({ removed: null }), 8000)
     return () => clearTimeout(t)
@@ -127,7 +142,7 @@ export default function App() {
         <div role="status" aria-live="polite"
           className="glass-bar fixed bottom-[4.5rem] left-1/2 z-50 flex max-w-[min(32rem,calc(100vw-1.5rem))] -translate-x-1/2 items-center gap-3 rounded-2xl py-2 pr-2 pl-3.5 text-xs shadow-xl ring-1 shadow-black/15 ring-black/10 xl:bottom-4 dark:ring-white/10">
           <span className="min-w-0 truncate">Removed “{st.removed.s.name}”</span>
-          <button type="button" className="btn btn-primary shrink-0" onClick={st.restore}>Undo</button>
+          <button type="button" className="btn btn-primary shrink-0" onClick={st.restore} title="Undo (Ctrl+Z)">Undo</button>
         </div>
       )}
       {!inTauri && <Analytics />}

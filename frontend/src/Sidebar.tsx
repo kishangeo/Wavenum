@@ -252,7 +252,7 @@ export default function Sidebar() {
               <option value="">+ Add step…</option>
               {(Object.keys(STEP_LABEL) as StepType[]).map(t => <option key={t} value={t}>{STEP_LABEL[t]}</option>)}
             </select>
-            <button className="btn" disabled={!st.history.length} onClick={st.undo}>Undo</button>
+            <button className="btn" disabled={!st.history.length} onClick={st.undo} title="Undo the last change (Ctrl+Z)">Undo</button>
           </div>
         </details>
       )}
