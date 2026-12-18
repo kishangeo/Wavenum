@@ -3,7 +3,8 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import { XIcon } from './icons'
 import { NumField } from './NumField'
-import { TECH, api, appConfig, inTauri, dataOf, useActive, useStore, niceNames, pressable, type Lib, type Match, type Mixture, type Technique } from './store'
+import { TECH, api, appConfig, inTauri, dataOf, download, useActive, useStore, niceNames, pressable, type Lib, type Match, type Mixture, type Technique } from './store'
+declare const __APP_VERSION__: string
 
 // K-alpha weighted averages (the XRD library is computed for Cu K-alpha 1.54184 A), plus Cu K-alpha-1
 const TUBES: [string, number][] = [['Cu Kα', 1.54184], ['Cu Kα1', 1.5406], ['Co Kα', 1.79026], ['Mo Kα', 0.71073], ['Fe Kα', 1.93736], ['Cr Kα', 2.29100]]
@@ -284,7 +285,14 @@ export default function MineralId() {
       {st.matches.length > 0 && (
         <div id="mi-results" className="scroll-mt-2 space-y-1">
         <div className="px-1 text-[11px] text-slate-500">
-          <div className="label !text-xs">Candidates</div>
+          <div className="flex items-center justify-between"><div className="label !text-xs">Candidates</div>
+            <button type="button" className="btn btn-plain !py-0.5 text-[11px]" title="Save the candidate list with its scores as a CSV table" onClick={() => {
+              const q = (v: string | number) => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v)
+              const head = 'rank,mineral,formula,crystal system,library,reference,score %,cosine,pearson r,peaks matched %'
+              const rows = st.matches.map((m, i) => [i + 1, m.name, m.formula, m.system, m.library, m.info, m.score.toFixed(1), m.cosine.toFixed(3), m.pearson.toFixed(3), (m.peak * 100).toFixed(0)].map(q).join(','))
+              const name = (a?.name ?? 'spectrum').replace(/[^\w.-]+/g, '_')
+              download(`${name}_mineral_id.csv`, [`# Wavenum ${__APP_VERSION__} Mineral ID, ${TECH[st.technique].label}, spectrum ${a?.name ?? ''}`, head, ...rows].join('\n'), 'text/csv')
+            }}>Save .csv</button></div>
           Match score: how closely the spectrum resembles each reference, not a probability. It combines cos (cosine similarity), r (Pearson correlation) and peaks (share of peaks matched).
           {keep.ran && keep.ran !== settings && <p className="text-amber-700 dark:text-amber-400">Settings changed since this search. Press Identify to update.</p>}
           {st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
