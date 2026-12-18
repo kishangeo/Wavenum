@@ -2,6 +2,12 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
+## 0.13.3 (2026-12-18)
+
+- The Windows desktop app is now open source: its Rust core (`wavenum-core/`), Tauri shell and Microsoft Store
+  packaging are in this repository under the MIT licence; [DESKTOP.md](DESKTOP.md) explains how to build it.
+- Undo after removing a spectrum: a message offers to put it back in its place for 8 seconds.
+
 ## 0.13.2 (2026-12-13)
 - Autosave: the open spectra (with their processing steps and peaks) are saved on your own computer, never uploaded, and the start screen offers to restore or discard them after a reload, crash or closing the app. Removing every spectrum deletes the saved copy. The privacy page and manual describe it.
 - Mineral ID: faster spectral search on the website (about twice as fast, same scores); species names follow IMA style, e.g. Allanite-(Ce); result rows can be chosen with the keyboard.
