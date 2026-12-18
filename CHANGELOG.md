@@ -2,6 +2,16 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
+## 0.13.4 (2026-12-18)
+
+- Desktop app: "Update" downloads the new installer inside the app and installs it, then restarts Wavenum (the Microsoft Store version still opens the Store).
+- Keyboard: Ctrl+Z undoes the last step or brings back a removed spectrum; Ctrl+O opens spectra.
+- Mineral ID: "Save .csv" writes the candidate list with scores and references.
+- Exported data record the Wavenum version and the processing steps with their settings in two # lines.
+- Peak tables: exports and copies carry units (cm⁻¹ or °), the spectrum name, fit profile and R²; Copy says "Copied".
+- CSV files open correctly in Excel (cm⁻¹, °, Å and R² no longer garbled).
+- Website analytics load only on the Vercel site.
+
 ## 0.13.3 (2026-12-18)
 
 - The Windows desktop app is now open source: its Rust core (`wavenum-core/`), Tauri shell and Microsoft Store

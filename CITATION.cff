@@ -7,7 +7,7 @@ authors:
     given-names: Kishan
     email: kishantiwari@iitkgp.ac.in
     affiliation: "Indian Institute of Technology Kharagpur"
-version: 0.13.3
+version: 0.13.4
 date-released: 2026-12-18
 license: MIT
 doi: 10.5281/zenodo.24421170
