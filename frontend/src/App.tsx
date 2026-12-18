@@ -44,9 +44,11 @@ export default function App() {
   useEffect(() => { document.documentElement.classList.toggle('dark', st.dark) }, [st.dark])
   const themeClick = () => { const d = !st.dark; st.set({ dark: d }); try { localStorage.setItem('wavenum-theme', d ? 'dark' : 'light') } catch { /* storage blocked */ } }
   useEffect(() => {
-    // Ctrl+Z (Cmd+Z): bring back a removed spectrum, else undo the last processing change; text fields keep their own undo
+    // Ctrl+O opens spectra. Ctrl+Z (Cmd+Z): bring back a removed spectrum, else undo the last processing change; text fields keep their own undo
     const k = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
+      if (e.key.toLowerCase() === 'o') { e.preventDefault(); document.getElementById('spectrum-file')?.click(); return } // Ctrl+O: open spectra
+      if (e.key.toLowerCase() !== 'z') return
       const t = e.target as HTMLElement
       if (t.closest('input, textarea, select, [contenteditable="true"]')) return
       const s = useStore.getState()
@@ -145,7 +147,7 @@ export default function App() {
           <button type="button" className="btn btn-primary shrink-0" onClick={st.restore} title="Undo (Ctrl+Z)">Undo</button>
         </div>
       )}
-      {!inTauri && <Analytics />}
+      {!inTauri && location.hostname.endsWith('vercel.app') && <Analytics />}
     </div>
   )
 }
