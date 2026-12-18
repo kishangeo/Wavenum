@@ -3,7 +3,9 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import McFit from './McFit'
 import Water from './Water'
-import { api, dataOf, download, useActive, useStore, type Fit, type FitRow, type Peak } from './store'
+
+declare const __APP_VERSION__: string
+import { TECH, api, dataOf, download, useActive, useStore, type Fit, type FitRow, type Peak } from './store'
 
 // Carbonaceous-matter Raman parameters from fitted D and G bands, with published thermometers.
 // Equations checked against the papers:
@@ -87,6 +89,7 @@ export default function Peaks() {
   const a = useActive()
   const xrd = st.technique === 'xrd'
   const [prom, setProm] = useState(0.05)
+  const [copied, setCopied] = useState<boolean | null>(null)
   const [height, setHeight] = useState(0)
   const [dist, setDist] = useState(xrd ? 0.3 : 10)
   const [auto, setAuto] = useState(false)
@@ -187,8 +190,12 @@ export default function Peaks() {
       <div className="card">
         <div className="mb-1 flex items-center gap-1">
           <span className="label flex-1">Peak table ({rows.length})</span>
-          <button className="btn" disabled={!rows.length} onClick={() => navigator.clipboard.writeText(text('\t'))}>Copy</button>
-          <button className="btn" disabled={!rows.length} onClick={() => download(`${a.name}_peaks.csv`, text(','), 'text/csv')}>CSV</button>
+          <button className="btn" disabled={!rows.length} title="Copy the table, tab-separated, for pasting into a spreadsheet" onClick={() => {
+            navigator.clipboard.writeText(text('\t')).then(() => setCopied(true), () => setCopied(false))
+            setTimeout(() => setCopied(null), 1500)
+          }}>{copied === null ? 'Copy' : copied ? 'Copied' : 'Copy failed'}</button>
+          <button className="btn" disabled={!rows.length} onClick={() => download(`${a.name}_peaks.csv`,
+            `# Wavenum ${__APP_VERSION__}, ${TECH[st.technique].label} spectrum ${a.name}, ${a.fit ? `${a.fit.profile} fit, R² ${a.fit.r2.toFixed(4)}` : 'peak positions only (not fitted)'}\n` + text(','), 'text/csv')}>CSV</button>
         </div>
         {rows.length === 0 ? <p className="py-3 text-center text-xs text-slate-500">No peaks yet. Use Find peaks, or turn on manual edit and click the spectrum.</p> : <div className="max-h-72 overflow-auto">
           <table className="w-full text-right text-xs tabular-nums">
