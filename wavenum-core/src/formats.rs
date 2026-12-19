@@ -50,27 +50,43 @@ fn linspace(a: f64, b: f64, n: usize) -> Vec<f64> {
 // ------------------------------------------------------------------ text and Excel tables
 
 /// A line with commas, semicolons or tabs is split on those only, so header names may contain spaces
-/// ("quartz x"); other lines are split on whitespace.
+/// ("quartz x") and empty cells stay in place (""); other lines are split on whitespace.
 fn tokens(line: &str) -> Vec<String> {
-    let t: Vec<&str> = if line.contains([',', ';', '\t']) { line.split([',', ';', '\t']).collect() } else { line.split_whitespace().collect() };
-    t.into_iter().map(str::trim).filter(|t| !t.is_empty()).map(String::from).collect()
+    if line.contains([',', ';', '\t']) {
+        line.split([',', ';', '\t']).map(|t| t.trim().to_string()).collect()
+    } else {
+        line.split_whitespace().map(String::from).collect()
+    }
 }
 
 fn to_float(t: &str) -> Option<f64> {
     t.parse::<f64>().ok()
 }
 
-/// Finds the numeric block of a table, skipping metadata and header lines.
+/// Finds the numeric block of a table, skipping metadata and header lines. Empty cells read as NaN
+/// (null in JSON), so tables whose columns have different lengths (Wavenum's all-spectra export) keep
+/// every value; a row with a missing value is kept, columns or rows with no value at all are dropped.
 pub fn parse_table(rows: &[Vec<String>]) -> Res<Table> {
-    let num: Vec<Vec<Option<f64>>> = rows.iter().map(|r| r.iter().map(|t| to_float(t)).collect()).collect();
-    let is_num: Vec<bool> = num.iter().map(|r| r.len() >= 2 && r.iter().all(|v| v.is_some())).collect();
+    // trailing empty cells (a trailing separator, or a short column at the end) are not columns
+    let trim = |r: &Vec<String>| r.iter().rposition(|t| !t.is_empty()).map_or(0, |i| i + 1);
+    let gappy: Vec<bool> = rows.iter().map(|r| r.iter().any(|t| t.is_empty())).collect();
+    let num: Vec<Vec<Option<f64>>> = rows
+        .iter()
+        .map(|r| r[..trim(r)].iter().map(|t| if t.is_empty() { Some(f64::NAN) } else { to_float(t) }).collect())
+        .collect();
+    let is_num: Vec<bool> = num
+        .iter()
+        .map(|r| r.len() >= 2 && r.iter().all(|v| v.is_some()) && r.iter().filter(|v| !v.unwrap().is_nan()).count() >= 2)
+        .collect();
     if !is_num.iter().any(|&b| b) {
         return Err("No numeric data columns found".into());
     }
-    // most common column count among numeric rows (ties: the count seen first)
+    // most common column count among complete numeric rows (rows with empty cells may be cut short;
+    // used only if there are no complete rows); ties: the count seen first
+    let any_full = (0..rows.len()).any(|i| is_num[i] && !gappy[i]);
     let mut counts: Vec<(usize, usize)> = Vec::new();
-    for (r, &ok) in num.iter().zip(&is_num) {
-        if ok {
+    for (i, r) in num.iter().enumerate() {
+        if is_num[i] && (!gappy[i] || !any_full) {
             match counts.iter_mut().find(|c| c.0 == r.len()) {
                 Some(c) => c.1 += 1,
                 None => counts.push((r.len(), 1)),
@@ -78,22 +94,24 @@ pub fn parse_table(rows: &[Vec<String>]) -> Res<Table> {
         }
     }
     let ncol = counts.iter().fold((0, 0), |best, &c| if c.1 > best.1 { c } else { best }).0;
-    let keep: Vec<usize> = (0..rows.len()).filter(|&i| is_num[i] && num[i].len() == ncol).collect();
-    let header = if keep[0] > 0 { &rows[keep[0] - 1] } else { &rows[0] };
-    let columns = if keep[0] > 0 && header.len() == ncol {
-        header.clone()
-    } else {
-        (1..=ncol).map(|i| format!("Column {i}")).collect()
-    };
+    // shorter rows count only when they had empty cells (a column that ended early), not stray number lines
+    let keep: Vec<usize> = (0..rows.len()).filter(|&i| is_num[i] && (num[i].len() == ncol || (gappy[i] && num[i].len() < ncol))).collect();
+    let header: Vec<String> = if keep[0] > 0 { let h = &rows[keep[0] - 1]; h[..trim(h)].to_vec() } else { vec![] };
+    let mut columns = if header.len() == ncol { header } else { (1..=ncol).map(|i| format!("Column {i}")).collect() };
     let mut data = vec![Vec::with_capacity(keep.len()); ncol];
     for &i in &keep {
-        let r: Vec<f64> = num[i].iter().map(|v| v.unwrap()).collect();
-        if r.iter().all(|v| v.is_finite()) {
+        let r: Vec<f64> = (0..ncol).map(|c| num[i].get(c).map_or(f64::NAN, |v| v.unwrap())).collect();
+        if r.iter().any(|v| v.is_finite()) {
             for (c, v) in r.into_iter().enumerate() {
-                data[c].push(v);
+                data[c].push(if v.is_finite() { v } else { f64::NAN });
             }
         }
     }
+    let used: Vec<bool> = data.iter().map(|c| c.iter().any(|v| v.is_finite())).collect();
+    let mut k = used.iter();
+    columns.retain(|_| *k.next().unwrap());
+    let mut k = used.iter();
+    data.retain(|_| *k.next().unwrap());
     Ok(Table { columns, data, spectra: vec![] })
 }
 
@@ -716,6 +734,17 @@ mod tests {
         assert_eq!(t.columns, vec!["qz x", "qz y", "cal x", "cal y"]);
         // whitespace-separated files still split on spaces
         assert_eq!(parse_file("c.txt", b"100 1\n200 2\n").unwrap().data[1], vec![1.0, 2.0]);
+        // spectra of different lengths: the shorter one's cells are empty, nothing is lost
+        let t = parse_file("all.csv", b"a x,a y,b x,b y\n100,1,100,2\n200,3,,\n300,5,,\n").unwrap();
+        assert_eq!(t.columns.len(), 4);
+        assert_eq!(t.data[1], vec![1.0, 3.0, 5.0]);
+        assert!(t.data[3][0] == 2.0 && t.data[3][1].is_nan() && t.data[3][2].is_nan());
+        let t = parse_file("all.csv", b"a x,a y,b x,b y\n100,1,100,2\n,,200,4\n").unwrap();
+        assert_eq!(t.data[2], vec![100.0, 200.0]);
+        // a trailing separator is not an extra column, and the header still names the columns
+        let t = parse_file("d.csv", b"x,y,\n1,2,\n3,4,\n").unwrap();
+        assert_eq!(t.columns, vec!["x", "y"]);
+        assert_eq!(t.data, vec![vec![1.0, 3.0], vec![2.0, 4.0]]);
     }
     #[test]
     fn jcamp_asdf() {

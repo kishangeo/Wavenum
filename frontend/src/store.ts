@@ -227,6 +227,11 @@ export const useStore = create<State>((set, get) => {
       activeId: st.spectra.find(s => s.technique === technique)?.id ?? null,
     })),
     addSpectrum: (name, x, y, technique) => {
+      // tables with columns of different lengths carry empty cells (null): keep the points where both are numbers
+      if (x.some(v => !Number.isFinite(v)) || y.some(v => !Number.isFinite(v))) {
+        const k = x.map((v, i) => Number.isFinite(v) && Number.isFinite(y[i]))
+        x = x.filter((_, i) => k[i]); y = y.filter((_, i) => k[i])
+      }
       const id = uid()
       const color = COLORS[get().spectra.length % COLORS.length]
       const names = new Set(get().spectra.map(s => s.name))

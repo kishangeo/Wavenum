@@ -66,6 +66,9 @@ export default function Sidebar() {
           if (t.spectra.length > 1) setPicks(p => [...p, { file: name, spectra: t.spectra!.slice(1), sel: [] }])
         }
         else if (t.columns.length === 2) st.addSpectrum(name, t.data[0], t.data[1])
+        // Wavenum's all-spectra export: "<name> x, <name> y" column pairs, each its own spectrum
+        else if (t.columns.length % 2 === 0 && t.columns.every((c, i) => c.endsWith(i % 2 ? ' y' : ' x') && c.slice(0, -2) === t.columns[i - (i % 2)].slice(0, -2)))
+          for (let i = 0; i < t.columns.length; i += 2) st.addSpectrum(t.columns[i].slice(0, -2), t.data[i], t.data[i + 1])
         else setPending(p => [...p, { name, ...t, xi: 0, yi: 1 }])
       } catch (e) { st.fail(`${f.name}: ${e instanceof Error ? e.message : e}`) } finally { setLoading('') }
     }

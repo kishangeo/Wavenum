@@ -20,8 +20,8 @@ def _rows_from_text(text):
     if '.' not in text and ',' in text and (';' in text or '\t' in text):
         lines = [ln.replace(',', '.') for ln in lines]
     # lines with , ; or tab split on those only, so header names may contain spaces ("quartz x")
-    return [[t.strip() for t in re.split(r'[,;\t]', ln) if t.strip()] if re.search(r'[,;\t]', ln) else ln.split()
-            for ln in lines]
+    # and empty cells stay in place (''); other lines split on whitespace
+    return [[t.strip() for t in re.split(r'[,;\t]', ln)] if re.search(r'[,;\t]', ln) else ln.split() for ln in lines]
 
 
 def _to_float(tok):
@@ -32,18 +32,30 @@ def _to_float(tok):
 
 
 def parse_table(rows):
-    """rows: list of token lists. Finds the numeric block, skipping metadata/header lines."""
-    num = [[_to_float(t) for t in r] for r in rows]
-    is_num = [len(r) >= 2 and all(v is not None for v in r) for r in num]
+    """rows: list of token lists. Finds the numeric block, skipping metadata/header lines. Empty cells
+    read as missing (null in JSON), so tables whose columns differ in length keep every value; columns
+    or rows with no value at all are dropped. Mirrors wavenum-core formats::parse_table."""
+    def trim(r):
+        while r and r[-1] in ('', None):
+            r = r[:-1]
+        return r
+    gappy = [any(t in ('', None) for t in r) for r in rows]
+    num = [[np.nan if t in ('', None) else _to_float(t) for t in trim(list(r))] for r in rows]
+    is_num = [len(r) >= 2 and all(v is not None for v in r) and sum(not np.isnan(v) for v in r) >= 2 for r in num]
     if not any(is_num):
         raise ValueError('No numeric data columns found')
-    ncol = Counter(len(r) for r, ok in zip(num, is_num) if ok).most_common(1)[0][0]
-    keep = [i for i, ok in enumerate(is_num) if ok and len(num[i]) == ncol]
-    data = np.array([num[i] for i in keep], float)
-    header = rows[keep[0] - 1] if keep[0] > 0 else []
+    # column count: the most common among complete rows (rows with empty cells may be cut short)
+    full = [len(r) for r, ok, g in zip(num, is_num, gappy) if ok and not g] or [len(r) for r, ok in zip(num, is_num) if ok]
+    ncol = Counter(full).most_common(1)[0][0]
+    keep = [i for i, ok in enumerate(is_num) if ok and (len(num[i]) == ncol or (gappy[i] and len(num[i]) < ncol))]
+    header = trim(list(rows[keep[0] - 1])) if keep[0] > 0 else []
     cols = [str(h) for h in header] if len(header) == ncol else [f'Column {i + 1}' for i in range(ncol)]
-    data = data[np.all(np.isfinite(data), axis=1)]
-    return dict(columns=cols, data=data.T.tolist())
+    data = np.array([num[i] + [np.nan] * (ncol - len(num[i])) for i in keep], float)
+    data[~np.isfinite(data)] = np.nan
+    data = data[np.isfinite(data).any(axis=1)]
+    used = np.isfinite(data).any(axis=0)
+    cols = [c for c, u in zip(cols, used) if u]
+    return dict(columns=cols, data=[[v if np.isfinite(v) else None for v in col] for col in data[:, used].T.tolist()])
 
 
 def parse_file(name, raw):
@@ -245,6 +257,8 @@ if __name__ == '__main__':  # self-check
     for m in ('airpls', 'poly', 'rubberband'):
         b = run_pipeline(xs, peak + 0.02 * xs + 50, [dict(type='baseline', params=dict(method=m))])
         assert abs(np.array(b['x'])[np.argmax(b['y'])] - 464) < 2, m
+    t = parse_file('all.csv', b'a x,a y,b x,b y\n100,1,100,2\n200,3,,\n')  # columns of different lengths
+    assert t['columns'][3] == 'b y' and t['data'][1] == [1, 3] and t['data'][3] == [2, None], t
     xs2 = np.linspace(100, 200, 201)
     d1 = run_pipeline(xs2, xs2 ** 2, [dict(type='derivative', params=dict(order=1, window=7))])
     assert abs(d1['y'][100] - 2 * xs2[100]) < 1e-6
