@@ -12,7 +12,7 @@ import {
 } from './maps'
 import { ptToPx, touch } from './Plot'
 import Water from './Water'
-import { EXAMPLES, TECH, csvHead, download, num, exampleFile, mapBinary, useStore } from './store'
+import { EXAMPLES, TECH, csvHead, download, extent, num, exampleFile, mapBinary, useStore } from './store'
 
 type Tool = 'pixel' | 'region' | 'line'
 type MapState = {
@@ -44,7 +44,7 @@ function mapFigure(ms: MapState, dark: boolean, fig: ReturnType<typeof useStore.
   const keep = mask ? makeMask(mask.values, ms.mask!.lo, ms.mask!.hi) : null
   const isClass = layer.name.startsWith('Classes')
   const vals = layer.values.map((v, p) => (keep && !keep[p] ? NaN : ms.log && !isClass ? (v > 0 ? Math.log10(v) : NaN) : v))
-  const [zmin, zmax] = isClass ? [0.5, Math.max(...Array.from(vals).filter(Number.isFinite)) + 0.5] : rangeOf(vals, ms.clip)
+  const [zmin, zmax] = isClass ? [0.5, extent(Array.from(vals).filter(Number.isFinite))[1] + 0.5] : rangeOf(vals, ms.clip)
   const z: (number | null)[][] = []
   for (let iy = 0; iy < m.ny; iy++) {
     const row: (number | null)[] = []
@@ -289,7 +289,7 @@ export default function MapPanel() {
     if (p.layer && p.layer !== cur.layer) { const [lo, hi] = rangeOf(ms.layers.find(l => l.id === p.layer)!.values, false); next = { ...next, lo, hi } }
     ms.set({ mask: next })
   }
-  const stats = useMemo(() => active ? (() => { const f = Array.from(active.values).filter(Number.isFinite); const mean = f.reduce((t, v) => t + v, 0) / (f.length || 1); return { n: f.length, mean, min: Math.min(...f), max: Math.max(...f) } })() : null, [active])
+  const stats = useMemo(() => active ? (() => { const f = Array.from(active.values).filter(Number.isFinite); const mean = f.reduce((t, v) => t + v, 0) / (f.length || 1); const [min, max] = extent(f); return { n: f.length, mean, min, max } })() : null, [active])
   const csv = (l: Layer) => {
     if (!m) return
     const rows = [csvHead(`map ${m.name}, layer ${l.name}`), 'x,y,' + l.name.replace(/,/g, ' ')]

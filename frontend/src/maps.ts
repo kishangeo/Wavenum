@@ -1,7 +1,7 @@
 // Spatially resolved spectra (hyperspectral maps): reading, map types, masks, classes, regions, profiles.
 // Map types follow SpecXY (Gies et al. 2024, Computers & Geosciences 189, 105626, Eqs. 1-7).
 // Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
-import type { Technique } from './store'
+import { extent, type Technique } from './store'
 
 /** A gridded spectral map. Pixel p = iy * nx + ix, with iy = 0 the bottom row (smallest Y). */
 export type SpecMap = {
@@ -41,7 +41,7 @@ function uniq(v: number[], tol: number) {
 /** Grid scattered pixels (coordinates px, py; spectra in `cube`, n * nsig) onto a regular map. */
 export function gridPixels(name: string, technique: Technique, px: number[], py: number[], axis: Float64Array, cube: Float32Array): SpecMap {
   const n = px.length, s = axis.length
-  const span = (v: number[]) => Math.max(...v) - Math.min(...v) || 1
+  const span = (v: number[]) => { const [lo, hi] = extent(v); return hi - lo || 1 }
   let xs = uniq(px, span(px) * 1e-6), ys = uniq(py, span(py) * 1e-6)
   // Line scans and depth series are not grids (x and y change together, or not at all): lay them out as
   // one row ordered along the acquisition path, with X = distance travelled.
@@ -154,6 +154,15 @@ export function parseMapText(name: string, text: string, technique: Technique, k
     const m: SpecMap = { name, technique, nx: gx, ny: gy, x: Array.from({ length: gx }, (_, i) => i), y: Array.from({ length: gy }, (_, i) => i), axis, cube }
     return axis[0] > axis[s - 1] ? reverseAxis(m) : m
   }
+  // three columns X, Y, value covering a regular grid (Wavenum's own layer .csv); an empty value is a missing pixel
+  const tryXyz = (): SpecMap | null => {
+    if (w !== 3) return null
+    const d = rows.filter(r => r.length === 3 && r[0] !== null && r[1] !== null) as number[][]
+    const nx = new Set(d.map(r => r[0])).size, ny = new Set(d.map(r => r[1])).size
+    if (nx < 2 || ny < 2 || d.length > nx * ny || 1.5 * d.length < nx * ny) return null
+    const m = gridPixels(name, technique, d.map(r => r[0]), d.map(r => r[1]), new Float64Array(1), Float32Array.from(d, r => r[2] ?? NaN))
+    return { ...m, axis: null }
+  }
   const tryGrid = (): SpecMap => {
     const g = data
     const gy = g.length, gx = w
@@ -166,7 +175,7 @@ export function parseMapText(name: string, text: string, technique: Technique, k
   if (kind === 'long') return tryLong() ?? fail('A long table needs 4 columns: X, Y, wavenumber, intensity')
   if (kind === 'matrix') return tryMatrix() ?? fail('A SpecXY matrix needs a wavenumber column and pixel columns')
   if (kind === 'grid') return tryGrid()
-  const auto = tryWide() ?? tryLong()
+  const auto = tryWide() ?? tryLong() ?? tryXyz()
   if (auto) return auto
   const col0 = data.map(r => r[0])
   const monotonic = col0.length > 20 && col0.every((v, i) => i === 0 || v > col0[i - 1]) || col0.every((v, i) => i === 0 || v < col0[i - 1])
