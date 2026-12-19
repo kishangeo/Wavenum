@@ -209,8 +209,13 @@ export default function Sidebar() {
         {mine.map(s => (
           <li key={s.id} onClick={() => st.set({ activeId: s.id })} onFocus={() => st.set({ activeId: s.id })}
             className={`flex items-center gap-1 rounded-md border px-1 py-0.5 ${s.id === st.activeId ? 'border-transparent bg-teal-500/15 dark:bg-teal-500/25' : 'border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-            <input type="checkbox" title="Show / hide (Alt+click: show only this one)" aria-label={`Show ${s.name}`} checked={s.visible}
-              onClick={e => { e.stopPropagation(); if (e.altKey) { e.preventDefault(); st.set({ spectra: st.spectra.map(x => (x.technique === s.technique ? { ...x, visible: x.id === s.id } : x)) }) } }}
+            <input type="checkbox" title="Show / hide (Alt+click: show only this one; again: show all)" aria-label={`Show ${s.name}`} checked={s.visible}
+              onClick={e => { e.stopPropagation(); if (e.altKey) {
+                e.preventDefault()
+                // show only this one; Alt+click it again (when it is the only one shown) to show all
+                const solo = mine.every(x => x.visible === (x.id === s.id))
+                st.set({ spectra: st.spectra.map(x => (x.technique === s.technique ? { ...x, visible: solo || x.id === s.id } : x)) })
+              } }}
               onChange={e => st.patch(s.id, { visible: e.target.checked })} />
             <input type="color" title="Colour" aria-label={`Colour of ${s.name}`} value={s.color} onClick={e => e.stopPropagation()} onChange={e => st.patch(s.id, { color: e.target.value })} className="mx-0.5 shrink-0" />
             <input className="min-w-0 flex-1 bg-transparent text-xs outline-none focus-visible:underline" aria-label="Rename spectrum" title={`Rename · ${s.x.length} points, ${extent(s.x).map(v => +v.toFixed(2)).join('–')} ${TECH[s.technique].unit}`} value={s.name} onChange={e => st.patch(s.id, { name: e.target.value })} />

@@ -53,8 +53,22 @@ export default function App() {
   useEffect(() => {
     // Ctrl+O opens spectra. Ctrl+Z (Cmd+Z): bring back a removed spectrum, else undo the last processing change; text fields keep their own undo
     // Alt+Up/Down: previous/next spectrum; Delete: remove the active one (Undo brings it back)
+    // Alt+Shift+Up/Down: move the active spectrum up or down the list; ?: open the manual
     const k = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')
+      if (!typing && e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); useStore.getState().set({ help: true }); return }
+      if (!typing && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        const s = useStore.getState()
+        const idx = s.spectra.map((x, j) => (x.technique === s.technique ? j : -1)).filter(j => j >= 0)
+        const p = idx.findIndex(j => s.spectra[j].id === s.activeId)
+        const q = p + (e.key === 'ArrowUp' ? -1 : 1)
+        if (p < 0 || q < 0 || q >= idx.length) return
+        e.preventDefault()
+        const spectra = [...s.spectra]
+        ;[spectra[idx[p]], spectra[idx[q]]] = [spectra[idx[q]], spectra[idx[p]]]
+        s.set({ spectra })
+        return
+      }
       if (!typing && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'Delete' || (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')))) {
         const s = useStore.getState()
         const mine = s.spectra.filter(x => x.technique === s.technique)
