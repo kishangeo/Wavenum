@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { DownIcon, UpIcon, XIcon } from './icons'
 import { loadDigitizerFile } from './Digitizer'
 import { RestoreOffer } from './Plot'
-import { STEP_LABEL, TECH, api, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, sessionOf, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
+import { STEP_LABEL, TECH, api, csvHead, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, sessionOf, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
 
 type Pending = { name: string; columns: string[]; data: number[][]; xi: number; yi: number }
 
@@ -115,7 +115,7 @@ export default function Sidebar() {
   const exportAll = () => {
     const ds = mine.map(s => ({ name: s.name.replace(/,/g, ' '), ...dataOf(s) }))
     const n = Math.max(...ds.map(d => d.x.length))
-    const rows = [ds.map(d => `${d.name} x,${d.name} y`).join(',')]
+    const rows = [csvHead(`${ds.length} ${TECH[st.technique].label} spectra, processed`), ds.map(d => `${d.name} x,${d.name} y`).join(',')]
     for (let i = 0; i < n; i++) rows.push(ds.map(d => (i < d.x.length ? `${d.x[i]},${d.y[i]}` : ',')).join(','))
     download(`wavenum_${st.technique}_all.csv`, rows.join('\n'), 'text/csv')
   }

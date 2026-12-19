@@ -12,7 +12,7 @@ import {
 } from './maps'
 import { ptToPx, touch } from './Plot'
 import Water from './Water'
-import { EXAMPLES, TECH, download, exampleFile, mapBinary, useStore } from './store'
+import { EXAMPLES, TECH, csvHead, download, exampleFile, mapBinary, useStore } from './store'
 
 type Tool = 'pixel' | 'region' | 'line'
 type MapState = {
@@ -151,7 +151,7 @@ export function MapCanvas() {
   const sendPreview = () => {
     const p = ms.preview, m = ms.map
     if (!p || !m) return
-    if (p.kind === 'profile') return download(`${m.name}_profile.csv`, ['distance,value', ...p.x.map((d, i) => `${d},${p.y[i]}`)].join('\n'), 'text/csv')
+    if (p.kind === 'profile') return download(`${m.name}_profile.csv`, [csvHead(`profile across map ${m.name}`), 'distance,value', ...p.x.map((d, i) => `${d},${p.y[i]}`)].join('\n'), 'text/csv')
     st.addSpectrum(`${m.name} ${p.title.toLowerCase()}`, p.x, p.y, m.technique)
     st.set({ error: `Added “${p.title}” to the ${TECH[m.technique].label} workspace.` })
   }
@@ -292,7 +292,7 @@ export default function MapPanel() {
   const stats = useMemo(() => active ? (() => { const f = Array.from(active.values).filter(Number.isFinite); const mean = f.reduce((t, v) => t + v, 0) / (f.length || 1); return { n: f.length, mean, min: Math.min(...f), max: Math.max(...f) } })() : null, [active])
   const csv = (l: Layer) => {
     if (!m) return
-    const rows = ['x,y,' + l.name.replace(/,/g, ' ')]
+    const rows = [csvHead(`map ${m.name}, layer ${l.name}`), 'x,y,' + l.name.replace(/,/g, ' ')]
     for (let iy = 0; iy < m.ny; iy++) for (let ix = 0; ix < m.nx; ix++) rows.push(`${m.x[ix]},${m.y[iy]},${l.values[iy * m.nx + ix]}`)
     download(`${m.name}_${l.name.replace(/[^\w.-]+/g, '_')}.csv`, rows.join('\n'), 'text/csv')
   }

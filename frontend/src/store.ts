@@ -307,6 +307,10 @@ export function interp(x: number[], y: number[], xi: number[]): number[] {
   })
 }
 
+declare const __APP_VERSION__: string
+/** First line of an exported CSV: which Wavenum version made it and from what. */
+export const csvHead = (what: string) => `# Wavenum ${__APP_VERSION__}, ${what}`
+
 export function download(name: string, text: string, type = 'text/plain') {
   // CSV gets a UTF-8 byte-order mark so Excel shows cm⁻¹, °, Å and R² correctly; Wavenum's readers skip it
   saveBlob(name, new Blob([type === 'text/csv' ? '\ufeff' + text : text], { type }))

@@ -4,7 +4,7 @@
 import { NumField } from './NumField'
 import Plotly from 'plotly.js-cartesian-dist-min'
 import { useEffect, useRef, useState } from 'react'
-import { api, dataOf, download, inTauri, pressable, useStore, type Fit, type FitRow, type Spectrum } from './store'
+import { api, csvHead, dataOf, download, inTauri, pressable, useStore, type Fit, type FitRow, type Spectrum } from './store'
 
 type Mc = { best: Fit; runs: { r2: number; table: FitRow[] }[]; centers: number[]; max_shift: number }
 const PARAMS = [['center', 'Position'], ['fwhm', 'FWHM'], ['area', 'Area'], ['height', 'Height']] as const
@@ -90,7 +90,7 @@ export default function McFit({ a, profile, range }: { a: Spectrum; profile: str
     if (!mc) return
     const head = ['run', 'r2', ...mc.centers.flatMap((_, i) => PARAMS.map(p => `peak${i + 1}_${p[0]}`))]
     const rows = mc.runs.map((r, k) => [k + 1, r.r2, ...r.table.flatMap(t => PARAMS.map(p => t[p[0]]))].join(','))
-    download(`${a.name}_monte_carlo.csv`, [head.join(','), ...rows].join('\n'), 'text/csv')
+    download(`${a.name}_monte_carlo.csv`, [csvHead(`Monte Carlo fit of ${a.name}, ${mc.runs.length} runs`), head.join(','), ...rows].join('\n'), 'text/csv')
   }
 
   return (

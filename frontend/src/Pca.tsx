@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import FigureExport from './FigureExport'
 import { ptToPx, touch } from './Plot'
-import { TECH, api, dataOf, download, useStore } from './store'
+import { TECH, api, csvHead, dataOf, download, useStore } from './store'
 
 type Res = { scores: number[][]; explained: number[]; x: number[]; loadings: number[][]; clusters: number[] | null; names: string[]; colors: string[] }
 const usePca = create<{ res: Res | null; set: (r: Res | null) => void }>(set => ({ res: null, set: res => set({ res }) }))
@@ -84,7 +84,7 @@ export default function PcaPanel() {
       set({ ...r, names: vis.map(s => s.name), colors: vis.map(s => s.color) })
     } catch (e) { st.fail(e) } finally { setBusy(false) }
   }
-  const csv = () => res && download('pca_scores.csv', ['Spectrum,PC1,PC2,PC3,Cluster',
+  const csv = () => res && download('pca_scores.csv', [csvHead(`PCA scores of ${res.names.length} spectra`), 'Spectrum,PC1,PC2,PC3,Cluster',
     ...res.scores.map((s, i) => [res.names[i].replace(/,/g, ' '), s[0], s[1] ?? '', s[2] ?? '', res.clusters ? res.clusters[i] + 1 : ''].join(','))].join('\n'), 'text/csv')
 
   return (
