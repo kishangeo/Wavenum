@@ -45,7 +45,19 @@ export default function App() {
   const themeClick = () => { const d = !st.dark; st.set({ dark: d }); try { localStorage.setItem('wavenum-theme', d ? 'dark' : 'light') } catch { /* storage blocked */ } }
   useEffect(() => {
     // Ctrl+O opens spectra. Ctrl+Z (Cmd+Z): bring back a removed spectrum, else undo the last processing change; text fields keep their own undo
+    // Alt+Up/Down: previous/next spectrum; Delete: remove the active one (Undo brings it back)
     const k = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')
+      if (!typing && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'Delete' || (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')))) {
+        const s = useStore.getState()
+        const mine = s.spectra.filter(x => x.technique === s.technique)
+        const i = mine.findIndex(x => x.id === s.activeId)
+        if (i < 0) return
+        e.preventDefault()
+        if (e.key === 'Delete') s.remove(mine[i].id)
+        else s.set({ activeId: mine[Math.max(0, Math.min(mine.length - 1, i + (e.key === 'ArrowUp' ? -1 : 1)))].id })
+        return
+      }
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
       if (e.key.toLowerCase() === 'o') { e.preventDefault(); document.getElementById('spectrum-file')?.click(); return } // Ctrl+O: open spectra
       if (e.key.toLowerCase() !== 'z') return
