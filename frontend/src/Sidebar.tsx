@@ -83,9 +83,20 @@ export default function Sidebar() {
       e.preventDefault()
       if (!['map', 'dig'].includes(useStore.getState().tab)) up.current(e.dataTransfer.files)
     }
+    // Ctrl+V outside a text field: pasted columns (e.g. copied from Excel) load as a spectrum
+    const paste = (e: ClipboardEvent) => {
+      if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return
+      const files = e.clipboardData?.files
+      if (files?.length) { e.preventDefault(); up.current(files); return }
+      const text = e.clipboardData?.getData('text/plain')
+      if (!text || !/\d[\s,;]+-?\d/.test(text)) return
+      e.preventDefault()
+      up.current([new File([text], 'pasted.txt', { type: 'text/plain' })])
+    }
     addEventListener('dragover', over)
     addEventListener('drop', drop)
-    return () => { removeEventListener('dragover', over); removeEventListener('drop', drop) }
+    addEventListener('paste', paste)
+    return () => { removeEventListener('dragover', over); removeEventListener('drop', drop); removeEventListener('paste', paste) }
   }, [])
   const move = (i: number, d: number) => {
     if (!active) return
