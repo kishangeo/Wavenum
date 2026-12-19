@@ -224,6 +224,8 @@ export default function Sidebar() {
           <summary className="label cursor-pointer">Arithmetic · session · export</summary>
           <div className="mt-1 space-y-1 text-xs">
             <button className="btn w-full" disabled={mine.filter(s => s.visible).length < 2} onClick={average}>Average visible spectra</button>
+            <button className="btn w-full" disabled={!active} title="A copy with the same processing steps, to try other settings side by side"
+              onClick={() => { if (!active) return; st.addSpectrum(`${active.name} copy`, active.x, active.y); st.setPipeline(useStore.getState().activeId!, structuredClone(active.pipeline)) }}>Duplicate selected spectrum</button>
             <div className="flex items-center gap-1">
               <span className="shrink-0">Active −</span>
               <input className="field !w-12" title="Scale factor" value={subK} onChange={e => setSubK(e.target.value)} />

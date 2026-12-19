@@ -179,6 +179,13 @@ function Curves() {
 }
 
 // the autosaved session from last time: restore or discard (shown only while nothing is open)
+// the saved session cannot be brought back once discarded, so the first click asks again
+function DiscardButton() {
+  const [sure, setSure] = useState(false)
+  useEffect(() => { if (!sure) return; const t = setTimeout(() => setSure(false), 4000); return () => clearTimeout(t) }, [sure])
+  return <button className={`btn ${sure ? '!text-rose-600' : ''}`} onClick={() => (sure ? discardSession() : setSure(true))}>{sure ? 'Delete it for good?' : 'Discard'}</button>
+}
+
 export function RestoreOffer({ className = '' }: { className?: string }) {
   const st = useStore()
   const prev = st.saved
@@ -188,7 +195,7 @@ export function RestoreOffer({ className = '' }: { className?: string }) {
       <span>Your last session ({prev.spectra.length} {prev.spectra.length === 1 ? 'spectrum' : 'spectra'}, {new Date(prev.saved).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}) is saved on this computer.</span>
       <span className="flex gap-1">
         <button className="btn btn-primary" onClick={() => { st.loadSession(prev); st.set({ saved: null }) }}>Restore it</button>
-        <button className="btn" onClick={discardSession}>Discard</button>
+        <DiscardButton />
       </span>
     </div>
   )
@@ -266,7 +273,7 @@ export default function Plot() {
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white p-6 text-center dark:bg-[#1c1c1e]">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-10 text-slate-300 dark:text-slate-600" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17l4-6 3 4 4-10 3 8 4-3" /></svg>
             <p className="text-sm font-semibold">No {TECH[st.technique].label} spectra yet</p>
-            <p className="max-w-xs text-xs text-slate-500">Drop files anywhere in this window, or open one. To try Wavenum first, pick a file under “Open an example file…”.</p>
+            <p className="max-w-xs text-xs text-slate-500">Drop files anywhere in this window, open one, or paste copied columns (Ctrl+V). To try Wavenum first, pick a file under “Open an example file…”.</p>
             <label htmlFor="spectrum-file" className="btn btn-primary cursor-pointer">Open a file</label>
             <RestoreOffer />
           </div>
