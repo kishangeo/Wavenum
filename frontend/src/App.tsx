@@ -13,6 +13,7 @@ import Sidebar from './Sidebar'
 import { TECH, api, inTauri, useStore, type Technique } from './store'
 
 declare const __APP_VERSION__: string
+const TITLE = document.title
 type Stats = Record<string, { spectra: number; libraries: number; phases: number }>
 
 const TABS = [['pre', 'Preprocess'], ['peaks', 'Peaks'], ['id', 'Mineral ID'], ['pca', 'PCA'], ['map', 'Map'], ['dig', 'Digitizer']] as const
@@ -42,6 +43,12 @@ export default function App() {
   const plotCls = pane === 'plot' ? 'flex' : 'hidden md:flex'
   const toolCls = pane === 'tools' ? 'flex' : pane === 'plot' ? 'hidden md:flex' : 'hidden xl:flex'
   useEffect(() => { document.documentElement.classList.toggle('dark', st.dark) }, [st.dark])
+  // the browser tab names the selected spectrum, so several open Wavenum tabs can be told apart
+  const activeName = st.spectra.find(s => s.id === st.activeId)?.name
+  useEffect(() => {
+    document.title = activeName ? `${activeName} · Wavenum` : TITLE
+    if (inTauri) import('@tauri-apps/api/window').then(w => w.getCurrentWindow().setTitle(activeName ? `${activeName} · Wavenum` : 'Wavenum')).catch(() => {})
+  }, [activeName])
   const themeClick = () => { const d = !st.dark; st.set({ dark: d }); try { localStorage.setItem('wavenum-theme', d ? 'dark' : 'light') } catch { /* storage blocked */ } }
   useEffect(() => {
     // Ctrl+O opens spectra. Ctrl+Z (Cmd+Z): bring back a removed spectrum, else undo the last processing change; text fields keep their own undo
