@@ -19,9 +19,26 @@ def _rows_from_text(text):
     # decimal commas: ';' or tab separated numbers with ',' and no '.'
     if '.' not in text and ',' in text and (';' in text or '\t' in text):
         lines = [ln.replace(',', '.') for ln in lines]
-    # lines with , ; or tab split on those only, so header names may contain spaces ("quartz x")
-    # and empty cells stay in place (''); other lines split on whitespace
-    return [[t.strip() for t in re.split(r'[,;\t]', ln)] if re.search(r'[,;\t]', ln) else ln.split() for ln in lines]
+    return [_cells(ln) for ln in lines]
+
+
+DECIMAL_COMMA = re.compile(r'[-+]?\d+,\d+(\s+[-+]?\d+(,\d+)?)+')
+
+
+def _cells(ln):
+    """Lines with , ; or tab split on those only, so header names may contain spaces ("quartz x") and empty
+    cells stay in place (''); other lines split on whitespace."""
+    ln = ln.strip('\r\n ')
+    if not re.search(r'[,;\t]', ln):
+        return ln.split()
+    if DECIMAL_COMMA.fullmatch(ln.strip()):  # "100,5 1,2": decimal commas, columns separated by spaces
+        return ln.replace(',', '.').split()
+    cells = [t.strip() for t in re.split(r'[,;\t]', ln)]
+    if any(re.search(r'\s', t) for t in cells):  # numbers separated by spaces as well ("100 1;", "100, 1 5")
+        mixed = [t for t in re.split(r'[,;\s]+', ln) if t]
+        if all(_to_float(t) is not None for t in mixed):
+            return mixed
+    return cells
 
 
 def _to_float(tok):
@@ -45,7 +62,7 @@ def parse_table(rows):
     if not any(is_num):
         raise ValueError('No columns of numbers found. Wavenum reads text tables (two or more columns of numbers, e.g. .csv or .txt), Excel workbooks and the instrument formats listed in the open box.')
     # column count: the most common among complete rows (rows with empty cells may be cut short)
-    full = [len(r) for r, ok, g in zip(num, is_num, gappy) if ok and not g] or [len(r) for r, ok in zip(num, is_num) if ok]
+    full = [len(r) for r, ok, g in zip(num, is_num, gappy) if ok and not g] or [max(len(r) for r, ok in zip(num, is_num) if ok)]
     ncol = Counter(full).most_common(1)[0][0]
     keep = [i for i, ok in enumerate(is_num) if ok and (len(num[i]) == ncol or (gappy[i] and len(num[i]) < ncol))]
     header = trim(list(rows[keep[0] - 1])) if keep[0] > 0 else []
@@ -55,6 +72,9 @@ def parse_table(rows):
     data = data[np.isfinite(data).any(axis=1)]
     used = np.isfinite(data).any(axis=0)
     cols = [c for c, u in zip(cols, used) if u]
+    names = [str(h) for h in header if h not in ('', None)]
+    if len(header) != ncol and len(names) == len(cols):  # doubled separators in the data but not in the header
+        cols = names
     return dict(columns=cols, data=[[v if np.isfinite(v) else None for v in col] for col in data[:, used].T.tolist()])
 
 
@@ -72,7 +92,7 @@ def parse_file(name, raw):
     if name.lower().endswith(('.xlsx', '.xlsm')):
         import openpyxl
         wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
-        rows = [[v for v in r if v is not None and v != ''] for r in wb.worksheets[0].iter_rows(values_only=True)]
+        rows = [['' if v is None else v for v in r] for r in wb.worksheets[0].iter_rows(values_only=True)]
         wb.close()
     else:
         rows = _rows_from_text(raw.decode('utf-8-sig', errors='replace'))
@@ -259,6 +279,17 @@ if __name__ == '__main__':  # self-check
         assert abs(np.array(b['x'])[np.argmax(b['y'])] - 464) < 2, m
     t = parse_file('all.csv', b'a x,a y,b x,b y\n100,1,100,2\n200,3,,\n')  # columns of different lengths
     assert t['columns'][3] == 'b y' and t['data'][1] == [1, 3] and t['data'][3] == [2, None], t
+    for raw, want in ((b'100 1;\n200 2;\n', [[100, 200], [1, 2]]), (b'100.0, 1.0 5.0\n200.0, 2.0 6.0\n', [[100, 200], [1, 2], [5, 6]]),
+                      (b'100,5 1,2\n101,5 2\n', [[100.5, 101.5], [1.2, 2]]), (b'x\ty\n\t100\t\t1\n\t200\t\t2\n', [[100, 200], [1, 2]])):
+        t = parse_file('m.txt', raw)
+        assert t['data'] == want and (raw[:1] != b'x' or t['columns'] == ['x', 'y']), t
+    import openpyxl  # uneven columns in a workbook
+    wb, buf = openpyxl.Workbook(), io.BytesIO()
+    for r in (['a x', 'a y', 'b x', 'b y'], [100, 1, 100, 2], [200, 3], [300, 5]):
+        wb.active.append(r)
+    wb.save(buf)
+    t = parse_file('u.xlsx', buf.getvalue())
+    assert t['data'][1] == [1, 3, 5] and t['data'][3] == [2, None, None], t
     xs2 = np.linspace(100, 200, 201)
     d1 = run_pipeline(xs2, xs2 ** 2, [dict(type='derivative', params=dict(order=1, window=7))])
     assert abs(d1['y'][100] - 2 * xs2[100]) < 1e-6

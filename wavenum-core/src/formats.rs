@@ -52,11 +52,32 @@ fn linspace(a: f64, b: f64, n: usize) -> Vec<f64> {
 /// A line with commas, semicolons or tabs is split on those only, so header names may contain spaces
 /// ("quartz x") and empty cells stay in place (""); other lines are split on whitespace.
 fn tokens(line: &str) -> Vec<String> {
-    if line.contains([',', ';', '\t']) {
-        line.split([',', ';', '\t']).map(|t| t.trim().to_string()).collect()
-    } else {
-        line.split_whitespace().map(String::from).collect()
+    let line = line.trim_matches([' ', '\r', '\n']);
+    if !line.contains([',', ';', '\t']) {
+        return line.split_whitespace().map(String::from).collect();
     }
+    // "100,5 1,2": decimal commas, columns separated by spaces
+    let parts: Vec<&str> = line.split_whitespace().collect();
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let decimal = |t: &str| {
+        let t = t.strip_prefix(['-', '+']).unwrap_or(t);
+        match t.split_once(',') {
+            Some((a, b)) => digits(a) && digits(b),
+            None => digits(t),
+        }
+    };
+    if parts.len() > 1 && parts[0].contains(',') && parts.iter().all(|t| decimal(t)) {
+        return parts.iter().map(|t| t.replace(',', ".")).collect();
+    }
+    let cells: Vec<String> = line.split([',', ';', '\t']).map(|t| t.trim().to_string()).collect();
+    // numbers separated by spaces as well ("100 1;", "100, 1 5")
+    if cells.iter().any(|t| t.contains(char::is_whitespace)) {
+        let mixed: Vec<String> = line.split(|c: char| c == ',' || c == ';' || c.is_whitespace()).filter(|t| !t.is_empty()).map(String::from).collect();
+        if mixed.iter().all(|t| to_float(t).is_some()) {
+            return mixed;
+        }
+    }
+    cells
 }
 
 fn to_float(t: &str) -> Option<f64> {
@@ -82,7 +103,7 @@ pub fn parse_table(rows: &[Vec<String>]) -> Res<Table> {
         return Err("No columns of numbers found. Wavenum reads text tables (two or more columns of numbers, e.g. .csv or .txt), Excel workbooks and the instrument formats listed in the open box.".into());
     }
     // most common column count among complete numeric rows (rows with empty cells may be cut short;
-    // used only if there are no complete rows); ties: the count seen first
+    // without any complete row the widest one counts); ties: the count seen first
     let any_full = (0..rows.len()).any(|i| is_num[i] && !gappy[i]);
     let mut counts: Vec<(usize, usize)> = Vec::new();
     for (i, r) in num.iter().enumerate() {
@@ -93,11 +114,17 @@ pub fn parse_table(rows: &[Vec<String>]) -> Res<Table> {
             }
         }
     }
-    let ncol = counts.iter().fold((0, 0), |best, &c| if c.1 > best.1 { c } else { best }).0;
+    let ncol = if any_full {
+        counts.iter().fold((0, 0), |best, &c| if c.1 > best.1 { c } else { best }).0
+    } else {
+        counts.iter().map(|c| c.0).max().unwrap()
+    };
     // shorter rows count only when they had empty cells (a column that ended early), not stray number lines
     let keep: Vec<usize> = (0..rows.len()).filter(|&i| is_num[i] && (num[i].len() == ncol || (gappy[i] && num[i].len() < ncol))).collect();
     let header: Vec<String> = if keep[0] > 0 { let h = &rows[keep[0] - 1]; h[..trim(h)].to_vec() } else { vec![] };
-    let mut columns = if header.len() == ncol { header } else { (1..=ncol).map(|i| format!("Column {i}")).collect() };
+    let named = header.len() == ncol;
+    let names: Vec<String> = header.iter().filter(|h| !h.is_empty()).cloned().collect();
+    let mut columns = if named { header } else { (1..=ncol).map(|i| format!("Column {i}")).collect() };
     let mut data = vec![Vec::with_capacity(keep.len()); ncol];
     for &i in &keep {
         let r: Vec<f64> = (0..ncol).map(|c| num[i].get(c).map_or(f64::NAN, |v| v.unwrap())).collect();
@@ -112,6 +139,9 @@ pub fn parse_table(rows: &[Vec<String>]) -> Res<Table> {
     columns.retain(|_| *k.next().unwrap());
     let mut k = used.iter();
     data.retain(|_| *k.next().unwrap());
+    if !named && names.len() == columns.len() {
+        columns = names; // doubled separators in the data but not in the header
+    }
     Ok(Table { columns, data, spectra: vec![] })
 }
 
@@ -138,13 +168,13 @@ fn parse_excel(raw: &[u8]) -> Res<Table> {
         .rows()
         .map(|r| {
             r.iter()
-                .filter_map(|c| match c {
-                    Data::Empty => None,
-                    Data::Float(v) => Some(v.to_string()),
-                    Data::Int(v) => Some(v.to_string()),
-                    Data::String(s) => Some(s.clone()),
-                    Data::Bool(b) => Some(b.to_string()),
-                    other => Some(other.to_string()),
+                .map(|c| match c {
+                    Data::Empty => String::new(),
+                    Data::Float(v) => v.to_string(),
+                    Data::Int(v) => v.to_string(),
+                    Data::String(s) => s.trim().to_string(),
+                    Data::Bool(b) => b.to_string(),
+                    other => other.to_string(),
                 })
                 .collect()
         })
@@ -742,6 +772,17 @@ mod tests {
         assert!(t.data[3][0] == 2.0 && t.data[3][1].is_nan() && t.data[3][2].is_nan());
         let t = parse_file("all.csv", b"a x,a y,b x,b y\n100,1,100,2\n,,200,4\n").unwrap();
         assert_eq!(t.data[2], vec![100.0, 200.0]);
+        // separators mixed with spaces, decimal commas with space-separated columns, doubled tabs
+        for (raw, cols) in [
+            (&b"100 1;\n200 2;\n"[..], vec![vec![100.0, 200.0], vec![1.0, 2.0]]),
+            (&b"100.0, 1.0 5.0\n200.0, 2.0 6.0\n"[..], vec![vec![100.0, 200.0], vec![1.0, 2.0], vec![5.0, 6.0]]),
+            (&b"100,5 1,2\n101,5 2\n"[..], vec![vec![100.5, 101.5], vec![1.2, 2.0]]),
+            (&b"x\ty\n\t100\t\t1\n\t200\t\t2\n"[..], vec![vec![100.0, 200.0], vec![1.0, 2.0]]),
+        ] {
+            let t = parse_file("m.txt", raw).unwrap();
+            assert_eq!(t.data, cols);
+            assert!(t.columns.len() == cols.len() && (raw[0] != b'x' || t.columns == vec!["x", "y"]));
+        }
         // a trailing separator is not an extra column, and the header still names the columns
         let t = parse_file("d.csv", b"x,y,\n1,2,\n3,4,\n").unwrap();
         assert_eq!(t.columns, vec!["x", "y"]);
