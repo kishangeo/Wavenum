@@ -17,6 +17,7 @@ export default function Sidebar() {
   const [subId, setSubId] = useState('')
   const [subK, setSubK] = useState('1')
   const mine = st.spectra.filter(s => s.technique === st.technique)
+  const [dragging, setDragging] = useState(false)
   const others = st.spectra.length - mine.length
   const examples = EXAMPLES
   // the tip belongs to the technique it was shown for, so switching technique hides it
@@ -78,7 +79,12 @@ export default function Sidebar() {
   up.current = upload
   useEffect(() => {
     const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }
+    // a hint covers the window while files are dragged over it (enter/leave fire per element, hence the count)
+    let depth = 0
+    const enter = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files') && !['map', 'dig'].includes(useStore.getState().tab)) setDragging(++depth > 0) }
+    const leave = () => { depth = Math.max(0, depth - 1); if (!depth) setDragging(false) }
     const drop = (e: DragEvent) => {
+      depth = 0; setDragging(false)
       if (e.defaultPrevented || !e.dataTransfer?.files.length) return
       e.preventDefault()
       if (!['map', 'dig'].includes(useStore.getState().tab)) up.current(e.dataTransfer.files)
@@ -94,9 +100,14 @@ export default function Sidebar() {
       up.current([new File([text], 'pasted.txt', { type: 'text/plain' })])
     }
     addEventListener('dragover', over)
+    addEventListener('dragenter', enter)
+    addEventListener('dragleave', leave)
     addEventListener('drop', drop)
     addEventListener('paste', paste)
-    return () => { removeEventListener('dragover', over); removeEventListener('drop', drop); removeEventListener('paste', paste) }
+    return () => {
+      removeEventListener('dragover', over); removeEventListener('dragenter', enter); removeEventListener('dragleave', leave)
+      removeEventListener('drop', drop); removeEventListener('paste', paste)
+    }
   }, [])
   const move = (i: number, d: number) => {
     if (!active) return
@@ -124,7 +135,7 @@ export default function Sidebar() {
     const keep = bi.map(v => !Number.isNaN(v))
     st.addSpectrum(`${active.name} − ${k}×${b.name}`, a.x.filter((_, i) => keep[i]), a.y.map((v, i) => v - k * bi[i]).filter((_, i) => keep[i]))
   }
-  const saveSession = () => download('session.wavenum.json', JSON.stringify(sessionOf(useStore.getState())), 'application/json')
+  const saveSession = () => download(`wavenum_session_${new Date().toISOString().slice(0, 10)}.wavenum.json`, JSON.stringify(sessionOf(useStore.getState())), 'application/json')
   // One wide CSV: each spectrum contributes its own x and y column pair (grids may differ).
   const exportAll = () => {
     const ds = mine.map(s => ({ name: s.name.replace(/,/g, ' '), ...dataOf(s) }))
@@ -136,6 +147,11 @@ export default function Sidebar() {
 
   return (
     <aside className="flex w-full min-w-0 flex-1 flex-col gap-2.5 overflow-y-auto bg-slate-50 p-2.5 dark:bg-slate-950">
+      {dragging && (
+        <div aria-hidden className="pointer-events-none fixed inset-2 z-50 flex items-center justify-center rounded-2xl border-2 border-dashed border-teal-500 bg-teal-500/10 text-sm font-medium text-teal-700 backdrop-blur-[1px] dark:text-teal-300">
+          Drop to open as {TECH[st.technique].label}
+        </div>
+      )}
       <label
         onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
         onDrop={e => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files) }}
