@@ -683,7 +683,8 @@ pub fn parse_file(name: &str, raw: &[u8]) -> Res<Table> {
         "xlsx" | "xls" | "xlsm" | "ods" => parse_excel(raw),
         "cif" => crate::crystal::cif_profile(&String::from_utf8_lossy(raw)).and_then(|(x, y)| xy(x, y, "2theta (Cu Ka, computed)", "Intensity")),
         e if !e.is_empty() && e.chars().all(|c| c.is_ascii_digit()) => read_opus(raw),
-        _ => parse_text(&String::from_utf8_lossy(raw)),
+        // text tables: the message already says what is wrong, and the app puts the file name in front
+        _ => return parse_text(&String::from_utf8_lossy(raw)),
     };
     r.map_err(|e| if e.starts_with("Could not read") { e } else { format!("Could not read {name}: {e}") })
 }
