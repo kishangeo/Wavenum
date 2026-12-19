@@ -49,12 +49,11 @@ fn linspace(a: f64, b: f64, n: usize) -> Vec<f64> {
 
 // ------------------------------------------------------------------ text and Excel tables
 
-fn is_sep(c: char) -> bool {
-    matches!(c, ',' | ';' | '\t' | ' ')
-}
-
+/// A line with commas, semicolons or tabs is split on those only, so header names may contain spaces
+/// ("quartz x"); other lines are split on whitespace.
 fn tokens(line: &str) -> Vec<String> {
-    line.trim().split(is_sep).filter(|t| !t.is_empty()).map(String::from).collect()
+    let t: Vec<&str> = if line.contains([',', ';', '\t']) { line.split([',', ';', '\t']).collect() } else { line.split_whitespace().collect() };
+    t.into_iter().map(str::trim).filter(|t| !t.is_empty()).map(String::from).collect()
 }
 
 fn to_float(t: &str) -> Option<f64> {
@@ -712,6 +711,11 @@ mod tests {
         for raw in [&b"\xef\xbb\xbf# W\nx,y\n100,1\n200,2\n"[..], &b"\xef\xbb\xbfx,y\n100,1\n200,2\n"[..]] {
             assert_eq!(parse_file("b.csv", raw).unwrap().data[0], vec![100.0, 200.0]);
         }
+        // Wavenum's all-spectra export: header names with spaces, a shorter spectrum leaves empty cells
+        let t = parse_file("all.csv", b"# W\nqz x,qz y,cal x,cal y\n100,1,100,2\n200,3,200,4\n").unwrap();
+        assert_eq!(t.columns, vec!["qz x", "qz y", "cal x", "cal y"]);
+        // whitespace-separated files still split on spaces
+        assert_eq!(parse_file("c.txt", b"100 1\n200 2\n").unwrap().data[1], vec![1.0, 2.0]);
     }
     #[test]
     fn jcamp_asdf() {

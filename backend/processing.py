@@ -19,7 +19,9 @@ def _rows_from_text(text):
     # decimal commas: ';' or tab separated numbers with ',' and no '.'
     if '.' not in text and ',' in text and (';' in text or '\t' in text):
         lines = [ln.replace(',', '.') for ln in lines]
-    return [[t for t in re.split(r'[,;\t ]+', ln.strip()) if t] for ln in lines]
+    # lines with , ; or tab split on those only, so header names may contain spaces ("quartz x")
+    return [[t.strip() for t in re.split(r'[,;\t]', ln) if t.strip()] if re.search(r'[,;\t]', ln) else ln.split()
+            for ln in lines]
 
 
 def _to_float(tok):
