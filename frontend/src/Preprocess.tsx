@@ -1,7 +1,7 @@
 // Preprocess tab: live parameter editors, presets, batch apply. Author: Kishan Tiwari
 import { NumField } from './NumField'
 import type React from 'react'
-import { STEP_LABEL, download, useActive, useStore, type Step } from './store'
+import { parseJson, STEP_LABEL, download, useActive, useStore, type Step } from './store'
 
 function Slider(p: { label: string; value: number; min: number; max: number; step: number; fmt?: (v: number) => string; on: (v: number) => void }) {
   return (
@@ -98,8 +98,8 @@ export default function Preprocess() {
 
   const loadPreset = async (f: File) => {
     try {
-      const steps = JSON.parse(await f.text()).steps as Step[]
-      if (!Array.isArray(steps) || steps.some(s => !(s.type in STEP_LABEL))) throw new Error('Not a Wavenum preset')
+      const steps = parseJson(await f.text())?.steps as Step[]
+      if (!Array.isArray(steps) || steps.some(s => !(s?.type in STEP_LABEL) || !s.params)) throw new Error('Not a Wavenum preset')
       st.setPipeline(a.id, steps.map((s, i) => ({ ...s, id: `p${Date.now()}${i}` })))
     } catch (e) { st.fail(e) }
   }

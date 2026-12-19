@@ -86,7 +86,8 @@ export default function App() {
       if (e.key.toLowerCase() !== 'z') return
       if (isTyping(e.target)) return
       const s = useStore.getState()
-      if (s.removed) s.restore()
+      // the latest action first: a step changed after the removal is undone before it
+      if ((s.removed && s.history.length <= s.removed.steps) || (s.replaced && !s.history.length)) s.restore()
       else if (s.history.length) s.undo()
       else return
       e.preventDefault()
@@ -95,10 +96,10 @@ export default function App() {
     return () => removeEventListener('keydown', k)
   }, [])
   useEffect(() => {
-    if (!st.removed) return
-    const t = setTimeout(() => st.set({ removed: null }), 8000)
+    if (!st.removed && !st.replaced) return
+    const t = setTimeout(() => st.set({ removed: null, replaced: null }), st.replaced ? 20000 : 8000)
     return () => clearTimeout(t)
-  }, [st.removed])
+  }, [st.removed, st.replaced])
   useEffect(() => {
     if (!st.error) return
     const t = setTimeout(() => st.set({ error: null }), 6000)
@@ -174,10 +175,10 @@ export default function App() {
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-[#ff3b30] dark:text-[#ff453a]" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 5h2v7h-2V7Zm0 9h2v2h-2v-2Z" /></svg>
             <span className="min-w-0 break-words">{st.error}</span></button>
       )}
-      {st.removed && !st.error && (
+      {(st.removed || st.replaced) && !st.error && (
         <div role="status" aria-live="polite"
           className="glass-bar fixed bottom-[4.5rem] left-1/2 z-50 flex max-w-[min(32rem,calc(100vw-1.5rem))] -translate-x-1/2 items-center gap-3 rounded-2xl py-2 pr-2 pl-3.5 text-xs shadow-xl ring-1 shadow-black/15 ring-black/10 xl:bottom-4 dark:ring-white/10">
-          <span className="min-w-0 truncate">Removed “{st.removed.s.name}”</span>
+          <span className="min-w-0 truncate">{st.replaced ? `The session replaced ${st.replaced.spectra.length === 1 ? 'the open spectrum' : `the ${st.replaced.spectra.length} open spectra`}` : `Removed “${st.removed!.s.name}”`}</span>
           <button type="button" className="btn btn-primary shrink-0" onClick={st.restore} title="Undo (Ctrl+Z)">Undo</button>
         </div>
       )}

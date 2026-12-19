@@ -184,7 +184,8 @@ type State = {
   addSpectrum: (name: string, x: number[], y: number[], technique?: Technique) => void
   patch: (id: string, p: Partial<Spectrum>) => void
   remove: (id: string) => void
-  removed?: { s: Spectrum; i: number; active: boolean } | null  // the last removed spectrum, kept briefly for Undo
+  replaced?: { spectra: Spectrum[]; technique: Technique; activeId: string | null; fig: Fig } | null  // what was open before a session file replaced it, for Undo
+  removed?: { s: Spectrum; i: number; active: boolean; steps: number } | null  // the last removed spectrum, kept briefly for Undo
   restore: () => void
   setPipeline: (id: string, pipeline: Step[]) => void
   undo: () => void
@@ -203,14 +204,17 @@ let lastPush = 0
 
 export const useStore = create<State>((set, get) => {
   // Debounced so slider drags give a live preview without flooding the backend.
-  const reprocess = (id: string) => {
+  // keepFit: a reopened session comes with fits that belong to this same processing
+  const reprocess = (id: string, keepFit = false) => {
     clearTimeout(timers[id])
     timers[id] = setTimeout(async () => {
       const s = get().spectra.find(s => s.id === id)
       if (!s) return
       try {
         const proc = await api<Proc>('/process', { x: s.x, y: s.y, steps: s.pipeline })
-        get().patch(id, { proc, fit: undefined })
+        // a newer change is already being processed: its result counts, not this one
+        if (get().spectra.find(x => x.id === id)?.pipeline !== s.pipeline) return
+        get().patch(id, keepFit ? { proc } : { proc, fit: undefined })
       } catch (e) { get().fail(e) }
     }, 60)
   }
@@ -232,7 +236,7 @@ export const useStore = create<State>((set, get) => {
         const k = x.map((v, i) => Number.isFinite(v) && Number.isFinite(y[i]))
         x = x.filter((_, i) => k[i]); y = y.filter((_, i) => k[i])
       }
-      if (x.length < 2) return get().fail(`“${name}” has no points with both an x and a y value`)
+      if (x.length < 2) return get().fail(`“${name}” needs at least 2 points with both an x and a y value`)
       const id = uid()
       const color = COLORS[get().spectra.length % COLORS.length]
       const names = new Set(get().spectra.map(s => s.name))
@@ -248,10 +252,11 @@ export const useStore = create<State>((set, get) => {
       const i = st.spectra.findIndex(s => s.id === id)
       if (i < 0) return {}
       const spectra = st.spectra.filter(s => s.id !== id)
-      return { spectra, removed: { s: st.spectra[i], i, active: st.activeId === id },
+      return { spectra, replaced: null, removed: { s: st.spectra[i], i, active: st.activeId === id, steps: st.history.length },
         activeId: st.activeId === id ? spectra.find(s => s.technique === st.technique)?.id ?? null : st.activeId }
     }),
     restore: () => set(st => {
+      if (st.replaced) return { ...st.replaced, replaced: null, removed: null, history: [], matches: [], mixture: null, selMatch: null }
       const r = st.removed
       if (!r) return {}
       const spectra = [...st.spectra]
@@ -291,11 +296,22 @@ export const useStore = create<State>((set, get) => {
     },
     loadSession: o => {
       if (o?.app !== 'Wavenum' || !Array.isArray(o.spectra)) throw new Error('Not a Wavenum session file')
-      const spectra: Spectrum[] = o.spectra.map((s: any) => ({ ...s, id: uid(), peaks: s.peaks ?? [], proc: undefined, fit: undefined }))
+      // check everything before touching what is open: a damaged file must not replace it
+      const nums = (a: any) => Array.isArray(a) && a.length > 1 && a.every(Number.isFinite)
+      const spectra: Spectrum[] = o.spectra.map((s: any, i: number) => {
+        if (!nums(s?.x) || !nums(s.y) || s.x.length !== s.y.length) throw new Error(`The session file is damaged (spectrum ${i + 1} has no usable data); nothing was changed`)
+        const steps = Array.isArray(s.pipeline) && s.pipeline.every((p: any) => p?.type in STEP_LABEL && p.params)
+        const fit = Array.isArray(s.fit?.table) && Array.isArray(s.fit.components) && nums(s.fit.x) ? s.fit : undefined
+        return { ...s, id: uid(), name: String(s.name ?? `Spectrum ${i + 1}`), color: s.color ?? COLORS[i % COLORS.length], visible: s.visible !== false,
+          technique: s.technique in TECH ? s.technique : 'raman', pipeline: steps ? s.pipeline : defaultPipeline(s.x),
+          peaks: Array.isArray(s.peaks) ? s.peaks : [], proc: undefined, fit }
+      })
+      const before = get()
+      const replaced = before.spectra.length ? { spectra: before.spectra, technique: before.technique, activeId: before.activeId, fig: before.fig } : null
       const technique: Technique = o.technique in TECH ? o.technique : 'raman'
-      set({ spectra, technique, fig: { ...get().fig, ...Object.fromEntries(Object.entries(o.fig ?? {}).filter(([k]) => k in get().fig)) }, history: [], removed: null, matches: [], mixture: null, selMatch: null,
+      set({ spectra, technique, fig: { ...get().fig, ...Object.fromEntries(Object.entries(o.fig ?? {}).filter(([k]) => k in get().fig)) }, history: [], removed: null, replaced, matches: [], mixture: null, selMatch: null,
         activeId: spectra.find(s => s.technique === technique)?.id ?? null })
-      spectra.forEach(s => reprocess(s.id))
+      spectra.forEach(s => reprocess(s.id, true))
     },
     fail: e => set({ error: e instanceof Error ? e.message : String(e) }),
   }
@@ -326,6 +342,10 @@ export const csvHead = (what: string) => `# Wavenum ${__APP_VERSION__}, ${what}`
 
 /** A number for a data export: 10 significant digits, which drops float noise such as 0.30000000000000004. */
 export const num = (v: number) => (Number.isFinite(v) ? String(+v.toPrecision(10)) : '')
+
+export const parseJson = (text: string) => {
+  try { return JSON.parse(text) } catch { throw new Error('The file is damaged or incomplete (not valid JSON)') }
+}
 
 /** Save session: every spectrum with its steps, peaks and the figure settings, as a dated .wavenum.json file. */
 export const saveSessionFile = () => download(`wavenum_session_${new Date().toLocaleDateString('sv')}.wavenum.json`, JSON.stringify(sessionOf(useStore.getState())), 'application/json')
@@ -366,7 +386,7 @@ const idb = <T,>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest
 })
 export const sessionOf = (s: State) => ({
   app: 'Wavenum', version: 1, technique: s.technique, fig: s.fig,
-  spectra: s.spectra.map(({ id, proc, fit, ...rest }) => rest),
+  spectra: s.spectra.map(({ id, proc, ...rest }) => rest),
 })
 export type Saved = ReturnType<typeof sessionOf> & { saved: number }
 // read once at start-up, before anything new is written

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { DownIcon, UpIcon, XIcon } from './icons'
 import { loadDigitizerFile } from './Digitizer'
 import { RestoreOffer } from './Plot'
-import { STEP_LABEL, TECH, api, csvHead, extent, num, saveSessionFile, isTyping, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
+import { STEP_LABEL, TECH, api, csvHead, extent, num, parseJson, saveSessionFile, isTyping, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
 
 type Pending = { name: string; columns: string[]; data: number[][]; xi: number; yi: number }
 
@@ -49,7 +49,7 @@ export default function Sidebar() {
     for (const f of Array.from(files)) {
       setLoading(f.name)
       try {
-        if (f.name.toLowerCase().endsWith('.wavenum.json')) { st.loadSession(JSON.parse(await f.text())); continue }
+        if (f.name.toLowerCase().endsWith('.wavenum.json')) { st.loadSession(parseJson(await f.text())); continue }
         const fd = new FormData()
         fd.append('file', f)
         // specDB .mat files are often 100+ MB: read them in the browser instead of uploading (hosting limit ~4.5 MB)
@@ -262,7 +262,7 @@ export default function Sidebar() {
               <label className="btn cursor-pointer">Open session
                 <input type="file" accept=".json" className="hidden" onChange={async e => {
                   const f = e.target.files?.[0]; e.target.value = ''
-                  if (f) try { st.loadSession(JSON.parse(await f.text())) } catch (err) { st.fail(err) }
+                  if (f) try { st.loadSession(parseJson(await f.text())) } catch (err) { st.fail(err) }
                 }} />
               </label>
               <button className="btn col-span-2" onClick={exportAll}>Export all processed (.csv)</button>
