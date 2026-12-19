@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { DownIcon, UpIcon, XIcon } from './icons'
 import { loadDigitizerFile } from './Digitizer'
 import { RestoreOffer } from './Plot'
-import { STEP_LABEL, TECH, api, csvHead, num, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, sessionOf, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
+import { STEP_LABEL, TECH, api, csvHead, extent, num, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, sessionOf, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
 
 type Pending = { name: string; columns: string[]; data: number[][]; xi: number; yi: number }
 
@@ -213,7 +213,7 @@ export default function Sidebar() {
               onClick={e => { e.stopPropagation(); if (e.altKey) { e.preventDefault(); st.set({ spectra: st.spectra.map(x => (x.technique === s.technique ? { ...x, visible: x.id === s.id } : x)) }) } }}
               onChange={e => st.patch(s.id, { visible: e.target.checked })} />
             <input type="color" title="Colour" aria-label={`Colour of ${s.name}`} value={s.color} onClick={e => e.stopPropagation()} onChange={e => st.patch(s.id, { color: e.target.value })} className="mx-0.5 shrink-0" />
-            <input className="min-w-0 flex-1 bg-transparent text-xs outline-none focus-visible:underline" aria-label="Rename spectrum" title="Rename" value={s.name} onChange={e => st.patch(s.id, { name: e.target.value })} />
+            <input className="min-w-0 flex-1 bg-transparent text-xs outline-none focus-visible:underline" aria-label="Rename spectrum" title={`Rename · ${s.x.length} points, ${extent(s.x).map(v => +v.toFixed(2)).join('–')} ${TECH[s.technique].unit}`} value={s.name} onChange={e => st.patch(s.id, { name: e.target.value })} />
             <button title="Remove (Delete key)" aria-label={`Remove ${s.name}`} className="row-act px-1 text-slate-400 hover:text-rose-500" onClick={e => { e.stopPropagation(); st.remove(s.id) }}><XIcon /></button>
           </li>
         ))}

@@ -79,7 +79,7 @@ pub fn parse_table(rows: &[Vec<String>]) -> Res<Table> {
         .map(|r| r.len() >= 2 && r.iter().all(|v| v.is_some()) && r.iter().filter(|v| !v.unwrap().is_nan()).count() >= 2)
         .collect();
     if !is_num.iter().any(|&b| b) {
-        return Err("No numeric data columns found".into());
+        return Err("No columns of numbers found. Wavenum reads text tables (two or more columns of numbers, e.g. .csv or .txt), Excel workbooks and the instrument formats listed in the open box.".into());
     }
     // most common column count among complete numeric rows (rows with empty cells may be cut short;
     // used only if there are no complete rows); ties: the count seen first

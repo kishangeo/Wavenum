@@ -43,7 +43,7 @@ def parse_table(rows):
     num = [[np.nan if t in ('', None) else _to_float(t) for t in trim(list(r))] for r in rows]
     is_num = [len(r) >= 2 and all(v is not None for v in r) and sum(not np.isnan(v) for v in r) >= 2 for r in num]
     if not any(is_num):
-        raise ValueError('No numeric data columns found')
+        raise ValueError('No columns of numbers found. Wavenum reads text tables (two or more columns of numbers, e.g. .csv or .txt), Excel workbooks and the instrument formats listed in the open box.')
     # column count: the most common among complete rows (rows with empty cells may be cut short)
     full = [len(r) for r, ok, g in zip(num, is_num, gappy) if ok and not g] or [len(r) for r, ok in zip(num, is_num) if ok]
     ncol = Counter(full).most_common(1)[0][0]
