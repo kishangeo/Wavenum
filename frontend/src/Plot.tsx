@@ -179,11 +179,11 @@ function Curves() {
 }
 
 // the autosaved session from last time: restore or discard (shown only while nothing is open)
-// the saved session cannot be brought back once discarded, so the first click asks again
-function DiscardButton() {
+/** A button for something that cannot be undone: the first click asks again (for 4 s), the second does it. */
+export function ConfirmButton({ label, ask, onConfirm, skip = false }: { label: string; ask: string; onConfirm: () => void; skip?: boolean }) {
   const [sure, setSure] = useState(false)
   useEffect(() => { if (!sure) return; const t = setTimeout(() => setSure(false), 4000); return () => clearTimeout(t) }, [sure])
-  return <button className={`btn ${sure ? '!text-rose-600' : ''}`} onClick={() => (sure ? discardSession() : setSure(true))}>{sure ? 'Delete it for good?' : 'Discard'}</button>
+  return <button className={`btn ${sure ? '!text-rose-600' : ''}`} onClick={() => { if (sure || skip) { setSure(false); onConfirm() } else setSure(true) }}>{sure ? ask : label}</button>
 }
 
 export function RestoreOffer({ className = '' }: { className?: string }) {
@@ -195,7 +195,7 @@ export function RestoreOffer({ className = '' }: { className?: string }) {
       <span>Your last session ({prev.spectra.length} {prev.spectra.length === 1 ? 'spectrum' : 'spectra'}, {new Date(prev.saved).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}) is saved on this computer.</span>
       <span className="flex gap-1">
         <button className="btn btn-primary" onClick={() => { st.loadSession(prev); st.set({ saved: null }) }}>Restore it</button>
-        <DiscardButton />
+        <ConfirmButton label="Discard" ask="Delete it for good?" onConfirm={discardSession} />
       </span>
     </div>
   )

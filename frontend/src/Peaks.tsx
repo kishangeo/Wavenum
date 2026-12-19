@@ -2,6 +2,7 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import McFit from './McFit'
+import { ConfirmButton } from './Plot'
 import Water from './Water'
 
 declare const __APP_VERSION__: string
@@ -152,7 +153,7 @@ export default function Peaks() {
         {slider(`Minimum distance (${xrd ? '°' : 'cm⁻¹'})`, dist, setDist, xrd ? 0.05 : 1, xrd ? 5 : 100, xrd ? 0.05 : 1)}
         <div className="flex gap-1">
           <button className="btn btn-primary flex-1" onClick={find}>Find peaks</button>
-          <button className="btn" onClick={() => { setAuto(false); st.patch(a.id, { peaks: [], fit: undefined }) }}>Clear</button>
+          <ConfirmButton label="Clear" ask="Clear the fit too?" skip={!a.fit} onConfirm={() => { setAuto(false); st.patch(a.id, { peaks: [], fit: undefined }) }} />
         </div>
         <label className="flex items-center gap-2 text-xs">
           <input type="checkbox" checked={st.peakEdit} onChange={e => { setAuto(false); st.set({ peakEdit: e.target.checked }) }} />
