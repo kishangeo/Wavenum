@@ -17,6 +17,11 @@ export type Peak = { x: number; y: number; fwhm?: number }
 export type FitRow = { center: number; height: number; fwhm: number; area: number; r2: number }
 export type Fit = { x: number[]; fit: number[]; residual: number[]; components: number[][]; table: FitRow[]; r2: number; profile: string }
 export type Proc = { x: number[]; y: number[]; baseline?: { x: number[]; y: number[]; input: number[] } }
+// X-ray tubes: name, K-alpha weighted average (the XRD library is computed for Cu K-alpha 1.54184 A; used for
+// matching) and K-alpha-1 (used for the d-spacings of the peak table)
+export const TUBES: [string, number, number][] = [['Cu Kα', 1.54184, 1.5406], ['Cu Kα1', 1.5406, 1.5406], ['Co Kα', 1.79026, 1.78901],
+  ['Mo Kα', 0.71073, 0.70932], ['Fe Kα', 1.93736, 1.93604], ['Cr Kα', 2.29100, 2.28976]]
+
 export type Spectrum = {
   id: string; name: string; color: string; visible: boolean; technique: Technique
   x: number[]; y: number[]; pipeline: Step[]; proc?: Proc; peaks: Peak[]; fit?: Fit
@@ -178,14 +183,16 @@ type State = {
   spectra: Spectrum[]; activeId: string | null
   plotMode: 'overlay' | 'stacked'; showBaseline: boolean; peakEdit: boolean
   matches: Match[]; mixture: Mixture | null; selMatch: number | null
+  wl: number  // X-ray wavelength of the tube (a TUBES weighted average)
   fig: Fig; hiddenCurves: string[]; history: { id: string; pipeline: Step[] }[]; error: string | null; help: boolean
   set: (p: Partial<State>) => void
   setTechnique: (t: Technique) => void
   addSpectrum: (name: string, x: number[], y: number[], technique?: Technique) => void
   patch: (id: string, p: Partial<Spectrum>) => void
   remove: (id: string) => void
-  replaced?: { spectra: Spectrum[]; technique: Technique; activeId: string | null; fig: Fig } | null  // what was open before a session file replaced it, for Undo
+  replaced?: { spectra: Spectrum[]; technique: Technique; activeId: string | null; fig: Fig; why: string } | null  // what was open before a session file or Remove all replaced it, for Undo
   removed?: { s: Spectrum; i: number; active: boolean; steps: number } | null  // the last removed spectrum, kept briefly for Undo
+  removeAll: () => void  // of the current technique
   restore: () => void
   setPipeline: (id: string, pipeline: Step[]) => void
   undo: () => void
@@ -195,6 +202,7 @@ type State = {
 }
 
 // theme: the user's last choice, else the system setting (a preference only, no data)
+const count = (n: number) => `${n} ${n === 1 ? 'spectrum' : 'spectra'}`
 const savedDark = () => {
   try { const t = localStorage.getItem('wavenum-theme'); if (t) return t === 'dark' } catch { /* storage blocked */ }
   return !matchMedia?.('(prefers-color-scheme: light)').matches
@@ -223,7 +231,7 @@ export const useStore = create<State>((set, get) => {
     plotMode: 'overlay', showBaseline: false, peakEdit: false,
     matches: [], mixture: null, selMatch: null,
     fig: { font: 'Arial', size: 10, xLabel: '', yLabel: '', ticks: 'outside', legend: true, widthMm: 180, heightMm: 110, dpi: 600, format: 'png' },
-    hiddenCurves: [],
+    hiddenCurves: [], wl: TUBES[0][1],
     history: [], error: null, help: false,
     set: p => set(p),
     setTechnique: technique => set(st => ({
@@ -255,8 +263,12 @@ export const useStore = create<State>((set, get) => {
       return { spectra, replaced: null, removed: { s: st.spectra[i], i, active: st.activeId === id, steps: st.history.length },
         activeId: st.activeId === id ? spectra.find(s => s.technique === st.technique)?.id ?? null : st.activeId }
     }),
+    removeAll: () => set(st => ({
+      spectra: st.spectra.filter(s => s.technique !== st.technique), activeId: null, history: [], removed: null, matches: [], mixture: null, selMatch: null,
+      replaced: { spectra: st.spectra, technique: st.technique, activeId: st.activeId, fig: st.fig, why: `Removed ${count(st.spectra.filter(s => s.technique === st.technique).length)}` },
+    })),
     restore: () => set(st => {
-      if (st.replaced) return { ...st.replaced, replaced: null, removed: null, history: [], matches: [], mixture: null, selMatch: null }
+      if (st.replaced) return { spectra: st.replaced.spectra, technique: st.replaced.technique, activeId: st.replaced.activeId, fig: st.replaced.fig, replaced: null, removed: null, history: [], matches: [], mixture: null, selMatch: null }
       const r = st.removed
       if (!r) return {}
       const spectra = [...st.spectra]
@@ -307,9 +319,9 @@ export const useStore = create<State>((set, get) => {
           peaks: Array.isArray(s.peaks) ? s.peaks : [], proc: undefined, fit }
       })
       const before = get()
-      const replaced = before.spectra.length ? { spectra: before.spectra, technique: before.technique, activeId: before.activeId, fig: before.fig } : null
+      const replaced = before.spectra.length ? { spectra: before.spectra, technique: before.technique, activeId: before.activeId, fig: before.fig, why: `The session replaced ${count(before.spectra.length)}` } : null
       const technique: Technique = o.technique in TECH ? o.technique : 'raman'
-      set({ spectra, technique, fig: { ...get().fig, ...Object.fromEntries(Object.entries(o.fig ?? {}).filter(([k]) => k in get().fig)) }, history: [], removed: null, replaced, matches: [], mixture: null, selMatch: null,
+      set({ spectra, technique, wl: TUBES.some(t => t[1] === o.wl) ? o.wl : get().wl, fig: { ...get().fig, ...Object.fromEntries(Object.entries(o.fig ?? {}).filter(([k]) => k in get().fig)) }, history: [], removed: null, replaced, matches: [], mixture: null, selMatch: null,
         activeId: spectra.find(s => s.technique === technique)?.id ?? null })
       spectra.forEach(s => reprocess(s.id, true))
     },
@@ -385,7 +397,7 @@ const idb = <T,>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest
   }
 })
 export const sessionOf = (s: State) => ({
-  app: 'Wavenum', version: 1, technique: s.technique, fig: s.fig,
+  app: 'Wavenum', version: 1, technique: s.technique, fig: s.fig, wl: s.wl,
   spectra: s.spectra.map(({ id, proc, ...rest }) => rest),
 })
 export type Saved = ReturnType<typeof sessionOf> & { saved: number }
@@ -396,7 +408,7 @@ export const discardSession = () => { useStore.setState({ saved: null }); return
 lastSession.then(saved => useStore.setState({ saved }))
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 useStore.subscribe((s, prev) => {
-  if (s.spectra === prev.spectra && s.fig === prev.fig && s.technique === prev.technique) return
+  if (s.spectra === prev.spectra && s.fig === prev.fig && s.wl === prev.wl && s.technique === prev.technique) return
   clearTimeout(saveTimer)
   if (!s.spectra.length) { if (prev.spectra.length) discardSession(); return }
   saveTimer = setTimeout(() => {

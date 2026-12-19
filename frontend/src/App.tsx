@@ -178,7 +178,7 @@ export default function App() {
       {(st.removed || st.replaced) && !st.error && (
         <div role="status" aria-live="polite"
           className="glass-bar fixed bottom-[4.5rem] left-1/2 z-50 flex max-w-[min(32rem,calc(100vw-1.5rem))] -translate-x-1/2 items-center gap-3 rounded-2xl py-2 pr-2 pl-3.5 text-xs shadow-xl ring-1 shadow-black/15 ring-black/10 xl:bottom-4 dark:ring-white/10">
-          <span className="min-w-0 truncate">{st.replaced ? `The session replaced ${st.replaced.spectra.length === 1 ? 'the open spectrum' : `the ${st.replaced.spectra.length} open spectra`}` : `Removed “${st.removed!.s.name}”`}</span>
+          <span className="min-w-0 truncate">{st.replaced ? st.replaced.why : `Removed “${st.removed!.s.name}”`}</span>
           <button type="button" className="btn btn-primary shrink-0" onClick={st.restore} title="Undo (Ctrl+Z)">Undo</button>
         </div>
       )}

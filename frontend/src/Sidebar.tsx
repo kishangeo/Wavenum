@@ -266,6 +266,7 @@ export default function Sidebar() {
                 }} />
               </label>
               <button className="btn col-span-2" onClick={exportAll}>Export all processed (.csv)</button>
+              <button className="btn col-span-2" onClick={st.removeAll}>Remove all {TECH[st.technique].label} spectra</button>
             </div>
           </div>
         </details>

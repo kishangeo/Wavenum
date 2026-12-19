@@ -91,7 +91,7 @@ export default function PcaPanel() {
     <div className="space-y-2">
       <div className="card space-y-1.5 text-xs">
         <div className="label">Principal component analysis</div>
-        <p className="text-slate-500">Uses the {vis.length} visible {TECH[st.technique].label} spectra after their pipelines, over their common x range.</p>
+        <p className="text-slate-500">Uses the {vis.length} visible {TECH[st.technique].label} {vis.length === 1 ? 'spectrum' : 'spectra'} after their pipelines, over their common x range.</p>
         <label className="flex items-center justify-between gap-2">Row scaling
           <select className="field !w-40" value={norm} onChange={e => setNorm(e.target.value)}>
             <option value="snv">SNV</option><option value="vector">Vector (L2)</option><option value="none">None</option>
@@ -101,6 +101,7 @@ export default function PcaPanel() {
           <NumField min={0} max={8} className="field !w-20" value={k} onValue={v => setK(Math.max(0, Math.min(8, v)))} />
         </label>
         <button className="btn btn-primary w-full" disabled={vis.length < 3 || busy} onClick={run}>{busy ? 'Computing…' : 'Run PCA'}</button>
+        {vis.length < 3 && <p className="text-amber-700 dark:text-amber-400">PCA needs at least 3 visible {TECH[st.technique].label} spectra; {vis.length === 0 ? 'none is' : vis.length === 1 ? 'only 1 is' : 'only 2 are'} visible now.</p>}
       </div>
       {res && (
         <div className="card text-xs">

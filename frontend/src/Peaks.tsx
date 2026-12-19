@@ -6,7 +6,7 @@ import { ConfirmButton } from './Plot'
 import Water from './Water'
 
 declare const __APP_VERSION__: string
-import { TECH, api, dataOf, download, useActive, useStore, type Fit, type FitRow, type Peak } from './store'
+import { TECH, TUBES, api, dataOf, download, num, useActive, useStore, type Fit, type FitRow, type Peak } from './store'
 
 // Carbonaceous-matter Raman parameters from fitted D and G bands, with published thermometers.
 // Equations checked against the papers:
@@ -130,12 +130,13 @@ export default function Peaks() {
   const rows: number[][] = a.fit
     ? a.fit.table.map(r => [r.center, r.height, r.fwhm, r.area, r.r2])
     : a.peaks.map(p => [p.x, p.y, p.fwhm ?? NaN])
-  if (xrd) {  // Bragg d-spacing, Cu Kα1
+  const tube = TUBES.find(t => t[1] === st.wl) ?? TUBES[0]
+  if (xrd) {  // Bragg d-spacing from the K-alpha-1 line of the selected tube
     head.push('d (Å)')
-    rows.forEach(r => r.push(1.5406 / (2 * Math.sin((r[0] * Math.PI) / 360))))
+    rows.forEach(r => r.push(tube[2] / (2 * Math.sin((r[0] * Math.PI) / 360))))
   }
   const unitHead = head.map(h => h === 'Center' || h === 'FWHM' ? `${h} (${TECH[st.technique].unit})` : h) // exported tables carry units
-  const text = (sep: string) => [unitHead.join(sep), ...rows.map(r => r.map(v => (Number.isNaN(v) ? '' : v)).join(sep))].join('\n')
+  const text = (sep: string) => [unitHead.join(sep), ...rows.map(r => r.map(num).join(sep))].join('\n')
   const fmt = (v: number, i: number) => (Number.isNaN(v) ? '–' : head[i] === 'R²' || head[i] === 'd (Å)' ? v.toFixed(4) : Math.abs(v) >= 1e6 || (Math.abs(v) < 0.01 && v !== 0) ? v.toExponential(2) : v.toFixed(2))
   const slider = (label: string, v: number, set: (n: number) => void, min: number, max: number, step: number) => (
     <label className="block text-xs">
@@ -197,8 +198,11 @@ export default function Peaks() {
             setTimeout(() => setCopied(null), 1500)
           }}>{copied === null ? 'Copy' : copied ? 'Copied' : 'Copy failed'}</button>
           <button className="btn" disabled={!rows.length} onClick={() => download(`${a.name}_peaks.csv`,
-            `# Wavenum ${__APP_VERSION__}, ${TECH[st.technique].label} spectrum ${a.name}, ${a.fit ? `${a.fit.profile} fit, R² ${a.fit.r2.toFixed(4)}` : 'peak positions only (not fitted)'}\n` + text(','), 'text/csv')}>CSV</button>
+            `# Wavenum ${__APP_VERSION__}, ${TECH[st.technique].label} spectrum ${a.name}, ${a.fit ? `${a.fit.profile} fit, R² ${a.fit.r2.toFixed(4)}` : 'peak positions only (not fitted)'}${xrd ? `, d for ${tube[0].slice(0, 2)} Kα1 ${tube[2]} Å` : ''}\n` + text(','), 'text/csv')}>CSV</button>
         </div>
+        {xrd && <label className="mb-1 flex items-center justify-between gap-2 text-xs" title="Also used by Mineral ID">Radiation (d from Kα1, {tube[2]} Å)
+          <select className="field !w-28" value={tube[1]} onChange={e => st.set({ wl: +e.target.value })}>{TUBES.map(t => <option key={t[0]} value={t[1]}>{t[0]}</option>)}</select>
+        </label>}
         {rows.length === 0 ? <p className="py-3 text-center text-xs text-slate-500">No peaks yet. Use Find peaks, or turn on manual edit and click the spectrum.</p> : <div className="max-h-72 overflow-auto">
           <table className="w-full text-right text-xs tabular-nums">
             <thead><tr className="text-slate-500">{head.map(h => <th key={h} className="px-1 font-medium">{h}</th>)}</tr></thead>

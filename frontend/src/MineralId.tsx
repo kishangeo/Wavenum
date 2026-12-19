@@ -3,11 +3,9 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import { XIcon } from './icons'
 import { NumField } from './NumField'
-import { TECH, api, appConfig, inTauri, dataOf, download, useActive, useStore, niceNames, pressable, type Lib, type Match, type Mixture, type Technique } from './store'
+import { TECH, TUBES, api, appConfig, inTauri, dataOf, download, useActive, useStore, niceNames, pressable, type Lib, type Match, type Mixture, type Technique } from './store'
 declare const __APP_VERSION__: string
 
-// K-alpha weighted averages (the XRD library is computed for Cu K-alpha 1.54184 A), plus Cu K-alpha-1
-const TUBES: [string, number][] = [['Cu Kα', 1.54184], ['Cu Kα1', 1.5406], ['Co Kα', 1.79026], ['Mo Kα', 0.71073], ['Fe Kα', 1.93736], ['Cr Kα', 2.29100]]
 type Hit = { lib: string; k: number; name: string; formula: string; system: string; info: string; library: string }
 type Cross = { name: string; mean: number; by: Partial<Record<Technique, number>> }
 type BuildStatus = { running: boolean; step: string; done: number; total: number; log: string[]; error: string | null }
@@ -44,7 +42,7 @@ function BuildLibraries({ onDone }: { onDone: () => void }) {
 // the tab unmounts when another tab is picked; keep the list so coming back shows it at once
 let libCache: Lib[] | null = null
 // matching settings outlive the tab too, so the results on screen keep matching the settings shown
-const keep = { off: new Set<string>(), seen: new Set<string>(), tol: {} as Partial<Record<Technique, number>>, w: [0.4, 0.2, 0.4], mixture: false, autoBase: true, usePeaks: false, wl: 1.54184, ran: '' }
+const keep = { off: new Set<string>(), seen: new Set<string>(), tol: {} as Partial<Record<Technique, number>>, w: [0.4, 0.2, 0.4], mixture: false, autoBase: true, usePeaks: false, ran: '' }
 // non-mineral reference sets: off until chosen, and their matches carry a tag
 const OTHER: Record<string, string> = {
   chsos_raman_pigments: 'pigment', ucl_raman_pigments: 'pigment', archaeometrielabor: 'artwork material',
@@ -80,8 +78,8 @@ export default function MineralId() {
   const [mixture, setMixture] = useState(keep.mixture)
   const [autoBase, setAutoBase] = useState(keep.autoBase)
   const [usePeaks, setUsePeaks] = useState(keep.usePeaks)
-  const [wl, setWl] = useState(keep.wl)
-  useEffect(() => { Object.assign(keep, { off, w, mixture, autoBase, usePeaks, wl }) }, [off, w, mixture, autoBase, usePeaks, wl])
+  const wl = st.wl, setWl = (wl: number) => st.set({ wl })
+  useEffect(() => { Object.assign(keep, { off, w, mixture, autoBase, usePeaks }) }, [off, w, mixture, autoBase, usePeaks])
   const settings = JSON.stringify([st.technique, tol, w, [...off].sort(), mixture, autoBase, usePeaks, wl])
   const [folder, setFolder] = useState('')
   const [busy, setBusy] = useState('')
