@@ -232,6 +232,7 @@ export const useStore = create<State>((set, get) => {
         const k = x.map((v, i) => Number.isFinite(v) && Number.isFinite(y[i]))
         x = x.filter((_, i) => k[i]); y = y.filter((_, i) => k[i])
       }
+      if (x.length < 2) return get().fail(`“${name}” has no points with both an x and a y value`)
       const id = uid()
       const color = COLORS[get().spectra.length % COLORS.length]
       const names = new Set(get().spectra.map(s => s.name))
@@ -269,10 +270,13 @@ export const useStore = create<State>((set, get) => {
       reprocess(id)
     },
     undo: () => {
-      const h = get().history
+      // steps of spectra that have since been removed are skipped, so one click always undoes something
+      const h = get().history.filter(x => get().spectra.some(s => s.id === x.id))
       const last = h[h.length - 1]
-      if (!last) return
-      set({ history: h.slice(0, -1) })
+      if (!last) return set({ history: [] })
+      const s = get().spectra.find(x => x.id === last.id)!
+      // show the spectrum that changes
+      set({ history: h.slice(0, -1), ...(s.technique === get().technique ? { activeId: s.id } : {}) })
       get().patch(last.id, { pipeline: last.pipeline })
       reprocess(last.id)
     },
@@ -312,6 +316,10 @@ export function interp(x: number[], y: number[], xi: number[]): number[] {
   })
 }
 
+/** Is this a field with its own text editing (and undo)? Checkboxes, sliders and colour pickers are not, so shortcuts still work after using them. */
+export const isTyping = (t: EventTarget | null) =>
+  t instanceof Element && !!t.closest('textarea, [contenteditable="true"], input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=button])')
+
 declare const __APP_VERSION__: string
 /** First line of an exported CSV: which Wavenum version made it and from what. */
 export const csvHead = (what: string) => `# Wavenum ${__APP_VERSION__}, ${what}`
@@ -320,7 +328,7 @@ export const csvHead = (what: string) => `# Wavenum ${__APP_VERSION__}, ${what}`
 export const num = (v: number) => (Number.isFinite(v) ? String(+v.toPrecision(10)) : '')
 
 /** Save session: every spectrum with its steps, peaks and the figure settings, as a dated .wavenum.json file. */
-export const saveSessionFile = () => download(`wavenum_session_${new Date().toISOString().slice(0, 10)}.wavenum.json`, JSON.stringify(sessionOf(useStore.getState())), 'application/json')
+export const saveSessionFile = () => download(`wavenum_session_${new Date().toLocaleDateString('sv')}.wavenum.json`, JSON.stringify(sessionOf(useStore.getState())), 'application/json')
 
 export function download(name: string, text: string, type = 'text/plain') {
   // CSV gets a UTF-8 byte-order mark so Excel shows cm⁻¹, °, Å and R² correctly; Wavenum's readers skip it

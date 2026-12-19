@@ -10,7 +10,7 @@ import Peaks from './Peaks'
 import Plot from './Plot'
 import Preprocess from './Preprocess'
 import Sidebar from './Sidebar'
-import { TECH, api, inTauri, saveSessionFile, useStore, type Technique } from './store'
+import { TECH, api, inTauri, isTyping, saveSessionFile, useStore, type Technique } from './store'
 
 declare const __APP_VERSION__: string
 const TITLE = document.title
@@ -55,7 +55,8 @@ export default function App() {
     // Alt+Up/Down: previous/next spectrum; Delete: remove the active one (Undo brings it back)
     // Alt+Shift+Up/Down: move the active spectrum up or down the list; ?: open the manual
     const k = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')
+      if (useStore.getState().help) return // the manual covers the window: no changes behind it
+      const typing = isTyping(e.target) || (e.target as HTMLElement).closest('select')
       if (!typing && e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); useStore.getState().set({ help: true }); return }
       if (!typing && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         const s = useStore.getState()
@@ -83,8 +84,7 @@ export default function App() {
       if (e.key.toLowerCase() === 's') { e.preventDefault(); if (useStore.getState().spectra.length) saveSessionFile(); return } // Ctrl+S: save session
       if (e.key.toLowerCase() === 'o') { e.preventDefault(); document.getElementById('spectrum-file')?.click(); return } // Ctrl+O: open spectra
       if (e.key.toLowerCase() !== 'z') return
-      const t = e.target as HTMLElement
-      if (t.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (isTyping(e.target)) return
       const s = useStore.getState()
       if (s.removed) s.restore()
       else if (s.history.length) s.undo()

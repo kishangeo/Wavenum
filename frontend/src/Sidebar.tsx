@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { DownIcon, UpIcon, XIcon } from './icons'
 import { loadDigitizerFile } from './Digitizer'
 import { RestoreOffer } from './Plot'
-import { STEP_LABEL, TECH, api, csvHead, extent, num, saveSessionFile, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
+import { STEP_LABEL, TECH, api, csvHead, extent, num, saveSessionFile, isTyping, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
 
 type Pending = { name: string; columns: string[]; data: number[][]; xi: number; yi: number }
 
@@ -91,7 +91,7 @@ export default function Sidebar() {
     }
     // Ctrl+V outside a text field: pasted columns (e.g. copied from Excel) load as a spectrum
     const paste = (e: ClipboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return
+      if (isTyping(e.target) || useStore.getState().help) return
       const files = e.clipboardData?.files
       if (files?.length) { e.preventDefault(); up.current(files); return }
       const text = e.clipboardData?.getData('text/plain')

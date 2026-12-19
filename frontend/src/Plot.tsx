@@ -178,7 +178,6 @@ function Curves() {
   )
 }
 
-// the autosaved session from last time: restore or discard (shown only while nothing is open)
 /** A button for something that cannot be undone: the first click asks again (for 4 s), the second does it. */
 export function ConfirmButton({ label, ask, onConfirm, skip = false }: { label: string; ask: string; onConfirm: () => void; skip?: boolean }) {
   const [sure, setSure] = useState(false)
@@ -186,6 +185,7 @@ export function ConfirmButton({ label, ask, onConfirm, skip = false }: { label: 
   return <button className={`btn ${sure ? '!text-rose-600' : ''}`} onClick={() => { if (sure || skip) { setSure(false); onConfirm() } else setSure(true) }}>{sure ? ask : label}</button>
 }
 
+// the autosaved session from last time: restore or discard (shown only while nothing is open)
 export function RestoreOffer({ className = '' }: { className?: string }) {
   const st = useStore()
   const prev = st.saved
