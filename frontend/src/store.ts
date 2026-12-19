@@ -319,6 +319,9 @@ export const csvHead = (what: string) => `# Wavenum ${__APP_VERSION__}, ${what}`
 /** A number for a data export: 10 significant digits, which drops float noise such as 0.30000000000000004. */
 export const num = (v: number) => (Number.isFinite(v) ? String(+v.toPrecision(10)) : '')
 
+/** Save session: every spectrum with its steps, peaks and the figure settings, as a dated .wavenum.json file. */
+export const saveSessionFile = () => download(`wavenum_session_${new Date().toISOString().slice(0, 10)}.wavenum.json`, JSON.stringify(sessionOf(useStore.getState())), 'application/json')
+
 export function download(name: string, text: string, type = 'text/plain') {
   // CSV gets a UTF-8 byte-order mark so Excel shows cm⁻¹, °, Å and R² correctly; Wavenum's readers skip it
   saveBlob(name, new Blob([type === 'text/csv' ? '\ufeff' + text : text], { type }))

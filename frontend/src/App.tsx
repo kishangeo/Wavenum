@@ -10,7 +10,7 @@ import Peaks from './Peaks'
 import Plot from './Plot'
 import Preprocess from './Preprocess'
 import Sidebar from './Sidebar'
-import { TECH, api, inTauri, useStore, type Technique } from './store'
+import { TECH, api, inTauri, saveSessionFile, useStore, type Technique } from './store'
 
 declare const __APP_VERSION__: string
 const TITLE = document.title
@@ -80,6 +80,7 @@ export default function App() {
         return
       }
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
+      if (e.key.toLowerCase() === 's') { e.preventDefault(); if (useStore.getState().spectra.length) saveSessionFile(); return } // Ctrl+S: save session
       if (e.key.toLowerCase() === 'o') { e.preventDefault(); document.getElementById('spectrum-file')?.click(); return } // Ctrl+O: open spectra
       if (e.key.toLowerCase() !== 'z') return
       const t = e.target as HTMLElement

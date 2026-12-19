@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { DownIcon, UpIcon, XIcon } from './icons'
 import { loadDigitizerFile } from './Digitizer'
 import { RestoreOffer } from './Plot'
-import { STEP_LABEL, TECH, api, csvHead, extent, num, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, sessionOf, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
+import { STEP_LABEL, TECH, api, csvHead, extent, num, saveSessionFile, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
 
 type Pending = { name: string; columns: string[]; data: number[][]; xi: number; yi: number }
 
@@ -135,7 +135,7 @@ export default function Sidebar() {
     const keep = bi.map(v => !Number.isNaN(v))
     st.addSpectrum(`${active.name} − ${k}×${b.name}`, a.x.filter((_, i) => keep[i]), a.y.map((v, i) => v - k * bi[i]).filter((_, i) => keep[i]))
   }
-  const saveSession = () => download(`wavenum_session_${new Date().toISOString().slice(0, 10)}.wavenum.json`, JSON.stringify(sessionOf(useStore.getState())), 'application/json')
+  const saveSession = saveSessionFile
   // One wide CSV: each spectrum contributes its own x and y column pair (grids may differ).
   const exportAll = () => {
     const ds = mine.map(s => ({ name: s.name.replace(/,/g, ' '), ...dataOf(s) }))
