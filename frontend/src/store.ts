@@ -189,7 +189,8 @@ type State = {
   plotMode: 'overlay' | 'stacked'; showBaseline: boolean; peakEdit: boolean
   matches: Match[]; mixture: Mixture | null; selMatch: number | null
   wl: number  // X-ray wavelength of the tube (a TUBES weighted average)
-  fig: Fig; hiddenCurves: string[]; history: { id: string; pipeline: Step[] }[]; error: string | null; help: boolean
+  fig: Fig; hiddenCurves: string[]; history: { id: string; pipeline: Step[] }[]; error: string | null; ok?: boolean  // the message shown; ok = it reports a success
+  help: boolean
   set: (p: Partial<State>) => void
   setTechnique: (t: Technique) => void
   addSpectrum: (name: string, x: number[], y: number[], technique?: Technique) => void
@@ -204,6 +205,7 @@ type State = {
   applyToAll: () => void
   loadSession: (o: any) => void
   fail: (e: unknown) => void
+  done: (msg: string) => void
 }
 
 // theme: the user's last choice, else the system setting (a preference only, no data)
@@ -329,7 +331,8 @@ export const useStore = create<State>((set, get) => {
         activeId: spectra.find(s => s.technique === technique)?.id ?? null })
       spectra.forEach(s => reprocess(s.id, true))
     },
-    fail: e => set({ error: e instanceof Error ? e.message : String(e) }),
+    done: msg => set({ error: msg, ok: true }),
+    fail: e => set({ ok: false, error: e instanceof Error ? e.message : String(e) }),
   }
 })
 
@@ -394,7 +397,7 @@ export async function saveBlob(name: string, blob: Blob) {
     try {
       const { invoke } = await import('@tauri-apps/api/core')
       const path = await invoke<string>('save_file', new Uint8Array(await blob.arrayBuffer()), { headers: { 'x-name': encodeURIComponent(name) } })
-      if (path) useStore.getState().set({ error: `Saved to ${path}` })
+      if (path) useStore.getState().done(`Saved to ${path}`)
     } catch (e) { useStore.getState().fail(e) } finally { refocus() }
     return
   }

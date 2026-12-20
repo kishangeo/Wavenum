@@ -177,9 +177,9 @@ export default function App() {
       </nav>
       {st.help && <Help version={__APP_VERSION__} onClose={() => st.set({ help: false })} />}
       {st.error && (
-        <button type="button" role="alert" aria-live="assertive" title="Dismiss" onClick={() => st.set({ error: null })}
+        <button type="button" role={st.ok ? 'status' : 'alert'} aria-live={st.ok ? 'polite' : 'assertive'} title="Dismiss" onClick={() => st.set({ error: null })}
           className="glass-bar fixed bottom-[4.5rem] left-1/2 z-50 flex max-w-[min(32rem,calc(100vw-1.5rem))] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-2xl px-3.5 py-2.5 text-left text-xs shadow-xl ring-1 shadow-black/15 ring-black/10 xl:bottom-4 dark:ring-white/10">
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-[#ff3b30] dark:text-[#ff453a]" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 5h2v7h-2V7Zm0 9h2v2h-2v-2Z" /></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" className={`size-5 shrink-0 ${st.ok ? 'text-[#34c759] dark:text-[#30d158]' : 'text-[#ff3b30] dark:text-[#ff453a]'}`} fill="currentColor"><path d={`M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z${st.ok ? 'm-1.6 14.6-4-4 1.5-1.5 2.5 2.5 5.7-5.7 1.5 1.5Z' : 'm-1 5h2v7h-2V7Zm0 9h2v2h-2v-2Z'}`} /></svg>
             <span className="min-w-0 break-words">{st.error}</span></button>
       )}
       {(st.removed || st.replaced) && !st.error && (

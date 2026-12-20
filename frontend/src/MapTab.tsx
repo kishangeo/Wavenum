@@ -155,7 +155,7 @@ export function MapCanvas() {
     if (!p || !m) return
     if (p.kind === 'profile') return download(`${m.name}_profile.csv`, [csvHead(`profile across map ${m.name}`), 'distance,value', ...p.x.map((d, i) => `${num(d)},${num(p.y[i])}`)].join('\n'), 'text/csv')
     st.addSpectrum(`${m.name} ${p.title.toLowerCase()}`, p.x, p.y, m.technique)
-    st.set({ error: `Added “${p.title}” to the ${TECH[m.technique].label} workspace.` })
+    st.done(`Added “${p.title}” to the ${TECH[m.technique].label} workspace.`)
   }
 
   return (
@@ -217,6 +217,7 @@ export default function MapPanel() {
       const ax = m?.axis
       return st.fail(`“${l.name}” has no values${ax ? `: check the positions against the map's axis (${Math.round(Math.min(ax[0], ax[ax.length - 1]))}–${Math.round(Math.max(ax[0], ax[ax.length - 1]))})` : ''}`)
     }
+    st.set({ error: null }) // an earlier “outside the map” no longer applies
     ms.set({ layers: [...useMap.getState().layers, l], active: l.id })
   }
 
@@ -285,7 +286,7 @@ export default function MapPanel() {
       const r = classify(m, k, a, b, keep)
       addLayer(newLayer(`Classes (k=${k})`, r.labels, `k-means on ${Math.min(a, b)}–${Math.max(a, b)}`))
       r.means.forEach((mean, i) => mean.n && st.addSpectrum(`${m.name} class ${i + 1} mean (${mean.n} px)`, mean.x, mean.y, m.technique))
-      st.set({ error: `${k} classes added; their mean spectra are in the ${TECH[m.technique].label} workspace.` })
+      st.done(`${k} classes added; their mean spectra are in the ${TECH[m.technique].label} workspace.`)
     } catch (e) { st.fail(e) }
   }
   const setMask = (p: Partial<NonNullable<MapState['mask']>>) => {

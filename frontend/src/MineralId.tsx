@@ -164,7 +164,7 @@ export default function MineralId() {
     try {
       const r = await api<{ id: string; n: number }>('/libraries/import', { folder, technique: st.technique })
       await refresh()
-      st.set({ error: `Imported ${r.n} spectra as “${r.id}”.` })
+      st.done(`Imported ${r.n} spectra as “${r.id}”.`)
     } catch (e) { st.fail(e) } finally { setBusy('') }
   }
   const addRef = async (h: Hit) => {
