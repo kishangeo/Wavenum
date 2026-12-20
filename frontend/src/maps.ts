@@ -20,9 +20,13 @@ export const nsig = (m: SpecMap) => m.axis?.length ?? 0
 
 function numRows(text: string): (number | null)[][] {
   const lines = text.split(/\r?\n/)
-  const comma = !text.includes('.') && text.includes(',') && (text.includes(';') || text.includes('\t'))
+  // decimal commas, told per row (as in backend/processing.py): "100,5;1,0"
+  const comma = (l: string) => {
+    const c = l.split(/[;\t]/).map(t => t.trim()).filter(Boolean)
+    return c.length > 1 && l.includes(',') && c.every(t => /^[-+]?\d+(,\d+)?([eE][-+]?\d+)?$/.test(t))
+  }
   return lines.map(l => {
-    const t = (comma ? l.replace(/,/g, '.') : l).trim()
+    const t = (comma(l) ? l.replace(/,/g, '.') : l).trim()
     if (!t) return []
     return t.split(/[,;\t ]+/).map(v => { const n = Number(v); return v !== '' && Number.isFinite(n) ? n : null })
   })

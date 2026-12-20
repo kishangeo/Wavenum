@@ -58,8 +58,8 @@ export default function Sidebar() {
         if (!inTauri && !browserMat && f.size > WEB_LIMIT_MB * 1e6)
           throw new Error(`${(f.size / 1e6).toFixed(1)} MB is more than the website accepts (${WEB_LIMIT_MB} MB). Crop or split the file, or use the Windows app, which has no limit.`)
         const t = browserMat
-          ? { columns: [] as string[], data: [] as number[][], spectra: await (await import('./specdb')).readSpecDB(await f.arrayBuffer()) }
-          : await api<{ columns: string[]; data: number[][]; spectra?: Named[] }>('/parse', fd)
+          ? { columns: [] as string[], data: [] as number[][], note: undefined, spectra: await (await import('./specdb')).readSpecDB(await f.arrayBuffer()) }
+          : await api<{ columns: string[]; data: number[][]; spectra?: Named[]; note?: string }>('/parse', fd)
         const name = f.name.replace(/\.[^.]+$/, '')
         if (t.spectra) {
           // specDB is an FTIR database: switch to FTIR, then plot the first spectrum so the file visibly loads
@@ -72,6 +72,7 @@ export default function Sidebar() {
         else if (t.columns.length % 2 === 0 && t.columns.every((c, i) => c.endsWith(i % 2 ? ' y' : ' x') && c.slice(0, -2) === t.columns[i - (i % 2)].slice(0, -2)))
           for (let i = 0; i < t.columns.length; i += 2) st.addSpectrum(t.columns[i].slice(0, -2), t.data[i], t.data[i + 1])
         else setPending(p => [...p, { name, ...t, xi: 0, yi: 1 }])
+        if (t.note) st.done(`${f.name}: ${t.note}`)
       } catch (e) { st.fail(`${f.name}: ${e instanceof Error ? e.message : e}`) } finally { setLoading('') }
     }
   }
@@ -126,6 +127,7 @@ export default function Sidebar() {
     const x = vis[0].x
     const cols = vis.map(d => interp(d.x, d.y, x))
     const keep = x.map((_, i) => cols.every(c => !Number.isNaN(c[i])))
+    if (keep.filter(Boolean).length < 2) return st.fail('The visible spectra have no common x range to average')
     st.addSpectrum(`average of ${vis.length}`, x.filter((_, i) => keep[i]), x.map((_, i) => cols.reduce((s, c) => s + c[i], 0) / cols.length).filter((_, i) => keep[i]))
   }
   const subtract = () => {
@@ -134,6 +136,7 @@ export default function Sidebar() {
     if (!active || !b || !Number.isFinite(k)) return st.fail('Pick a spectrum to subtract and a numeric factor')
     const a = dataOf(active), bi = interp(dataOf(b).x, dataOf(b).y, a.x)
     const keep = bi.map(v => !Number.isNaN(v))
+    if (keep.filter(Boolean).length < 2) return st.fail(`“${active.name}” and “${b.name}” have no common x range`)
     st.addSpectrum(`${active.name} − ${k}×${b.name}`, a.x.filter((_, i) => keep[i]), a.y.map((v, i) => v - k * bi[i]).filter((_, i) => keep[i]))
   }
   const saveSession = saveSessionFile

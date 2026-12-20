@@ -30,9 +30,9 @@ export default function McFit({ a, profile, range }: { a: Spectrum; profile: str
   const [param, setParam] = useState<Param>('center')
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(0)
-  const [res, setRes] = useState<{ id: string; mc: Mc } | null>(null)
+  const [res, setRes] = useState<{ id: string; proc: Spectrum['proc']; mc: Mc } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
-  const mc = res?.id === a.id ? res.mc : null
+  const mc = res?.id === a.id && res.proc === a.proc ? res.mc : null  // not after the processing changed
   const bestR2 = mc ? Math.max(...mc.runs.map(r => r.r2)) : 0
   const kept = mc ? mc.runs.filter(r => r.r2 >= bestR2 - tol) : []
 
@@ -65,7 +65,7 @@ export default function McFit({ a, profile, range }: { a: Spectrum; profile: str
       await Promise.all(Array.from({ length: Math.min(3, Math.ceil(runs / batch)) }, worker))
       // request 0 comes first, so run 1 is always the default-start fit
       const r: Mc = { ...got[0], runs: got.flatMap(g => g.runs).slice(0, runs), best: got.reduce((p, g) => (g.best.r2 > p.best.r2 ? g : p)).best }
-      setRes({ id: a.id, mc: r })
+      setRes({ id: a.id, proc: a.proc, mc: r })
       setPeak(0)
       st.patch(a.id, { fit: r.best })
     } catch (e) { st.fail(e) } finally { setBusy(false) }
@@ -124,7 +124,7 @@ export default function McFit({ a, profile, range }: { a: Spectrum; profile: str
                     <td className="px-1 text-left">{i + 1}</td>
                     {PARAMS.map(p => {
                       const s = stats(kept.map(r => r.table[i][p[0]]))
-                      return <td key={p[0]} className="px-1" title={`range ${f(s.lo)} – ${f(s.hi)}`}>{f(s.m)} ± {fsd(s.sd, s.m)}</td>
+                      return <td key={p[0]} className="px-1" title={`range ${f(s.lo)} – ${f(s.hi)}`}>{f(s.m)}{kept.length > 1 && ` ± ${fsd(s.sd, s.m)}`}</td>
                     })}
                   </tr>
                 ))}
@@ -139,7 +139,8 @@ export default function McFit({ a, profile, range }: { a: Spectrum; profile: str
               {PARAMS.map(p => <option key={p[0]} value={p[0]}>{p[1]}</option>)}
             </select>
           </div>
-          {same(kept.map(r => r.table[peak]?.[param])) && <p className="text-xs text-slate-500">All {kept.length} kept runs converge to the same value: the fit has a single solution for it (this is not its measurement uncertainty).</p>}
+          {kept.length === 1 && <p className="text-xs text-slate-500">Only one run is this good, so there is no spread to show. Lower the R² limit or run more fits.</p>}
+          {kept.length > 1 && same(kept.map(r => r.table[peak]?.[param])) && <p className="text-xs text-slate-500">All {kept.length} kept runs converge to the same value: the fit has a single solution for it (this is not its measurement uncertainty).</p>}
           <div ref={ref} />
           <button className="btn w-full" onClick={csv}>All runs (.csv)</button>
         </>

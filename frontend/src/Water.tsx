@@ -50,11 +50,13 @@ type Props = {
   /** Peaks tab: the active spectrum (x ascending) and optional fitted peak areas. */
   spectrum?: { x: number[]; y: number[] }
   fitAreas?: { center: number; area: number }[]
+  /** Why Beer-Lambert does not apply to this spectrum (normalised, transmittance, …). */
+  problem?: string
   /** Map tab: receives the ppm-per-absorbance factor to use as the map calibration C. */
   onFactor?: (c: number, window: [number, number]) => void
 }
 
-export default function Water({ spectrum, fitAreas, onFactor }: Props) {
+export default function Water({ spectrum, fitAreas, problem, onFactor }: Props) {
   const [cal, setCal] = useState('cpx')
   const [eps, setEps] = useState(10000)
   const [rho, setRho] = useState(3.3)
@@ -65,7 +67,7 @@ export default function Water({ spectrum, fitAreas, onFactor }: Props) {
   const pick = (id: string) => { const k = CALIBRATIONS.find(q => q.id === id)!; setCal(id); setRho(k.rho); if (id === 'user') setEps(k.eps) }
   // a band the spectrum does not reach would be integrated over the part that is there: no number then
   const sx = spectrum?.x, short = !!sx && (Math.min(...win) < sx[0] || Math.max(...win) > sx[sx.length - 1])
-  const b = spectrum && !short ? band(spectrum.x, spectrum.y, win[0], win[1]) : null
+  const b = spectrum && !short && !problem ? band(spectrum.x, spectrum.y, win[0], win[1]) : null
   const nu = b?.nu ?? (win[0] + win[1]) / 2
   const e = cal === 'lr97' ? epsLR97(nu) : cal === 'user' ? eps : c.eps
   const k = ppmFactor(t, rho, e, ORIENT[orient].f)
@@ -95,7 +97,9 @@ export default function Water({ spectrum, fitAreas, onFactor }: Props) {
       </select>
       {cal === 'lr97' && <p className="text-[11px] text-slate-500">ε = 246.6 (3753 − ν̄) with ν̄ = {nu.toFixed(0)} cm⁻¹ {spectrum ? '(absorbance-weighted mean of the band)' : '(window centre; use the band mean)'}.</p>}
       {short && <p className="text-[11px] text-amber-700 dark:text-amber-400">The spectrum ({Math.round(sx![0])}–{Math.round(sx![sx!.length - 1])} cm⁻¹) does not cover the whole band, so no H₂O content is given.</p>}
-      {b && ok && (
+      {!short && problem && <p className="text-[11px] text-amber-700 dark:text-amber-400">{problem}, so no H₂O content is given.</p>}
+      {b && ok && b.area <= 0 && <p className="text-[11px] text-amber-700 dark:text-amber-400">No band above a straight baseline in this range, so no H₂O content is given.</p>}
+      {b && ok && b.area > 0 && (
         <div className="space-y-0.5 text-xs tabular-nums">
           <div className="flex justify-between"><span>Integrated absorbance</span><span>{b.area.toFixed(2)} cm⁻²</span></div>
           <div className="flex justify-between font-medium"><span>H₂O</span><span>{(k * b.area).toFixed(0)} ppm wt</span></div>

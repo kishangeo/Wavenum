@@ -188,6 +188,7 @@ type State = {
   spectra: Spectrum[]; activeId: string | null
   plotMode: 'overlay' | 'stacked'; showBaseline: boolean; peakEdit: boolean
   matches: Match[]; mixture: Mixture | null; selMatch: number | null
+  matchOf?: { id: string; proc?: Proc }  // the spectrum (and its processing) the matches belong to
   wl: number  // X-ray wavelength of the tube (a TUBES weighted average)
   fig: Fig; hiddenCurves: string[]; history: { id: string; pipeline: Step[] }[]; error: string | null; ok?: boolean  // the message shown; ok = it reports a success
   help: boolean
@@ -215,7 +216,21 @@ const savedDark = () => {
   return !matchMedia?.('(prefers-color-scheme: light)').matches
 }
 const timers: Record<string, ReturnType<typeof setTimeout>> = {}
+// what a pipeline does to the x axis: its offset, and any change of unit
+const axisOf = (p: Step[]) => ({
+  dx: p.reduce((s, q) => s + (q.enabled && q.type === 'shift' ? +q.params.dx || 0 : 0), 0),
+  unit: JSON.stringify(p.filter(q => q.enabled && q.type === 'convert' && q.params.mode.startsWith('nm')).map(q => [q.params.mode, q.params.laser])),
+})
+/** Marked peaks after the processing changed: positions follow an x offset, heights are read from the new
+ *  curve, widths (measured on the old one) go; a new x unit, or a crop, removes what no longer applies. */
+function movedPeaks(peaks: Peak[], was: Step[], now: Step[], proc: Proc): Peak[] {
+  const a = axisOf(was), b = axisOf(now)
+  if (!peaks.length || a.unit !== b.unit) return []
+  const x = peaks.map(p => p.x + b.dx - a.dx), y = interp(proc.x, proc.y, x)
+  return x.map((v, i) => ({ x: v, y: y[i] })).filter(p => Number.isFinite(p.y))
+}
 let lastPush = 0
+const processed = new Map<string, Step[]>()  // the pipeline each spectrum's processed data came from
 
 export const useStore = create<State>((set, get) => {
   // Debounced so slider drags give a live preview without flooding the backend.
@@ -229,7 +244,10 @@ export const useStore = create<State>((set, get) => {
         const proc = await api<Proc>('/process', { x: s.x, y: s.y, steps: s.pipeline })
         // a newer change is already being processed: its result counts, not this one
         if (get().spectra.find(x => x.id === id)?.pipeline !== s.pipeline) return
-        get().patch(id, keepFit ? { proc } : { proc, fit: undefined })
+        const was = processed.get(id)
+        processed.set(id, s.pipeline)
+        const cur = get().spectra.find(x => x.id === id)!
+        get().patch(id, keepFit ? { proc } : { proc, fit: undefined, peaks: was ? movedPeaks(cur.peaks, was, s.pipeline, proc) : cur.peaks })
       } catch (e) { get().fail(e) }
     }, 60)
   }
@@ -350,6 +368,15 @@ export function interp(x: number[], y: number[], xi: number[]): number[] {
     return y[j] + t * (y[j + 1] - y[j])
   })
 }
+
+/** FTIR data that look like transmittance: bands point down from a flat top. Libraries and Beer-Lambert need absorbance. */
+export function looksTransmittance(s: Spectrum) {
+  if (s.technique !== 'ftir' || s.pipeline.some(p => p.enabled && (p.type === 'convert' || p.type === 'derivative'))) return false
+  const v = [...s.y].sort((a, b) => a - b), q = (f: number) => v[Math.floor(f * (v.length - 1))]
+  return q(0.5) - q(0.02) > 2 * (q(0.98) - q(0.5))
+}
+/** Is the processed spectrum shown as transmittance? */
+export const asTransmittance = (s: Spectrum) => looksTransmittance(s) || s.pipeline.filter(p => p.enabled && p.type === 'convert').pop()?.params.mode === 'a2t'
 
 /** Is this a field with its own text editing (and undo)? Checkboxes, sliders and colour pickers are not, so shortcuts still work after using them. */
 export const isTyping = (t: EventTarget | null) =>

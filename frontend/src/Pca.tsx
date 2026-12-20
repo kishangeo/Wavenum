@@ -8,7 +8,7 @@ import FigureExport from './FigureExport'
 import { ptToPx, touch } from './Plot'
 import { TECH, api, csvHead, dataOf, download, num, useStore } from './store'
 
-type Res = { scores: number[][]; explained: number[]; x: number[]; loadings: number[][]; clusters: number[] | null; names: string[]; colors: string[] }
+type Res = { scores: number[][]; explained: number[]; x: number[]; loadings: number[][]; clusters: number[] | null; names: string[]; colors: string[]; technique: keyof typeof TECH; from: unknown[] }
 const usePca = create<{ res: Res | null; set: (r: Res | null) => void }>(set => ({ res: null, set: res => set({ res }) }))
 const GROUP = ['#007aff', '#ff3b30', '#34c759', '#ff9500', '#af52de', '#30b0c7', '#ff2d55', '#5856d6']
 
@@ -41,9 +41,9 @@ function pcaFigure(res: Res, dark: boolean, technique: keyof typeof TECH, fig: R
 }
 
 export function PcaCanvas() {
-  const res = usePca(s => s.res)
   const dark = useStore(s => s.dark)
   const technique = useStore(s => s.technique)
+  const res = usePca(s => (s.res?.technique === technique ? s.res : null))
   const fig = useStore(s => s.fig)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -71,17 +71,21 @@ export function PcaCanvas() {
 
 export default function PcaPanel() {
   const st = useStore()
-  const { res, set } = usePca()
+  const { res: last, set } = usePca()
+  const res = last?.technique === st.technique ? last : null
   const [norm, setNorm] = useState('snv')
   const [k, setK] = useState(0)
   const [busy, setBusy] = useState(false)
   const vis = st.spectra.filter(s => s.technique === st.technique && s.visible)
 
+  // spectra added, hidden or processed differently since the last run
+  const stale = !!res && (res.from.length !== vis.length || vis.some((s, i) => dataOf(s) !== res.from[i] && s.proc))
+
   const run = async () => {
     setBusy(true)
     try {
-      const r = await api<Omit<Res, 'names' | 'colors'>>('/pca', { spectra: vis.map(dataOf).map(d => ({ x: d.x, y: d.y })), clusters: k, norm })
-      set({ ...r, names: vis.map(s => s.name), colors: vis.map(s => s.color) })
+      const r = await api<Omit<Res, 'names' | 'colors' | 'technique' | 'from'>>('/pca', { spectra: vis.map(dataOf).map(d => ({ x: d.x, y: d.y })), clusters: k, norm })
+      set({ ...r, technique: st.technique, from: vis.map(dataOf), names: vis.map(s => s.name), colors: vis.map(s => s.color) })
     } catch (e) { st.fail(e) } finally { setBusy(false) }
   }
   const csv = () => res && download('pca_scores.csv', [csvHead(`PCA scores of ${res.names.length} spectra`), 'Spectrum,PC1,PC2,PC3,Cluster',
@@ -98,14 +102,16 @@ export default function PcaPanel() {
           </select>
         </label>
         <label className="flex items-center justify-between gap-2">k-means groups (0 = off)
-          <NumField min={0} max={8} className="field !w-20" value={k} onValue={v => setK(Math.max(0, Math.min(8, v)))} />
+          <NumField min={0} max={Math.min(8, vis.length)} className="field !w-20" value={k} onValue={v => setK(Math.max(0, Math.min(8, v)))} />
         </label>
-        <button className="btn btn-primary w-full" disabled={vis.length < 3 || busy} onClick={run}>{busy ? 'Computing…' : 'Run PCA'}</button>
+        <button className="btn btn-primary w-full" disabled={vis.length < 3 || k > vis.length || busy} onClick={run}>{busy ? 'Computing…' : 'Run PCA'}</button>
+        {vis.length >= 3 && k > vis.length && <p className="text-amber-700 dark:text-amber-400">There cannot be more groups ({k}) than spectra ({vis.length}).</p>}
         {vis.length < 3 && <p className="text-amber-700 dark:text-amber-400">PCA needs at least 3 visible {TECH[st.technique].label} spectra; {vis.length === 0 ? 'none is' : vis.length === 1 ? 'only 1 is' : 'only 2 are'} visible now.</p>}
       </div>
       {res && (
         <div className="card text-xs">
           <div className="mb-1 flex items-center"><span className="label flex-1">Scores</span><button className="btn" onClick={csv}>CSV</button></div>
+          {stale && <p className="mb-1 text-amber-700 dark:text-amber-400">The spectra changed since this run. Press Run PCA to update.</p>}
           <div className="max-h-80 overflow-auto">
             <table className="w-full text-right tabular-nums">
               <thead><tr className="text-slate-500"><th className="text-left font-medium">Spectrum</th><th className="font-medium">PC1</th><th className="font-medium">PC2</th>{res.clusters && <th className="font-medium">Grp</th>}</tr></thead>

@@ -3,6 +3,7 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import { XIcon } from './icons'
 import { NumField } from './NumField'
+import { TransmittanceHint } from './Preprocess'
 import { TECH, TUBES, api, appConfig, inTauri, dataOf, download, useActive, useStore, niceNames, pressable, type Lib, type Match, type Mixture, type Technique } from './store'
 declare const __APP_VERSION__: string
 
@@ -116,6 +117,9 @@ export default function MineralId() {
       <span className="flex-1 truncate">{l.title}</span><span className="tabular-nums text-slate-500">{l.n.toLocaleString()}</span>
     </label>
   )
+  // results belong to the spectrum that was searched, not to whichever is selected now
+  const own = !!a && st.matchOf?.id === a.id
+  const searched = own ? null : st.spectra.find(s => s.id === st.matchOf?.id)
   const rival = st.matches.slice(1).find(m => !samePhase(st.matches[0].name, m.name))
   const close = rival && st.matches[0].peak > 0 && st.matches[0].score - rival.score < 2 ? rival : null
   // has the user already baseline-corrected this spectrum?
@@ -135,7 +139,7 @@ export default function MineralId() {
         peaks: usePeaks && a.peaks.length ? a.peaks.map(p => [p.x, p.y]) : null,
       }))
       keep.ran = settings
-      st.set({ matches: niceNames(r.matches), mixture: r.mixture && { ...r.mixture, components: niceNames(r.mixture.components) }, selMatch: r.matches.length ? 0 : null })
+      st.set({ matchOf: { id: a.id, proc: a.proc }, matches: niceNames(r.matches), mixture: r.mixture && { ...r.mixture, components: niceNames(r.mixture.components) }, selMatch: r.matches.length ? 0 : null })
       requestAnimationFrame(() => document.getElementById('mi-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     } catch (e) { st.fail(e) } finally { setBusy('') }
   }
@@ -232,6 +236,7 @@ export default function MineralId() {
         {mine.length > 0 && !picked && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Tick at least one library to search.</p>}
         {!w.some(x => x > 0) && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Set at least one weight above 0.</p>}
         {!tolOk && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Peak tolerance must be between {tolMin} and {tolMax} {tech.unit}.</p>}
+        <TransmittanceHint />
         <button className="btn btn-primary mt-2 w-full" disabled={!a || !!busy || !picked || !tolOk || !w.some(x => x > 0)} onClick={search}>{busy || 'Identify'}</button>
         {!a && <p className="text-center text-[11px] text-slate-500">Load a spectrum first: drop a file or open an example in the Data panel.</p>}
         {techsWithData.length > 1 && (
@@ -273,7 +278,12 @@ export default function MineralId() {
         </div>
       )}
 
-      {st.mixture && (
+      {searched && st.matches.length > 0 && (
+        <p className="card text-xs text-slate-500">The last search was for “{searched.name}”.{' '}
+          <button className="font-medium underline" onClick={() => st.set({ activeId: searched.id })}>Show its results</button></p>
+      )}
+
+      {own && st.mixture && (
         <div className={`card text-xs ${st.mixture.likely ? '!border-amber-500' : ''}`}>
           <div className="label">{st.mixture.likely ? 'Possible mixture' : 'Mixture check: single phase fits as well'}</div>
           {st.mixture.components.map(c => <div key={c.name} className="flex justify-between"><span>{c.name}</span><span className="tabular-nums">{(c.fraction * 100).toFixed(0)}%</span></div>)}
@@ -281,7 +291,7 @@ export default function MineralId() {
         </div>
       )}
 
-      {st.matches.length > 0 && (
+      {own && st.matches.length > 0 && (
         <div id="mi-results" className="scroll-mt-2 space-y-1">
         <div className="px-1 text-[11px] text-slate-500">
           <div className="flex items-center justify-between"><div className="label !text-xs">Candidates</div>
@@ -293,7 +303,7 @@ export default function MineralId() {
               download(`${name}_mineral_id.csv`, [`# Wavenum ${__APP_VERSION__} Mineral ID, ${TECH[st.technique].label}, spectrum ${a?.name ?? ''}`, head, ...rows].join('\n'), 'text/csv')
             }}>Save .csv</button></div>
           Match score: how closely the spectrum resembles each reference, not a probability. It combines cos (cosine similarity), r (Pearson correlation) and peaks (share of peaks matched).
-          {keep.ran && keep.ran !== settings && <p className="text-amber-700 dark:text-amber-400">Settings changed since this search. Press Identify to update.</p>}
+          {(keep.ran && keep.ran !== settings || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}
           {st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
           {st.matches.filter(m => m.score >= 99.95).length > 2 && <p className="text-amber-700 dark:text-amber-400">Several candidates tie at 100%: lower the peak tolerance or give cosine or Pearson some weight.</p>}
         </div>
@@ -318,7 +328,7 @@ export default function MineralId() {
         </ol>
         </div>
       )}
-      {st.selMatch != null && <button className="btn w-full" onClick={() => st.set({ selMatch: null })}>Close mirror plot</button>}
+      {own && st.selMatch != null && <button className="btn w-full" onClick={() => st.set({ selMatch: null })}>Close mirror plot</button>}
     </div>
   )
 }

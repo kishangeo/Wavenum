@@ -3,11 +3,13 @@ import Plotly from 'plotly.js-cartesian-dist-min'
 import { useEffect, useRef, useState } from 'react'
 import FigureExport, { usePopover } from './FigureExport'
 import { ChevronDown } from './icons'
-import { STEP_LABEL, TECH, dataOf, discardSession, download, extent, num, useStore, type Spectrum } from './store'
+import { STEP_LABEL, TECH, asTransmittance, dataOf, discardSession, download, extent, num, useStore, type Spectrum } from './store'
 
 declare const __APP_VERSION__: string
 
 type S = ReturnType<typeof useStore.getState>
+/** The selected library match, if it belongs to the spectrum that is selected. */
+const matchOf = (st: S) => (st.tab === 'id' && st.selMatch != null && st.matchOf?.id === st.activeId ? st.matches[st.selMatch] : null)
 export type Curve = { key: string; label: string; color: string; shown: boolean; spectrumId?: string }
 
 export const ptToPx = (pt: number) => (pt * 96) / 72 // Plotly sizes text in CSS pixels
@@ -19,7 +21,7 @@ export const touch = () => matchMedia("(pointer: coarse)").matches
 export function curvesOf(st: S): Curve[] {
   const hidden = new Set(st.hiddenCurves)
   const active = st.spectra.find(s => s.id === st.activeId && s.technique === st.technique)
-  const match = st.tab === 'id' && st.selMatch != null ? st.matches[st.selMatch] : null
+  const match = matchOf(st)
   const c = (key: string, label: string, color: string): Curve => ({ key, label, color, shown: !hidden.has(key) })
   if (match && active) {
     return [
@@ -45,7 +47,7 @@ export function figure(st: S, print: boolean) {
   const show = new Map(curvesOf(st).map(c => [c.key, c.shown]))
   const on = (k: string) => show.get(k) !== false
   const active = st.spectra.find(s => s.id === st.activeId && s.technique === st.technique)
-  const match = st.tab === 'id' && st.selMatch != null ? st.matches[st.selMatch] : null
+  const match = matchOf(st)
   const data: any[] = [], shapes: any[] = [], annotations: any[] = []
   let residual = false
   const fontPx = ptToPx(st.fig.size)
@@ -114,7 +116,7 @@ export function figure(st: S, print: boolean) {
     uirevision: `${st.technique}|${match ? 'mirror' : st.plotMode}|${st.showBaseline}|${st.hiddenCurves.join(',')}|${sig}`,
     // with a residual panel the x axis (ticks, title) sits under that panel, not between the two
     xaxis: { ...axis, title: { text: st.fig.xLabel || tech.x }, autorange: tech.reversed ? 'reversed' : true, anchor: residual ? 'y2' : 'y' },
-    yaxis: { ...axis, title: { text: match ? 'Normalized intensity' : st.fig.yLabel || tech.y }, domain: residual ? [0.24, 1] : [0, 1] },
+    yaxis: { ...axis, title: { text: match ? 'Normalized intensity' : st.fig.yLabel || (active && asTransmittance(active) ? 'Transmittance' : tech.y) }, domain: residual ? [0.24, 1] : [0, 1] },
     ...(residual ? { yaxis2: { ...axis, domain: [0, 0.18], title: { text: 'Resid.' }, showspikes: false } } : {}),
   }
   return { data, layout }
@@ -206,7 +208,7 @@ export default function Plot() {
     if (lastTech.current !== st.technique) Plotly.purge(ref.current!)
     lastTech.current = st.technique
     Plotly.react(ref.current!, data, layout, { responsive: true, displaylogo: false, scrollZoom: true, displayModeBar: !touch() })
-  }, [st.spectra, st.activeId, st.technique, st.dark, st.plotMode, st.showBaseline, st.matches, st.selMatch, st.tab, st.fig, st.hiddenCurves])
+  }, [st.spectra, st.activeId, st.technique, st.dark, st.plotMode, st.showBaseline, st.matches, st.matchOf, st.selMatch, st.tab, st.fig, st.hiddenCurves])
   // 'responsive' follows window resizes only; panels opening or closing change the plot's width without one
   useEffect(() => {
     const el = ref.current!

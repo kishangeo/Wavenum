@@ -1,7 +1,7 @@
 // Preprocess tab: live parameter editors, presets, batch apply. Author: Kishan Tiwari
 import { NumField } from './NumField'
 import type React from 'react'
-import { parseJson, readSteps, STEP_LABEL, download, useActive, useStore, type Step } from './store'
+import { parseJson, readSteps, looksTransmittance, newStep, STEP_LABEL, download, useActive, useStore, type Step } from './store'
 
 function Slider(p: { label: string; value: number; min: number; max: number; step: number; fmt?: (v: number) => string; on: (v: number) => void }) {
   return (
@@ -90,6 +90,18 @@ function Params({ step, set }: { step: Step; set: (params: Record<string, any>) 
   }
 }
 
+/** Offers the conversion when an FTIR spectrum looks like transmittance (shown where it matters). */
+export function TransmittanceHint() {
+  const st = useStore(), a = useActive()
+  if (!a || !looksTransmittance(a)) return null
+  return (
+    <p className="rounded-md bg-amber-50 p-1.5 text-xs text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+      This spectrum looks like transmittance (bands point down). Mineral ID, peak fitting and H₂O need absorbance.{' '}
+      <button className="font-semibold underline" onClick={() => st.setPipeline(a.id, [newStep('convert', a.x), ...a.pipeline])}>Convert to absorbance</button>
+    </p>
+  )
+}
+
 export default function Preprocess() {
   const st = useStore()
   const a = useActive()
@@ -106,6 +118,7 @@ export default function Preprocess() {
 
   return (
     <div className="space-y-2">
+      <TransmittanceHint />
       {a.pipeline.map((step, i) => (
         <div key={step.id} className={`card space-y-1.5 ${step.enabled ? '' : 'opacity-60'}`}>
           <label className="flex items-center gap-2 text-xs font-semibold">

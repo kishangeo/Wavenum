@@ -3,10 +3,11 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import McFit from './McFit'
 import { ConfirmButton } from './Plot'
+import { TransmittanceHint } from './Preprocess'
 import Water from './Water'
 
 declare const __APP_VERSION__: string
-import { TECH, TUBES, api, fitRange, dataOf, download, num, useActive, useStore, type Fit, type FitRow, type Peak } from './store'
+import { TECH, TUBES, api, asTransmittance, fitRange, dataOf, download, num, useActive, useStore, type Fit, type FitRow, type Peak } from './store'
 
 // Carbonaceous-matter Raman parameters from fitted D and G bands, with published thermometers.
 // Equations checked against the papers:
@@ -147,6 +148,7 @@ export default function Peaks() {
 
   return (
     <div className="space-y-2">
+      <TransmittanceHint />
       <div className="card space-y-1.5">
         <div className="label">Auto peak finder</div>
         {slider('Prominence (fraction of range)', prom, setProm, 0.005, 0.5, 0.005)}
@@ -186,7 +188,7 @@ export default function Peaks() {
 
       <McFit a={a} profile={profile} range={range} />
 
-      {st.technique === 'ftir' && <Water spectrum={(() => { const d = dataOf(a); const o = d.x.map((_, i) => i).sort((i, j) => d.x[i] - d.x[j]); return { x: o.map(i => d.x[i]), y: o.map(i => d.y[i]) } })()} fitAreas={a.fit?.table} />}
+      {st.technique === 'ftir' && <Water problem={asTransmittance(a) ? 'The spectrum is in transmittance, not absorbance' : a.pipeline.some(s => s.enabled && s.type === 'normalize') ? 'Normalization removed the absorbance scale' : a.pipeline.some(s => s.enabled && s.type === 'derivative') ? 'This is a derivative, not absorbance' : undefined} spectrum={(() => { const d = dataOf(a); const o = d.x.map((_, i) => i).sort((i, j) => d.x[i] - d.x[j]); return { x: o.map(i => d.x[i]), y: o.map(i => d.y[i]) } })()} fitAreas={a.fit?.table} />}
       {st.technique === 'raman' && a.fit && <Carbon rows={a.fit.table} />}
       {st.technique === 'raman' && <Olivine peaks={a.fit ? a.fit.table.map(r => ({ x: r.center, y: r.height })) : a.peaks} />}
 

@@ -228,6 +228,7 @@ x axis and fit the bands following each paper's protocol; raw maxima are not acc
   <li>Select the libraries to search (the mineral libraries are ticked by default; pigments, polymers, organics and other materials are not).</li>
   <li>Adjust the score weights if needed: cosine similarity (overall shape), Pearson correlation and peak matching with a shift
   tolerance (default 8 cm⁻¹ for Raman and FTIR).</li>
+  <li><b>FTIR: transmittance.</b> Libraries, peak fitting and H₂O need absorbance. When a spectrum looks like transmittance (bands point down), Wavenum says so and offers <span class="ui">Convert to absorbance</span>.</li>
   <li><b>FTIR: ATR or transmission.</b> The RRUFF infrared references are ATR spectra. Strong bands lie higher in transmission (KBr) spectra, e.g. calcite 1420 instead of 1394 cm⁻¹, so a KBr spectrum of calcite can match dolomite better. For transmission spectra also tick the Kimmel Center library, which has KBr spectra, and compare the weaker bands.</li>
   <li>Click <span class="ui">Identify</span>. The search copy of the spectrum is baseline-corrected automatically, so raw spectra can be searched.</li>
   <li>Click a match to show the mirror plot (sample above, reference below) and its source and citation.</li>
