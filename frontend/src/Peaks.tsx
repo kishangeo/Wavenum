@@ -6,7 +6,7 @@ import { ConfirmButton } from './Plot'
 import Water from './Water'
 
 declare const __APP_VERSION__: string
-import { TECH, TUBES, api, dataOf, download, num, useActive, useStore, type Fit, type FitRow, type Peak } from './store'
+import { TECH, TUBES, api, fitRange, dataOf, download, num, useActive, useStore, type Fit, type FitRow, type Peak } from './store'
 
 // Carbonaceous-matter Raman parameters from fitted D and G bands, with published thermometers.
 // Equations checked against the papers:
@@ -120,7 +120,7 @@ export default function Peaks() {
       const d = dataOf(a)
       const r = await api<Fit>('/peaks/fit', {
         x: d.x, y: d.y, centers: peaks.map(p => p.x), profile,
-        xmin: range[0] === '' ? null : +range[0], xmax: range[1] === '' ? null : +range[1],
+        ...fitRange(range),
       })
       st.patch(a.id, { peaks, fit: r })
     } catch (e) { st.fail(e) } finally { setBusy(false) }

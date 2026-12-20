@@ -1,7 +1,7 @@
 // Preprocess tab: live parameter editors, presets, batch apply. Author: Kishan Tiwari
 import { NumField } from './NumField'
 import type React from 'react'
-import { parseJson, STEP_LABEL, download, useActive, useStore, type Step } from './store'
+import { parseJson, readSteps, STEP_LABEL, download, useActive, useStore, type Step } from './store'
 
 function Slider(p: { label: string; value: number; min: number; max: number; step: number; fmt?: (v: number) => string; on: (v: number) => void }) {
   return (
@@ -72,7 +72,7 @@ function Params({ step, set }: { step: Step; set: (params: Record<string, any>) 
         <Select value={q.mode} on={up('mode')} options={[['t2a', 'Transmittance → absorbance'], ['a2t', 'Absorbance → %transmittance'], ['nm2shift', 'Wavelength (nm) → Raman shift'], ['nm2wn', 'Wavelength (nm) → wavenumber']]} />
         {q.mode === 'nm2shift' && (
           <label className="flex items-center justify-between gap-2 text-xs">Laser (nm)
-            <NumField className="field !w-24" value={q.laser} onValue={v => up('laser')(v)} />
+            <NumField min={1} className="field !w-24" value={q.laser} onValue={v => up('laser')(v)} />
           </label>
         )}
       </>)
@@ -98,9 +98,9 @@ export default function Preprocess() {
 
   const loadPreset = async (f: File) => {
     try {
-      const steps = parseJson(await f.text())?.steps as Step[]
-      if (!Array.isArray(steps) || steps.some(s => !(s?.type in STEP_LABEL) || !s.params)) throw new Error('Not a Wavenum preset')
-      st.setPipeline(a.id, steps.map((s, i) => ({ ...s, id: `p${Date.now()}${i}` })))
+      const steps = readSteps(parseJson(await f.text())?.steps, a.x)
+      if (!steps) throw new Error('Not a Wavenum preset')
+      st.setPipeline(a.id, steps)
     } catch (e) { st.fail(e) }
   }
 

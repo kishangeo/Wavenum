@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { DownIcon, UpIcon, XIcon } from './icons'
 import { loadDigitizerFile } from './Digitizer'
 import { RestoreOffer } from './Plot'
-import { STEP_LABEL, TECH, api, csvHead, extent, num, parseJson, saveSessionFile, isTyping, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
+import { decimal, STEP_LABEL, TECH, api, csvHead, extent, num, parseJson, saveSessionFile, isTyping, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
 
 type Pending = { name: string; columns: string[]; data: number[][]; xi: number; yi: number }
 
@@ -34,6 +34,7 @@ export default function Sidebar() {
     try {
       const f = await exampleFile(ex.file)
       if (ex.digitizer) {
+        if (useStore.getState().technique !== ex.technique) st.setTechnique(ex.technique)
         setExHint(ex.learn)
         st.set({ tab: 'dig' })
         await loadDigitizerFile(f)
@@ -129,7 +130,7 @@ export default function Sidebar() {
   }
   const subtract = () => {
     const b = mine.find(s => s.id === subId)
-    const k = +subK
+    const k = decimal(subK)
     if (!active || !b || !Number.isFinite(k)) return st.fail('Pick a spectrum to subtract and a numeric factor')
     const a = dataOf(active), bi = interp(dataOf(b).x, dataOf(b).y, a.x)
     const keep = bi.map(v => !Number.isNaN(v))

@@ -1,7 +1,7 @@
 // Centre canvas: Plotly chart, view modes, curve selector, data and figure export. Author: Kishan Tiwari
 import Plotly from 'plotly.js-cartesian-dist-min'
 import { useEffect, useRef, useState } from 'react'
-import FigureExport from './FigureExport'
+import FigureExport, { usePopover } from './FigureExport'
 import { ChevronDown } from './icons'
 import { STEP_LABEL, TECH, dataOf, discardSession, download, extent, num, useStore, type Spectrum } from './store'
 
@@ -143,15 +143,7 @@ export function toggleCurve(key: string) {
 
 function Curves() {
   const st = useStore()
-  const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {  // close on Escape or a click outside, like a native menu
-    if (!open) return
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    const down = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
-    addEventListener('keydown', key); addEventListener('pointerdown', down)
-    return () => { removeEventListener('keydown', key); removeEventListener('pointerdown', down) }
-  }, [open])
+  const { open, setOpen, box } = usePopover()
   const curves = curvesOf(st)
   if (!curves.length) return null
   return (

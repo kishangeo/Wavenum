@@ -139,6 +139,8 @@ def despike(x, y, p):
 
 
 def baseline(x, y, p):
+    if len(y) < 5:  # too short to tell a background from the signal
+        return x, y
     fit = Baseline(x_data=x)
     method = p.get('method', 'als')
     lam = 10 ** float(p.get('lam', 6))
@@ -210,6 +212,8 @@ def convert(x, y, p):
         return x, -np.log10(np.clip(t, 1e-6, None))
     if mode == 'a2t':
         return x, 100 * 10 ** (-y)
+    if mode == 'nm2shift' and not float(p.get('laser', 532)) > 0:
+        return x, y  # wavelength still being typed
     if mode in ('nm2shift', 'nm2wn'):
         ok = x > 0
         nx = (1e7 / float(p.get('laser', 532)) if mode == 'nm2shift' else 0) - 1e7 / x[ok]
@@ -222,7 +226,7 @@ def convert(x, y, p):
 def resample(x, y, p):
     """Linear interpolation onto an evenly spaced x grid."""
     step = float(p.get('step', 1))
-    if step <= 0 or (x[-1] - x[0]) / step > 2_000_000:
+    if step <= 0 or step > x[-1] - x[0] or (x[-1] - x[0]) / step > 2_000_000:
         return x, y
     nx = np.arange(x[0], x[-1] + step / 2, step)
     return nx, np.interp(nx, x, y)
@@ -298,6 +302,8 @@ if __name__ == '__main__':  # self-check
     assert abs(sh['x'][0]) < 1e-9 and abs(sh['x'][1] - 615.2) < 0.1, sh['x']
     rs = run_pipeline([0, 1, 4], [0, 1, 4], [dict(type='resample', params=dict(step=0.5)), dict(type='shift', params=dict(dx=2))])
     assert len(rs['x']) == 9 and rs['x'][0] == 2 and rs['y'][3] == 1.5
+    for s in (dict(type='convert', params=dict(mode='nm2shift', laser=0)), dict(type='resample', params=dict(step=5000)), dict(type='baseline', params={})):
+        assert run_pipeline([1, 2, 4], [3, 1, 2], [s]) == dict(x=[1, 2, 4], y=[3, 1, 2]), s  # impossible settings leave the data alone
     assert parse_file('s.ras', b'*RAS_INT_START\n10 5 1\n11 7 1\n12 6 1\n*RAS_INT_END')['data'][1] == [5, 7, 6]
     t = parse_file('a.txt', b'# meta line\nShift;Int\n100,5;1,0\n101,5;2,0\n102,5;3,0\n')
     assert t['columns'] == ['Shift', 'Int'] and t['data'][0][0] == 100.5, t

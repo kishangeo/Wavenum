@@ -7,12 +7,12 @@ import { create } from 'zustand'
 import FigureExport from './FigureExport'
 import { XIcon } from './icons'
 import {
-  MAP_KINDS, METRICS, calc, classify, decodeBinaryMap, makeMask, meanSpectrum, metric, nearestPixel, newLayer, normalize01,
+  MAP_KINDS, METRICS, calc, classify, metricProblem, decodeBinaryMap, makeMask, meanSpectrum, metric, nearestPixel, newLayer, normalize01,
   parseMapImage, parseMapText, pixelSpectrum, profile, rectPixels, type CalcOp, type Layer, type MapKind, type MetricKind, type SpecMap,
 } from './maps'
 import { ptToPx, touch } from './Plot'
 import Water from './Water'
-import { EXAMPLES, TECH, csvHead, download, extent, num, exampleFile, mapBinary, useStore } from './store'
+import { EXAMPLES, TECH, csvHead, decimal, download, extent, num, exampleFile, mapBinary, useStore } from './store'
 
 type Tool = 'pixel' | 'region' | 'line'
 type MapState = {
@@ -20,10 +20,12 @@ type MapState = {
   mask: { layer: string; lo: number; hi: number; on: boolean } | null
   colors: string; clip: boolean; log: boolean; tool: Tool
   clicks: [number, number][]; preview: { kind: 'spectrum' | 'profile'; title: string; x: number[]; y: number[] } | null
+  undo: (Pick<MapState, 'map' | 'layers' | 'active' | 'mask'> & { why: string }) | null  // before the last replaced map or removed layer
   set: (p: Partial<MapState>) => void
 }
+const keepForUndo = (why: string) => { const { map, layers, active, mask } = useMap.getState(); return map ? { map, layers, active, mask, why } : null }
 export const useMap = create<MapState>(set => ({
-  map: null, layers: [], active: null, mask: null, colors: 'Viridis', clip: true, log: false, tool: 'pixel', clicks: [], preview: null,
+  map: null, layers: [], active: null, mask: null, colors: 'Viridis', clip: true, log: false, tool: 'pixel', clicks: [], preview: null, undo: null,
   set: p => set(p),
 }))
 const SCALES = ['Viridis', 'Cividis', 'Inferno', 'Plasma', 'Hot', 'Greys', 'RdBu', 'Jet']
@@ -122,7 +124,7 @@ export function MapCanvas() {
         if (!m.axis) return
         const p = nearestPixel(m, xy[0], xy[1])
         const sp = pixelSpectrum(m, p)
-        s.set({ clicks: [xy], preview: { kind: 'spectrum', title: `Pixel x ${m.x[p % m.nx]}, y ${m.y[Math.floor(p / m.nx)]}`, ...sp } })
+        s.set({ clicks: [xy], preview: { kind: 'spectrum', title: `Pixel x ${num(m.x[p % m.nx])}, y ${num(m.y[Math.floor(p / m.nx)])}`, ...sp } })
         return
       }
       const clicks = s.clicks.length === 1 ? [s.clicks[0], xy] : [xy]
@@ -224,12 +226,12 @@ export default function MapPanel() {
     if (!nm.axis) {
       if (cur && cur.nx === nm.nx && cur.ny === nm.ny) return addLayer(newLayer(nm.name, nm.cube!, 'imported grid'))
       const l = newLayer(nm.name, nm.cube!, 'imported grid')
-      return ms.set({ map: { ...nm, cube: null }, layers: [l], active: l.id, mask: null, preview: null, clicks: [] })
+      return ms.set({ undo: cur && keepForUndo(`“${nm.name}” (${nm.nx} × ${nm.ny}) does not fit “${cur.name}” (${cur.nx} × ${cur.ny}), so it was opened as a new map.`), map: { ...nm, cube: null }, layers: [l], active: l.id, mask: null, preview: null, clicks: [] })
     }
     const a = nm.axis
     const lo = a[0], hi = a[a.length - 1]
     const total = newLayer('Total intensity', metric(nm, 'total', lo, hi), `integral ${lo.toFixed(0)}–${hi.toFixed(0)}, no baseline`)
-    ms.set({ map: nm, layers: [total], active: total.id, mask: null, preview: null, clicks: [] })
+    ms.set({ undo: cur && keepForUndo(`“${nm.name}” replaced “${cur.name}” and its ${useMap.getState().layers.length} layers.`), map: nm, layers: [total], active: total.id, mask: null, preview: null, clicks: [] })
     setX1(String(Math.round(lo + (hi - lo) * 0.4)))
     setX2(String(Math.round(lo + (hi - lo) * 0.6)))
   }
@@ -256,15 +258,16 @@ export default function MapPanel() {
   }, [st.mapExample, examples.length])
   const addMetric = () => {
     if (!m?.axis) return
-    const a = +x1, b = x2 === '' ? a : +x2
-    if (!Number.isFinite(a) || !Number.isFinite(b)) return st.fail('Enter x₁ (and x₂) in axis units')
+    const a = decimal(x1), b = mk === 'intensity' || mk === 'quality' ? a : decimal(x2), c = decimal(cal)
+    const problem = metricProblem(m.axis, mk, a, b)
+    if (problem) return st.fail(problem)
+    if (!Number.isFinite(c)) return st.fail('Enter the calibration factor as a number (1 = none)')
     let v = metric(m, mk, a, b)
-    const c = +cal
-    if (Number.isFinite(c) && c !== 1) v = v.map(x => x * c)
+    if (c !== 1) v = v.map(x => x * c)
     if (norm) v = normalize01(v)
-    const label = METRICS.find(q => q[0] === mk)![1].split(' ')[0]
-    const where = ['intensity'].includes(mk) ? `${a}` : ['ratio', 'logratio'].includes(mk) ? `${a}/${b}` : `${Math.min(a, b)}–${Math.max(a, b)}`
-    addLayer(newLayer(`${label} ${where}${c !== 1 ? ` ×${c}` : ''}${norm ? ' (0–1)' : ''}`, v, METRICS.find(q => q[0] === mk)![2]))
+    const label = mk === 'ratio' ? 'Ratio' : mk === 'logratio' ? 'Log ratio' : METRICS.find(q => q[0] === mk)![1].split(' ')[0]
+    const where = mk === 'quality' ? '' : ['intensity'].includes(mk) ? `${a}` : ['ratio', 'logratio'].includes(mk) ? `${a}/${b}` : `${Math.min(a, b)}–${Math.max(a, b)}`
+    addLayer(newLayer(`${label}${where && ' ' + where}${c !== 1 ? ` ×${c}` : ''}${norm ? ' (0–1)' : ''}`, v, METRICS.find(q => q[0] === mk)![2]))
   }
   const doCalc = () => {
     const A = ms.layers.find(l => l.id === calcA), B = ms.layers.find(l => l.id === calcB)
@@ -276,7 +279,9 @@ export default function MapPanel() {
     try {
       const mask = ms.mask?.on ? ms.layers.find(l => l.id === ms.mask!.layer) : null
       const keep = mask ? makeMask(mask.values, ms.mask!.lo, ms.mask!.hi) : null
-      const a = +x1 || m.axis[0], b = +x2 || m.axis[m.axis.length - 1]
+      const a = x1.trim() === '' ? m.axis[0] : decimal(x1), b = x2.trim() === '' ? m.axis[m.axis.length - 1] : decimal(x2)
+      const problem = metricProblem(m.axis, 'area', a, b)
+      if (problem) return st.fail(problem)
       const r = classify(m, k, a, b, keep)
       addLayer(newLayer(`Classes (k=${k})`, r.labels, `k-means on ${Math.min(a, b)}–${Math.max(a, b)}`))
       r.means.forEach((mean, i) => mean.n && st.addSpectrum(`${m.name} class ${i + 1} mean (${mean.n} px)`, mean.x, mean.y, m.technique))
@@ -318,6 +323,9 @@ export default function MapPanel() {
           </select>
         )}
         <p className="text-[11px] text-slate-500">Spectral maps load as {TECH[st.technique].label}. A value grid or image of the same size is added as a layer (element maps from EPMA, EDS, LA-ICP-MS…).</p>
+        {ms.undo && <p role="status" className="flex items-center gap-2 rounded-md bg-amber-50 p-1.5 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+          <span className="min-w-0 flex-1 break-words">{ms.undo.why}</span>
+          <button className="btn shrink-0" onClick={() => { const { why, ...before } = ms.undo!; ms.set({ ...before, undo: null, preview: null, clicks: [] }) }}>Undo</button></p>}
         {m && <p className="text-[11px] text-slate-600 dark:text-slate-300">{m.name}: {m.nx} × {m.ny} pixels{m.axis ? `, ${m.axis.length} points ${m.axis[0].toFixed(0)}–${m.axis[m.axis.length - 1].toFixed(0)}` : ', values only'}</p>}
       </div>
 
@@ -333,7 +341,9 @@ export default function MapPanel() {
       )}
 
       {m?.axis && m.technique === 'ftir' && (
-        <Water onFactor={(k, [a, b]) => addLayer(newLayer(`H₂O ppm ${Math.min(a, b)}–${Math.max(a, b)}`, metric(m, 'area', a, b).map(v => v * k), `integrated absorbance × ${k.toPrecision(4)} ppm per cm⁻²`))} />
+        <Water onFactor={(k, [a, b]) => Math.min(a, b) < Math.min(m.axis![0], m.axis![m.axis!.length - 1]) || Math.max(a, b) > Math.max(m.axis![0], m.axis![m.axis!.length - 1])
+          ? st.fail('The map does not cover the whole band, so no H₂O map was made')
+          : addLayer(newLayer(`H₂O ppm ${Math.min(a, b)}–${Math.max(a, b)}`, metric(m, 'area', a, b).map(v => v * k), `integrated absorbance × ${k.toPrecision(4)} ppm per cm⁻²`))} />
       )}
 
       {ms.layers.length > 0 && (
@@ -341,10 +351,12 @@ export default function MapPanel() {
           <div className="label">Maps ({ms.layers.length})</div>
           {ms.layers.map(l => (
             <div key={l.id} className={`flex items-center gap-1 rounded px-1 ${l.id === ms.active ? 'bg-teal-500/10' : ''}`}>
-              <input type="radio" checked={l.id === ms.active} onChange={() => ms.set({ active: l.id })} />
-              <span className="flex-1 truncate" title={l.note}>{l.name}</span>
-              <button className="text-[11px] text-slate-500 hover:text-teal-500" onClick={() => csv(l)}>csv</button>
-              <button className="text-slate-400 hover:text-rose-500" title="Remove" onClick={() => { const rest = ms.layers.filter(x => x.id !== l.id); ms.set({ layers: rest, active: rest[0]?.id ?? null, mask: ms.mask?.layer === l.id ? null : ms.mask }) }}><XIcon className="h-3 w-3" /></button>
+              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1">
+                <input type="radio" name="map-layer" checked={l.id === ms.active} onChange={() => ms.set({ active: l.id })} />
+                <span className="truncate" title={l.note}>{l.name}</span>
+              </label>
+              <button className="text-[11px] text-slate-500 hover:text-teal-500" aria-label={`Save ${l.name} as CSV`} onClick={() => csv(l)}>csv</button>
+              <button className="text-slate-400 hover:text-rose-500" title="Remove" aria-label={`Remove ${l.name}`} onClick={() => { const rest = ms.layers.filter(x => x.id !== l.id); ms.set({ undo: keepForUndo(`Removed “${l.name}”.`), layers: rest, active: rest[0]?.id ?? null, mask: ms.mask?.layer === l.id ? null : ms.mask }) }}><XIcon className="h-3 w-3" /></button>
             </div>
           ))}
           {stats && <p className="text-[11px] text-slate-500">{stats.n} px · mean {stats.mean.toPrecision(4)} · range {stats.min.toPrecision(4)}–{stats.max.toPrecision(4)}</p>}

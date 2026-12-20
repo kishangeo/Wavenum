@@ -27,7 +27,7 @@
     "file": "calcite_ftir_descending.jdx",
     "technique": "ftir",
     "title": "Calcite FTIR (JCAMP-DX)",
-    "learn": "JCAMP-DX absorbance spectrum stored from 4000 to 400 cm⁻¹; the FTIR axis is shown reversed."
+    "learn": "JCAMP-DX absorbance spectrum stored from 4000 to 400 cm⁻¹; the FTIR axis is shown reversed. Synthetic, with the band positions of an ATR spectrum (1394, 872, 712 cm⁻¹): Identify finds calcite."
   },
   {
     "file": "quartz_powder_xrd.xy",

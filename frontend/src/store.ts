@@ -75,6 +75,11 @@ export function newStep(type: StepType, x: number[], enabled = true): Step {
   return { id: uid(), type, enabled, params: params[type] }
 }
 
+/** Steps from a file: unknown ones are refused (null), settings the file lacks get their defaults. */
+export const readSteps = (steps: any, x: number[]): Step[] | null =>
+  Array.isArray(steps) && steps.every(s => s?.type in STEP_LABEL && s.params && typeof s.params === 'object')
+    ? steps.map(s => { const d = newStep(s.type, x, s.enabled !== false); return { ...d, params: { ...d.params, ...s.params } } }) : null
+
 export const defaultPipeline = (x: number[]): Step[] =>
   (['crop', 'despike', 'baseline', 'smooth', 'normalize'] as StepType[]).map(t => newStep(t, x, false))
 
@@ -312,10 +317,9 @@ export const useStore = create<State>((set, get) => {
       const nums = (a: any) => Array.isArray(a) && a.length > 1 && a.every(Number.isFinite)
       const spectra: Spectrum[] = o.spectra.map((s: any, i: number) => {
         if (!nums(s?.x) || !nums(s.y) || s.x.length !== s.y.length) throw new Error(`The session file is damaged (spectrum ${i + 1} has no usable data); nothing was changed`)
-        const steps = Array.isArray(s.pipeline) && s.pipeline.every((p: any) => p?.type in STEP_LABEL && p.params)
         const fit = Array.isArray(s.fit?.table) && Array.isArray(s.fit.components) && nums(s.fit.x) ? s.fit : undefined
         return { ...s, id: uid(), name: String(s.name ?? `Spectrum ${i + 1}`), color: s.color ?? COLORS[i % COLORS.length], visible: s.visible !== false,
-          technique: s.technique in TECH ? s.technique : 'raman', pipeline: steps ? s.pipeline : defaultPipeline(s.x),
+          technique: s.technique in TECH ? s.technique : 'raman', pipeline: readSteps(s.pipeline, s.x) ?? defaultPipeline(s.x),
           peaks: Array.isArray(s.peaks) ? s.peaks : [], proc: undefined, fit }
       })
       const before = get()
@@ -354,6 +358,20 @@ export const csvHead = (what: string) => `# Wavenum ${__APP_VERSION__}, ${what}`
 
 /** A number for a data export: 10 significant digits, which drops float noise such as 0.30000000000000004. */
 export const num = (v: number) => (Number.isFinite(v) ? String(+v.toPrecision(10)) : '')
+
+/** A number typed in a text box: decimal commas and the typographic minus count too; NaN when empty or not a number. */
+export const decimal = (s: string) => (s.trim() === '' ? NaN : +s.trim().replace(',', '.').replace('−', '-'))
+
+/** Fit region from its two boxes (blank = open end). High to low, as FTIR axes run, is fine. */
+export function fitRange([a, b]: [string, string]) {
+  const [xmin, xmax] = [a, b].map((s, i) => {
+    if (s.trim() === '') return null
+    const v = decimal(s)
+    if (!Number.isFinite(v)) throw new Error(`The fit region ${i ? 'max' : 'min'} “${s}” is not a number`)
+    return v
+  })
+  return xmin !== null && xmax !== null && xmin > xmax ? { xmin: xmax, xmax: xmin } : { xmin, xmax }
+}
 
 export const parseJson = (text: string) => {
   try { return JSON.parse(text) } catch { throw new Error('The file is damaged or incomplete (not valid JSON)') }

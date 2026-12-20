@@ -4,7 +4,7 @@
 import { NumField } from './NumField'
 import Plotly from 'plotly.js-cartesian-dist-min'
 import { useEffect, useRef, useState } from 'react'
-import { api, csvHead, dataOf, download, num, inTauri, pressable, useStore, type Fit, type FitRow, type Spectrum } from './store'
+import { fitRange, api, csvHead, dataOf, download, num, inTauri, pressable, useStore, type Fit, type FitRow, type Spectrum } from './store'
 
 type Mc = { best: Fit; runs: { r2: number; table: FitRow[] }[]; centers: number[]; max_shift: number }
 const PARAMS = [['center', 'Position'], ['fwhm', 'FWHM'], ['area', 'Area'], ['height', 'Height']] as const
@@ -44,7 +44,7 @@ export default function McFit({ a, profile, range }: { a: Spectrum; profile: str
     try {
       const d = dataOf(a)
       const body = { x: d.x, y: d.y, centers: a.peaks.map(p => p.x), profile, max_shift: shift,
-        xmin: range[0] === '' ? null : +range[0], xmax: range[1] === '' ? null : +range[1] }
+        ...fitRange(range) }
       // each request stops after `budget` seconds and returns the runs it finished; ask again until all are done
       const batch = inTauri ? runs : Math.ceil(runs / 3)
       const got: Mc[] = []

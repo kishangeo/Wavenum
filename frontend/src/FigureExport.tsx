@@ -1,6 +1,6 @@
 // Figure export dialog shared by the spectrum, PCA and map plots. Author: Kishan Tiwari
 import { NumField } from './NumField'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FORMATS, exportFigure } from './exporter'
 import { ChevronDown } from './icons'
 import { useStore } from './store'
@@ -8,15 +8,30 @@ import { useStore } from './store'
 const PRESETS: [string, number, number][] = [['Single column (85 mm)', 85, 60], ['1.5 column (120 mm)', 120, 80], ['Double column (180 mm)', 180, 110], ['Slide 16:9 (254 mm)', 254, 143]]
 const DPIS = [150, 300, 600, 1200]
 
+export function usePopover() {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {  // close on Escape or a click outside, like a native menu
+    if (!open) return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    const down = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    addEventListener('keydown', key); addEventListener('pointerdown', down)
+    return () => { removeEventListener('keydown', key); removeEventListener('pointerdown', down) }
+  }, [open])
+  return { open, setOpen, box }
+}
+
 /** `figure(print)` returns the Plotly data and layout; print = true asks for the white publication theme. */
 export default function FigureExport({ figure, filename }: { figure: (print: boolean) => { data: any[]; layout: any }; filename: string }) {
   const st = useStore()
-  const [open, setOpen] = useState(false)
+  const { open, setOpen, box } = usePopover()
   const [busy, setBusy] = useState(false)
   const f = st.fig
   const setFig = (p: Partial<typeof f>) => st.set({ fig: { ...f, ...p } })
   const vector = FORMATS.find(x => x.id === f.format)?.vector
   const px = (mm: number) => Math.round((mm / 25.4) * f.dpi)
+
+  const tooBig = !vector && px(f.widthMm) * px(f.heightMm) > 268e6 // largest canvas a browser draws
 
   const go = async () => {
     setBusy(true)
@@ -31,7 +46,7 @@ export default function FigureExport({ figure, filename }: { figure: (print: boo
     </label>
   )
   return (
-    <div className="relative">
+    <div className="relative" ref={box}>
       <button className="btn btn-plain" onClick={() => setOpen(o => !o)}>Figure export <ChevronDown className="h-3 w-3" /></button>
       {open && (
         <div className="card absolute right-0 z-30 mt-1 w-72 space-y-1.5 max-xl:fixed max-xl:left-2 max-xl:right-auto max-xl:top-28 max-xl:w-[min(24rem,calc(100vw-1rem))] max-xl:max-h-[70vh] max-xl:overflow-y-auto text-xs shadow-lg">
@@ -54,6 +69,7 @@ export default function FigureExport({ figure, filename }: { figure: (print: boo
           {num('widthMm', 'Width (mm)')}{num('heightMm', 'Height (mm)')}
           <p className="text-[11px] text-slate-500">
             {vector ? 'Vector output: scales to any size.' : `${px(f.widthMm)} × ${px(f.heightMm)} pixels at ${f.dpi} DPI.`}
+            {tooBig && <span role="alert" className="text-rose-600 dark:text-rose-400"> Too large to draw: lower the size or the resolution, or use PDF or SVG.</span>}
             {f.format === 'eps' && ' EPS holds a lossless image at this resolution; use PDF or SVG for vector artwork.'}
           </p>
           <label className="flex items-center justify-between gap-2">Font
@@ -69,7 +85,7 @@ export default function FigureExport({ figure, filename }: { figure: (print: boo
           </label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={f.legend} onChange={e => setFig({ legend: e.target.checked })} /> Legend</label>
           <p className="text-[11px] text-slate-500">Exports exactly the curves shown on the plot (see Curves).</p>
-          <button className="btn btn-primary w-full" disabled={busy} onClick={go}>{busy ? 'Exporting…' : `Export ${FORMATS.find(x => x.id === f.format)?.label.split(' ')[0]}`}</button>
+          <button className="btn btn-primary w-full" disabled={busy || tooBig} onClick={go}>{busy ? 'Exporting…' : `Export ${FORMATS.find(x => x.id === f.format)?.label.split(' ')[0]}`}</button>
         </div>
       )}
     </div>

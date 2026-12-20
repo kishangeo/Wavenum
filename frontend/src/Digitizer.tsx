@@ -4,7 +4,7 @@ import type React from 'react'
 import { useEffect, useRef } from 'react'
 import { CheckIcon, CircleIcon } from './icons'
 import { create } from 'zustand'
-import { useStore } from './store'
+import { TECH, decimal, useStore } from './store'
 
 const NAMES = ['Xmin', 'Xmax', 'Ymin', 'Ymax'] as const
 type D = {
@@ -122,8 +122,15 @@ export default function DigitizerPanel() {
     if (d.img && d.pts.length === 4 && d.color) d.set({ curve: trace(d.img, d.pts, d.color, d.tol) })
   }, [d.img, d.pts, d.color, d.tol])
 
-  const v = d.vals.map(Number)
-  const ready = d.curve.length > 5 && d.vals.every(s => s !== '' && Number.isFinite(+s)) && v[0] !== v[1] && v[2] !== v[3]
+  const v = d.vals.map(decimal)
+  // the first thing that still stands in the way, shown under the button
+  const missing = !d.img ? '' : d.pts.length < 4 ? `Click the ${NAMES[d.pts.length]} point on the image.`
+    : Math.abs(d.pts[0][0] - d.pts[1][0]) < 1 ? 'Xmin and Xmax are at the same place along x: reset the points and click them again.'
+      : Math.abs(d.pts[2][1] - d.pts[3][1]) < 1 ? 'Ymin and Ymax are at the same height: reset the points and click them again.'
+        : v.some(n => !Number.isFinite(n)) ? `Type the ${NAMES[v.findIndex(n => !Number.isFinite(n))]} value as a number.`
+          : v[0] === v[1] ? 'Xmin and Xmax have the same value.' : v[2] === v[3] ? 'Ymin and Ymax have the same value.'
+            : !d.color ? 'Click the curve to pick its colour.' : d.curve.length <= 5 ? 'Too few points traced: raise the colour tolerance or click the curve again.' : ''
+  const ready = !!d.img && !missing
   const send = () => {
     const [p0, p1, p2, p3] = d.pts
     const xs = d.curve.map(([px]) => v[0] + ((px - p0[0]) / (p1[0] - p0[0])) * (v[1] - v[0]))
@@ -164,7 +171,8 @@ export default function DigitizerPanel() {
         <label className="block">Colour tolerance: {d.tol}
           <input type="range" className="slider w-full" style={{ '--p': `${((d.tol) - (5)) / ((200) - (5)) * 100}%` } as React.CSSProperties} min={5} max={200} value={d.tol} onChange={e => d.set({ tol: +e.target.value })} />
         </label>
-        <button className="btn btn-primary w-full" disabled={!ready} onClick={send}>Send to workspace</button>
+        <button className="btn btn-primary w-full" disabled={!ready} onClick={send}>Send to workspace as {TECH[st.technique].label}</button>
+        {missing && <p role="status" className="text-slate-500">{missing}</p>}
       </div>
     </div>
   )

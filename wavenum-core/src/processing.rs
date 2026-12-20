@@ -254,6 +254,9 @@ pub fn convert(x: Vec<f64>, y: Vec<f64>, p: &Map<String, Value>) -> (Vec<f64>, V
         }
         m @ ("nm2shift" | "nm2wn") => {
             let laser = num(p, "laser", 532.0);
+            if m == "nm2shift" && !(laser > 0.0) {
+                return (x, y); // wavelength still being typed
+            }
             let (mut nx, mut ny) = (Vec::new(), Vec::new());
             for (a, b) in x.iter().zip(&y) {
                 if *a > 0.0 {
@@ -268,7 +271,7 @@ pub fn convert(x: Vec<f64>, y: Vec<f64>, p: &Map<String, Value>) -> (Vec<f64>, V
 }
 
 pub fn resample(x: Vec<f64>, y: Vec<f64>, step: f64) -> (Vec<f64>, Vec<f64>) {
-    if step <= 0.0 || x.len() < 2 || (x[x.len() - 1] - x[0]) / step > 2_000_000.0 {
+    if step <= 0.0 || x.len() < 2 || step > x[x.len() - 1] - x[0] || (x[x.len() - 1] - x[0]) / step > 2_000_000.0 {
         return (x, y);
     }
     let nx = crate::util::arange(x[0], x[x.len() - 1] + step / 2.0, step);
@@ -287,6 +290,7 @@ pub fn run_pipeline(x: &[f64], y: &[f64], steps: &[Step]) -> Res<Processed> {
         match s.kind.as_str() {
             "crop" => (x, y) = crop(x, y, p),
             "despike" => y = despike(&y, num(p, "threshold", 7.0), num(p, "width", 3.0) as usize),
+            "baseline" if y.len() < 5 => {} // too short to tell a background from the signal
             "baseline" => {
                 let b = baseline(&x, &y, p);
                 let corrected: Vec<f64> = y.iter().zip(&b).map(|(a, c)| a - c).collect();
@@ -359,5 +363,10 @@ mod tests {
         assert_eq!(r.x.len(), 9);
         assert_eq!(r.x[0], 2.0);
         assert_eq!(r.y[3], 1.5);
+        // impossible settings leave the data alone
+        for s in [json!([{"type": "convert", "params": {"mode": "nm2shift", "laser": 0}}]), json!([{"type": "resample", "params": {"step": 5000}}]), json!([{"type": "baseline", "params": {}}])] {
+            let r = run_pipeline(&[1.0, 2.0, 4.0], &[3.0, 1.0, 2.0], &steps(s)).unwrap();
+            assert_eq!((r.x, r.y), (vec![1.0, 2.0, 4.0], vec![3.0, 1.0, 2.0]));
+        }
     }
 }

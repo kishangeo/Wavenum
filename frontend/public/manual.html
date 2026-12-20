@@ -225,9 +225,10 @@ x axis and fit the bands following each paper's protocol; raw maxima are not acc
 
 <h2 id="id">11. Mineral identification</h2>
 <ol>
-  <li>Select the libraries to search (all are selected by default).</li>
+  <li>Select the libraries to search (the mineral libraries are ticked by default; pigments, polymers, organics and other materials are not).</li>
   <li>Adjust the score weights if needed: cosine similarity (overall shape), Pearson correlation and peak matching with a shift
   tolerance (default 8 cm⁻¹ for Raman and FTIR).</li>
+  <li><b>FTIR: ATR or transmission.</b> The RRUFF infrared references are ATR spectra. Strong bands lie higher in transmission (KBr) spectra, e.g. calcite 1420 instead of 1394 cm⁻¹, so a KBr spectrum of calcite can match dolomite better. For transmission spectra also tick the Kimmel Center library, which has KBr spectra, and compare the weaker bands.</li>
   <li>Click <span class="ui">Identify</span>. The search copy of the spectrum is baseline-corrected automatically, so raw spectra can be searched.</li>
   <li>Click a match to show the mirror plot (sample above, reference below) and its source and citation.</li>
 </ol>
@@ -298,7 +299,7 @@ as a figure.</p>
   <tr><td>Renishaw <code>.wdf</code></td><td>Maps, line scans and depth scans. Line and depth scans are shown as a strip along the scan.</td></tr>
 </table>
 <p>A value grid or image with the same size as the loaded spectral map is added as a <em>layer</em> of the same area, so element maps
-from EPMA, EDS or LA-ICP-MS can be compared pixel by pixel. Try <span class="ui">Open an example map…</span>: a 40 × 30 pixel Raman map of a
+from EPMA, EDS or LA-ICP-MS can be compared pixel by pixel. One of a different size opens as a new map. <span class="ui">Undo</span> brings back the last map or layer that was replaced or removed. Try <span class="ui">Open an example map…</span>: a 40 × 30 pixel Raman map of a
 quartz grain with a hematite inclusion in calcite, with matching SiO₂, CaO and Fe₂O₃ maps.</p>
 <h3>Map types</h3>
 <table>
@@ -310,8 +311,8 @@ quartz grain with a hematite inclusion in calcite, with matching SiO₂, CaO and
   <tr><td>Quality</td><td>Signal quality index (0–100) from the noise of the spectrum.</td></tr>
   <tr><td>Total intensity</td><td>Added automatically on loading.</td></tr>
 </table>
-<p>Every type can be multiplied by a calibration factor C and rescaled to 0–1. Colour scales, log scale and 2–98 % clipping
-are set per layer.</p>
+<p>Every type can be multiplied by a calibration factor C and rescaled to 0–1. The colour scale, log scale and 2–98 % clipping
+apply to whichever layer is shown.</p>
 <h3>Tools</h3>
 <ul>
   <li><span class="ui">Click modes</span>: pixel spectrum, region mean (two corners) and line profile (two ends). Spectra can be sent to the workspace; profiles saved as CSV.</li>
@@ -328,7 +329,7 @@ are set per layer.</p>
   <li>Click the four calibration points in order (two on the x axis, two on the y axis) and type their values.</li>
   <li>Click the curve to pick its colour and adjust the colour tolerance: for every pixel column between the x calibration points
   Wavenum takes the mean position of pixels close to that colour.</li>
-  <li>Check the trace, then <span class="ui">Send to workspace</span>. <span class="ui">Reset points</span> starts again.</li>
+  <li>Check the trace, then <span class="ui">Send to workspace</span>: it is added as the technique selected in the header, which the button names. <span class="ui">Reset points</span> starts again.</li>
 </ol>
 <p>The digitizer assumes linear axes. Accuracy depends on the image resolution; check positions against the original values.</p>
 

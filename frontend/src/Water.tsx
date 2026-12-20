@@ -63,7 +63,9 @@ export default function Water({ spectrum, fitAreas, onFactor }: Props) {
   const [win, setWin] = useState<[number, number]>([3000, 3800])
   const c = CALIBRATIONS.find(k => k.id === cal)!
   const pick = (id: string) => { const k = CALIBRATIONS.find(q => q.id === id)!; setCal(id); setRho(k.rho); if (id === 'user') setEps(k.eps) }
-  const b = spectrum ? band(spectrum.x, spectrum.y, win[0], win[1]) : null
+  // a band the spectrum does not reach would be integrated over the part that is there: no number then
+  const sx = spectrum?.x, short = !!sx && (Math.min(...win) < sx[0] || Math.max(...win) > sx[sx.length - 1])
+  const b = spectrum && !short ? band(spectrum.x, spectrum.y, win[0], win[1]) : null
   const nu = b?.nu ?? (win[0] + win[1]) / 2
   const e = cal === 'lr97' ? epsLR97(nu) : cal === 'user' ? eps : c.eps
   const k = ppmFactor(t, rho, e, ORIENT[orient].f)
@@ -92,6 +94,7 @@ export default function Water({ spectrum, fitAreas, onFactor }: Props) {
         {ORIENT.map((o, i) => <option key={i} value={i}>{o.name}</option>)}
       </select>
       {cal === 'lr97' && <p className="text-[11px] text-slate-500">ε = 246.6 (3753 − ν̄) with ν̄ = {nu.toFixed(0)} cm⁻¹ {spectrum ? '(absorbance-weighted mean of the band)' : '(window centre; use the band mean)'}.</p>}
+      {short && <p className="text-[11px] text-amber-700 dark:text-amber-400">The spectrum ({Math.round(sx![0])}–{Math.round(sx![sx!.length - 1])} cm⁻¹) does not cover the whole band, so no H₂O content is given.</p>}
       {b && ok && (
         <div className="space-y-0.5 text-xs tabular-nums">
           <div className="flex justify-between"><span>Integrated absorbance</span><span>{b.area.toFixed(2)} cm⁻²</span></div>
