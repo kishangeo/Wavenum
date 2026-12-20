@@ -190,7 +190,7 @@ type State = {
   addSpectrum: (name: string, x: number[], y: number[], technique?: Technique) => void
   patch: (id: string, p: Partial<Spectrum>) => void
   remove: (id: string) => void
-  replaced?: { spectra: Spectrum[]; technique: Technique; activeId: string | null; fig: Fig; why: string } | null  // what was open before a session file or Remove all replaced it, for Undo
+  replaced?: { spectra: Spectrum[]; technique: Technique; activeId: string | null; fig: Fig; wl: number; why: string } | null  // what was open before a session file or Remove all replaced it, for Undo
   removed?: { s: Spectrum; i: number; active: boolean; steps: number } | null  // the last removed spectrum, kept briefly for Undo
   removeAll: () => void  // of the current technique
   restore: () => void
@@ -265,10 +265,10 @@ export const useStore = create<State>((set, get) => {
     }),
     removeAll: () => set(st => ({
       spectra: st.spectra.filter(s => s.technique !== st.technique), activeId: null, history: [], removed: null, matches: [], mixture: null, selMatch: null,
-      replaced: { spectra: st.spectra, technique: st.technique, activeId: st.activeId, fig: st.fig, why: `Removed ${count(st.spectra.filter(s => s.technique === st.technique).length)}` },
+      replaced: { spectra: st.spectra, technique: st.technique, activeId: st.activeId, fig: st.fig, wl: st.wl, why: `Removed ${count(st.spectra.filter(s => s.technique === st.technique).length)}` },
     })),
     restore: () => set(st => {
-      if (st.replaced) return { spectra: st.replaced.spectra, technique: st.replaced.technique, activeId: st.replaced.activeId, fig: st.replaced.fig, replaced: null, removed: null, history: [], matches: [], mixture: null, selMatch: null }
+      if (st.replaced) return { spectra: st.replaced.spectra, technique: st.replaced.technique, activeId: st.replaced.activeId, fig: st.replaced.fig, wl: st.replaced.wl, replaced: null, removed: null, history: [], matches: [], mixture: null, selMatch: null }
       const r = st.removed
       if (!r) return {}
       const spectra = [...st.spectra]
@@ -319,7 +319,7 @@ export const useStore = create<State>((set, get) => {
           peaks: Array.isArray(s.peaks) ? s.peaks : [], proc: undefined, fit }
       })
       const before = get()
-      const replaced = before.spectra.length ? { spectra: before.spectra, technique: before.technique, activeId: before.activeId, fig: before.fig, why: `The session replaced ${count(before.spectra.length)}` } : null
+      const replaced = before.spectra.length ? { spectra: before.spectra, technique: before.technique, activeId: before.activeId, fig: before.fig, wl: before.wl, why: `The session replaced ${count(before.spectra.length)}` } : null
       const technique: Technique = o.technique in TECH ? o.technique : 'raman'
       set({ spectra, technique, wl: TUBES.some(t => t[1] === o.wl) ? o.wl : get().wl, fig: { ...get().fig, ...Object.fromEntries(Object.entries(o.fig ?? {}).filter(([k]) => k in get().fig)) }, history: [], removed: null, replaced, matches: [], mixture: null, selMatch: null,
         activeId: spectra.find(s => s.technique === technique)?.id ?? null })
@@ -367,6 +367,9 @@ export function download(name: string, text: string, type = 'text/plain') {
   saveBlob(name, new Blob([type === 'text/csv' ? '\ufeff' + text : text], { type }))
 }
 
+/** Desktop: Windows leaves the keyboard outside the page after a file dialog, so shortcuts would need a click first. */
+export const refocus = () => { if (inTauri) import('@tauri-apps/api/webview').then(w => w.getCurrentWebview().setFocus()).catch(() => {}) }
+
 /** Save a file: a browser download on the website, a Save As dialog in the desktop app (its webview has no downloads). */
 export async function saveBlob(name: string, blob: Blob) {
   if (inTauri) {
@@ -374,7 +377,7 @@ export async function saveBlob(name: string, blob: Blob) {
       const { invoke } = await import('@tauri-apps/api/core')
       const path = await invoke<string>('save_file', new Uint8Array(await blob.arrayBuffer()), { headers: { 'x-name': encodeURIComponent(name) } })
       if (path) useStore.getState().set({ error: `Saved to ${path}` })
-    } catch (e) { useStore.getState().fail(e) }
+    } catch (e) { useStore.getState().fail(e) } finally { refocus() }
     return
   }
   const a = document.createElement('a')

@@ -10,7 +10,7 @@ import Peaks from './Peaks'
 import Plot from './Plot'
 import Preprocess from './Preprocess'
 import Sidebar from './Sidebar'
-import { TECH, api, inTauri, isTyping, saveSessionFile, useStore, type Technique } from './store'
+import { TECH, api, inTauri, isTyping, refocus, saveSessionFile, useStore, type Technique } from './store'
 
 declare const __APP_VERSION__: string
 const TITLE = document.title
@@ -49,6 +49,13 @@ export default function App() {
     document.title = activeName ? `${activeName} · Wavenum` : TITLE
     if (inTauri) import('@tauri-apps/api/window').then(w => w.getCurrentWindow().setTitle(activeName ? `${activeName} · Wavenum` : 'Wavenum')).catch(() => {})
   }, [activeName])
+  useEffect(() => {
+    if (!inTauri) return
+    const f = (e: Event) => { if ((e.target as HTMLInputElement).type === 'file') refocus() }
+    const types = ['change', 'cancel'] as const
+    types.forEach(t => document.addEventListener(t, f, true))
+    return () => types.forEach(t => document.removeEventListener(t, f, true))
+  }, [])
   const themeClick = () => { const d = !st.dark; st.set({ dark: d }); try { localStorage.setItem('wavenum-theme', d ? 'dark' : 'light') } catch { /* storage blocked */ } }
   useEffect(() => {
     // Ctrl+O opens spectra. Ctrl+Z (Cmd+Z): bring back a removed spectrum, else undo the last processing change; text fields keep their own undo
