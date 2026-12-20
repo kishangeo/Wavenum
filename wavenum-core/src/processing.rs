@@ -237,8 +237,18 @@ pub fn derivative(x: &[f64], y: &[f64], p: &Map<String, Value>) -> Vec<f64> {
         return y.to_vec();
     }
     let poly = (num(p, "poly", 3.0) as usize).max(order + 1).min(w - 1);
-    let delta = median(&diff(x));
-    savgol(y, w, poly, order, if delta != 0.0 && delta.is_finite() { delta } else { 1.0 })
+    // chain rule, so the result is right on unevenly spaced axes too (grating spectrometers, nm -> Raman shift)
+    let x1 = savgol(x, w, poly, 1, 1.0);
+    if x1.iter().any(|v| !(*v > 0.0)) {  // repeated x values
+        let delta = median(&diff(x));
+        return savgol(y, w, poly, order, if delta != 0.0 && delta.is_finite() { delta } else { 1.0 });
+    }
+    let y1 = savgol(y, w, poly, 1, 1.0);
+    if order == 1 {
+        return y1.iter().zip(&x1).map(|(a, b)| a / b).collect();
+    }
+    let (x2, y2) = (savgol(x, w, poly, 2, 1.0), savgol(y, w, poly, 2, 1.0));
+    (0..n).map(|i| (y2[i] * x1[i] - y1[i] * x2[i]) / x1[i].powi(3)).collect()
 }
 
 pub fn convert(x: Vec<f64>, y: Vec<f64>, p: &Map<String, Value>) -> (Vec<f64>, Vec<f64>) {
@@ -274,7 +284,7 @@ pub fn resample(x: Vec<f64>, y: Vec<f64>, step: f64) -> (Vec<f64>, Vec<f64>) {
     if step <= 0.0 || x.len() < 2 || step > x[x.len() - 1] - x[0] || (x[x.len() - 1] - x[0]) / step > 2_000_000.0 {
         return (x, y);
     }
-    let nx = crate::util::arange(x[0], x[x.len() - 1] + step / 2.0, step);
+    let nx = crate::util::arange(x[0], x[x.len() - 1] + step * 1e-6, step);
     let ny = crate::util::interp(&nx, &x, &y);
     (nx, ny)
 }
@@ -355,6 +365,11 @@ mod tests {
         let sq: Vec<f64> = xs.iter().map(|x| x * x).collect();
         let d = run_pipeline(&xs, &sq, &steps(json!([{"type": "derivative", "params": {"order": 1, "window": 7}}]))).unwrap();
         assert!((d.y[100] - 2.0 * xs[100]).abs() < 1e-6);
+        let xu: Vec<f64> = (0..400).map(|i| if i < 200 { 100.0 + i as f64 / 2.0 } else { 202.0 + (i - 200) as f64 * 2.0 }).collect();
+        for (order, want) in [(1, 800.0), (2, 2.0)] {
+            let d = run_pipeline(&xu, &xu.iter().map(|x| x * x).collect::<Vec<_>>(), &steps(json!([{"type": "derivative", "params": {"order": order, "window": 7}}]))).unwrap();
+            assert!((crate::util::interp(&[400.0], &d.x, &d.y)[0] - want).abs() < 1e-6 * want);
+        }
         let a = run_pipeline(&xs, &vec![10.0; 201], &steps(json!([{"type": "convert", "params": {"mode": "t2a"}}]))).unwrap();
         assert!((a.y[0] - 1.0).abs() < 1e-9);
         let s = run_pipeline(&[532.0, 550.0, 600.0], &[1.0, 2.0, 3.0], &steps(json!([{"type": "convert", "params": {"mode": "nm2shift", "laser": 532}}]))).unwrap();

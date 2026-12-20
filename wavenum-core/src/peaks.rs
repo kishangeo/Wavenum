@@ -150,7 +150,7 @@ pub fn find(x: &[f64], y: &[f64], prominence: f64, height: f64, distance: f64) -
     let d = round_half_even(distance / step).max(1.0) as usize;
     let f = find_peaks(y, Some(lo + height * rng), Some(d), Some(prominence * rng));
     let w = widths(y, &f);
-    f.idx.iter().zip(w).map(|(&i, wi)| PeakOut { x: x[i], y: y[i], fwhm: wi * step }).collect()
+    f.idx.iter().zip(w).map(|(&i, wi)| PeakOut { x: x[i], y: y[i], fwhm: wi * (x[i + 1] - x[i - 1]) / 2.0 }).collect()
 }
 
 // ------------------------------------------------------------------ profiles

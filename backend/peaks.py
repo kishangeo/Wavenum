@@ -22,7 +22,7 @@ def find(x, y, prominence=0.05, height=0.0, distance=10.0):
     step = float(np.median(np.abs(np.diff(x)))) or 1.0
     idx, _ = find_peaks(y, prominence=prominence * rng, height=y.min() + height * rng,
                         distance=max(1, round(distance / step)))
-    w = peak_widths(y, idx, rel_height=0.5)[0] * step
+    w = peak_widths(y, idx, rel_height=0.5)[0] * (x[idx + 1] - x[idx - 1]) / 2  # the spacing at the peak: axes can be uneven
     return [dict(x=float(x[i]), y=float(y[i]), fwhm=float(wi)) for i, wi in zip(idx, w)]
 
 

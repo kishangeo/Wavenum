@@ -17,6 +17,16 @@ pub struct Table {
     /// Files holding many spectra on different x grids (specDB) fill this instead of columns / data.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub spectra: Vec<Named>,
+    /// What the file holds that was not opened (further sheets or spectra).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+fn first_of(mut t: Table, n: usize, more: &str) -> Table {
+    if n > 1 {
+        t.note = Some(format!("This file holds {n} spectra; the first one was opened.{more}"));
+    }
+    t
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -37,7 +47,7 @@ fn xy(x: Vec<f64>, y: Vec<f64>, xn: &str, yn: &str) -> Res<Table> {
     if xs.len() < 3 {
         return Err("No usable data points in file".into());
     }
-    Ok(Table { columns: vec![xn.into(), yn.into()], data: vec![xs, ys], spectra: vec![] })
+    Ok(Table { columns: vec![xn.into(), yn.into()], data: vec![xs, ys], spectra: vec![], note: None })
 }
 
 fn linspace(a: f64, b: f64, n: usize) -> Vec<f64> {
@@ -142,28 +152,78 @@ pub fn parse_table(rows: &[Vec<String>]) -> Res<Table> {
     if !named && names.len() == columns.len() {
         columns = names; // doubled separators in the data but not in the header
     }
-    Ok(Table { columns, data, spectra: vec![] })
+    Ok(Table { columns, data, spectra: vec![], note: None })
 }
 
 pub fn parse_text(text: &str) -> Res<Table> {
     let text = text.trim_start_matches('\u{feff}');
-    // decimal commas: ';' or tab separated numbers using ',' and no '.'
-    let fixed;
-    let text = if !text.contains('.') && text.contains(',') && (text.contains(';') || text.contains('\t')) {
-        fixed = text.replace(',', ".");
-        fixed.as_str()
-    } else {
-        text
-    };
-    let rows: Vec<Vec<String>> = text.lines().map(tokens).collect();
+    let text = text.replace('"', "");
+    // decimal commas, told from the number rows themselves: a full stop in a header line says nothing
+    let any = text.lines().any(comma_row);
+    let rows: Vec<Vec<String>> = text
+        .lines()
+        .map(|l| {
+            if any && comma_row(l) {
+                tokens(&l.replace(',', "."))
+            } else if any && l.contains([';', '\t']) {
+                let parts: Vec<&str> = l.split(',').enumerate().map(|(i, t)| if i > 0 { t.trim_start_matches(' ') } else { t }).collect();
+                tokens(&parts.join(" "))
+            } else {
+                tokens(l)
+            }
+        })
+        .collect();
     parse_table(&rows)
 }
 
+/// "100,5;1,0": numbers separated by ';' or tab, at least one of them with a decimal comma.
+fn comma_row(l: &str) -> bool {
+    let cells: Vec<&str> = l.split([';', '\t']).map(str::trim).filter(|t| !t.is_empty()).collect();
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let signless = |s: &str| s.strip_prefix(['-', '+']).unwrap_or(s).to_string();
+    let number = |t: &str| {
+        let t = signless(t);
+        let (m, e) = t.split_once(['e', 'E']).map_or((t.as_str(), None), |(m, e)| (m, Some(e)));
+        e.map_or(true, |e| digits(&signless(e))) && m.split_once(',').map_or(digits(m), |(a, b)| digits(a) && digits(b))
+    };
+    cells.len() > 1 && l.contains(',') && cells.iter().all(|t| number(t))
+}
+
+/// UTF-16 (with its byte-order mark, e.g. Excel's "Unicode text"), UTF-8, else Latin-1.
+fn decode(raw: &[u8]) -> String {
+    let wide = |f: fn([u8; 2]) -> u16| String::from_utf16_lossy(&raw[2..].chunks_exact(2).map(|c| f([c[0], c[1]])).collect::<Vec<_>>());
+    match raw {
+        [0xff, 0xfe, ..] => wide(u16::from_le_bytes),
+        [0xfe, 0xff, ..] => wide(u16::from_be_bytes),
+        _ => std::str::from_utf8(raw).map_or_else(|_| raw.iter().map(|&b| b as char).collect(), String::from),
+    }
+}
+
 fn parse_excel(raw: &[u8]) -> Res<Table> {
-    use calamine::{open_workbook_auto_from_rs, Data, Reader};
+    use calamine::{open_workbook_auto_from_rs, Reader};
     let mut wb = open_workbook_auto_from_rs(std::io::Cursor::new(raw.to_vec())).map_err(|e| format!("Could not read workbook: {e}"))?;
-    let sheet = wb.sheet_names().first().cloned().ok_or("Workbook has no sheets")?;
-    let range = wb.worksheet_range(&sheet).map_err(|e| e.to_string())?;
+    // the first sheet with columns of numbers; a note says so when there are others
+    let (mut found, mut first, mut err) = (Vec::new(), None, None);
+    for sheet in wb.sheet_names() {
+        match wb.worksheet_range(&sheet).map_err(|e| e.to_string()).and_then(|r| sheet_table(&r)) {
+            Ok(t) => {
+                found.push(format!("“{sheet}”"));
+                first.get_or_insert(t);
+            }
+            Err(e) => {
+                err.get_or_insert(e);
+            }
+        }
+    }
+    let mut t = first.ok_or_else(|| err.unwrap_or_else(|| "Workbook has no sheets".into()))?;
+    if found.len() > 1 {
+        t.note = Some(format!("Opened sheet {}. Not opened: {}", found[0], found[1..].join(", ")));
+    }
+    Ok(t)
+}
+
+fn sheet_table(range: &calamine::Range<calamine::Data>) -> Res<Table> {
+    use calamine::Data;
     let rows: Vec<Vec<String>> = range
         .rows()
         .map(|r| {
@@ -430,7 +490,7 @@ pub fn read_spc(raw: &[u8]) -> Res<Table> {
         (0..n).map(|i| i32le(raw, pos + 4 * i).map(|v| v as f64 * 2f64.powi(exp as i32 - 32))).collect::<Res<_>>()?
     };
     let x = x.unwrap_or_else(|| linspace(ffirst, flast, n));
-    xy(x, y, "x", "y")
+    Ok(first_of(xy(x, y, "x", "y")?, i32le(raw, 24)?.max(0) as usize, ""))
 }
 
 // ------------------------------------------------------------------ OMNIC SPA
@@ -578,7 +638,7 @@ pub fn read_wdf(raw: &[u8]) -> Res<Table> {
         t.data[0].reverse();
         t.data[1].reverse();
     }
-    Ok(t)
+    Ok(first_of(t, count, " Open it in the Map tab to see all of them."))
 }
 
 // ------------------------------------------------------------------ small text formats
@@ -692,7 +752,7 @@ pub fn read_specdb(raw: &[u8]) -> Res<Table> {
     if out.is_empty() {
         return Err("No spectra found in specDB file".into());
     }
-    Ok(Table { columns: vec![], data: vec![], spectra: out })
+    Ok(Table { columns: vec![], data: vec![], spectra: out, note: None })
 }
 
 // ------------------------------------------------------------------ dispatch
@@ -714,7 +774,7 @@ pub fn parse_file(name: &str, raw: &[u8]) -> Res<Table> {
         "cif" => crate::crystal::cif_profile(&String::from_utf8_lossy(raw)).and_then(|(x, y)| xy(x, y, "2theta (Cu Ka, computed)", "Intensity")),
         e if !e.is_empty() && e.chars().all(|c| c.is_ascii_digit()) => read_opus(raw),
         // text tables: the message already says what is wrong, and the app puts the file name in front
-        _ => return parse_text(&String::from_utf8_lossy(raw)),
+        _ => return parse_text(&decode(raw)),
     };
     r.map_err(|e| if e.starts_with("Could not read") { e } else { format!("Could not read {name}: {e}") })
 }
@@ -727,6 +787,12 @@ mod tests {
         let t = parse_text("# meta line\nShift;Int\n100,5;1,0\n101,5;2,0\n102,5;3,0\n").unwrap();
         assert_eq!(t.columns, vec!["Shift", "Int"]);
         assert_eq!(t.data[0][0], 100.5);
+        // a full stop in the header, UTF-16 and quoted cells
+        let utf16: Vec<u8> = "\u{feff}Shift cm-1\tInt\n100.5\t1.5\n101.5\t2\n".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        for raw in [&b"# Probe 3, 12.05.2026\nShift, cm-1;Int\n100,5;1,5\n101,5;2\n"[..], &utf16, b"\"Shift cm-1\",\"Int\"\n\"100.5\",\"1.5\"\n\"101.5\",\"2\"\n"] {
+            let t = parse_file("m.csv", raw).unwrap();
+            assert_eq!((t.columns, t.data), (vec!["Shift cm-1".to_string(), "Int".into()], vec![vec![100.5, 101.5], vec![1.5, 2.0]]));
+        }
     }
     #[test]
     fn small_formats() {

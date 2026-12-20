@@ -15,11 +15,28 @@ import formats
 
 # ---------------------------------------------------------------- parsing
 def _rows_from_text(text):
-    lines = text.splitlines()
-    # decimal commas: ';' or tab separated numbers with ',' and no '.'
-    if '.' not in text and ',' in text and (';' in text or '\t' in text):
-        lines = [ln.replace(',', '.') for ln in lines]
+    lines = text.replace('"', '').splitlines()
+    # decimal commas, told from the number rows themselves: a full stop in a header line says nothing
+    comma = [_comma_row(ln) for ln in lines]
+    if any(comma):
+        lines = [ln.replace(',', '.') if c else re.sub(r',\s*', ' ', ln) if re.search(r'[;\t]', ln) else ln for ln, c in zip(lines, comma)]
     return [_cells(ln) for ln in lines]
+
+
+def _comma_row(ln):
+    """'100,5;1,0': numbers separated by ';' or tab, at least one of them with a decimal comma."""
+    cells = [t.strip() for t in re.split(r'[;\t]', ln) if t.strip()]
+    return len(cells) > 1 and ',' in ln and all(re.fullmatch(r'[-+]?\d+(,\d+)?([eE][-+]?\d+)?', t) for t in cells)
+
+
+def _decode(raw):
+    """UTF-16 (with its byte-order mark, e.g. Excel's "Unicode text"), UTF-8, else Latin-1."""
+    if raw[:2] in (b'\xff\xfe', b'\xfe\xff'):
+        return raw.decode('utf-16', errors='replace')
+    try:
+        return raw.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return raw.decode('latin-1')
 
 
 DECIMAL_COMMA = re.compile(r'[-+]?\d+,\d+(\s+[-+]?\d+(,\d+)?)+')
@@ -92,11 +109,23 @@ def parse_file(name, raw):
     if name.lower().endswith(('.xlsx', '.xlsm')):
         import openpyxl
         wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
-        rows = [['' if v is None else v for v in r] for r in wb.worksheets[0].iter_rows(values_only=True)]
+        # the first sheet with columns of numbers; a note says so when there are others
+        found, t, err = [], None, None
+        for ws in wb.worksheets:
+            try:
+                r = parse_table([['' if v is None else v for v in r] for r in ws.iter_rows(values_only=True)])
+            except ValueError as e:
+                err = err or e
+                continue
+            found.append(ws.title)
+            t = t or r
         wb.close()
-    else:
-        rows = _rows_from_text(raw.decode('utf-8-sig', errors='replace'))
-    return parse_table(rows)
+        if t is None:
+            raise err or ValueError('Workbook has no sheets')
+        if len(found) > 1:
+            t['note'] = f'Opened sheet “{found[0]}”. Not opened: ' + ', '.join(f'“{n}”' for n in found[1:])
+        return t
+    return parse_table(_rows_from_text(_decode(raw)))
 
 
 # ---------------------------------------------------------------- steps
@@ -200,7 +229,15 @@ def derivative(x, y, p):
     order = int(p.get('order', 1))
     if w < 5:
         return x, y
-    return x, savgol_filter(y, w, max(int(p.get('poly', 3)), order + 1), deriv=order, delta=float(np.median(np.diff(x))) or 1.0)
+    poly = max(int(p.get('poly', 3)), order + 1)
+
+    def d(v, n):  # derivative by point number
+        return savgol_filter(v, w, poly, deriv=n)
+    # chain rule, so the result is right on unevenly spaced axes too (grating spectrometers, nm -> Raman shift)
+    x1 = d(x, 1)
+    if not (x1 > 0).all():  # repeated x values
+        return x, savgol_filter(y, w, poly, deriv=order, delta=float(np.median(np.diff(x))) or 1.0)
+    return x, d(y, 1) / x1 if order == 1 else (d(y, 2) * x1 - d(y, 1) * d(x, 2)) / x1 ** 3
 
 
 def convert(x, y, p):
@@ -228,7 +265,7 @@ def resample(x, y, p):
     step = float(p.get('step', 1))
     if step <= 0 or step > x[-1] - x[0] or (x[-1] - x[0]) / step > 2_000_000:
         return x, y
-    nx = np.arange(x[0], x[-1] + step / 2, step)
+    nx = np.arange(x[0], x[-1] + step * 1e-6, step)  # never past the data
     return nx, np.interp(nx, x, y)
 
 
@@ -294,6 +331,14 @@ if __name__ == '__main__':  # self-check
     wb.save(buf)
     t = parse_file('u.xlsx', buf.getvalue())
     assert t['data'][1] == [1, 3, 5] and t['data'][3] == [2, None, None], t
+    for raw in (b'# Probe 3, 12.05.2026\nShift, cm-1;Int\n100,5;1,5\n101,5;2\n', 'Shift cm-1\tInt\n100.5\t1.5\n101.5\t2\n'.encode('utf-16'),
+                b'"Shift cm-1","Int"\n"100.5","1.5"\n"101.5","2"\n'):
+        t = parse_file('m.csv', raw)
+        assert t['data'] == [[100.5, 101.5], [1.5, 2]] and t['columns'] == ['Shift cm-1', 'Int'], t
+    xu = np.concatenate([np.linspace(100, 200, 200), np.linspace(202, 600, 200)])  # uneven axis
+    for order, want in ((1, 800), (2, 2)):
+        d = run_pipeline(xu, xu ** 2, [dict(type='derivative', params=dict(order=order, window=7))])
+        assert abs(np.interp(400, d['x'], d['y']) - want) < 1e-6 * want, d
     xs2 = np.linspace(100, 200, 201)
     d1 = run_pipeline(xs2, xs2 ** 2, [dict(type='derivative', params=dict(order=1, window=7))])
     assert abs(d1['y'][100] - 2 * xs2[100]) < 1e-6

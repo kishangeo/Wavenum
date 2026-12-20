@@ -25,6 +25,12 @@ def _xy(x, y, xname='x', yname='y'):
     return dict(columns=[xname, yname], data=[x[ok].tolist(), y[ok].tolist()])
 
 
+def _first_of(t, n, more=''):
+    if n > 1:
+        t['note'] = f'This file holds {n} spectra; the first one was opened.{more}'
+    return t
+
+
 def _with_tempfile(raw, suffix, fn):
     """Some reader libraries only take a path."""
     fd, path = tempfile.mkstemp(suffix=suffix)
@@ -46,7 +52,7 @@ def read_jcamp(raw):
 
 def read_spc(raw):
     """Galactic SPC, new format (version byte 0x4B). Old 0x4D files are not supported."""
-    ftflgs, fversn, _, fexp, fnpts, ffirst, flast, fnsub = struct.unpack_from('<BBBbidd i', raw, 0)
+    ftflgs, fversn, _, fexp, fnpts, ffirst, flast, fnsub = struct.unpack_from('<BBBbiddi', raw, 0)
     if fversn != 0x4B:
         raise ValueError(f'Unsupported SPC version {fversn:#x} (only new-format 0x4B)')
     pos = 512
@@ -72,7 +78,7 @@ def read_spc(raw):
         y = np.frombuffer(raw, '<i4', n, pos) * 2.0 ** (exp - 32)
     if x is None:
         x = np.linspace(ffirst, flast, n)
-    return _xy(x, y)
+    return _first_of(_xy(x, y), fnsub)
 
 
 def read_spa(raw):
@@ -120,7 +126,7 @@ def read_wdf(raw):
             s = s.reshape(-1, s.shape[-1])
             # first spectrum that is not all zero (depth series can start with an empty one); maps -> Map tab
             k = next((i for i in range(len(s)) if np.any(s[i] != 0)), 0)
-            return _xy(r.xdata, s[k], 'Raman shift', 'Counts')
+            return _first_of(_xy(r.xdata, s[k], 'Raman shift', 'Counts'), len(s), ' Open it in the Map tab to see all of them.')
         finally:
             r.close()
     return _with_tempfile(raw, '.wdf', go)
