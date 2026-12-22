@@ -14,6 +14,7 @@ Included synthetic, spec-compliant sample files:
 10. graphite_cm_raman.csv      - Synthetic carbonaceous matter Raman (D1, G, D2 bands) for the carbon geothermometers
 11. pyroxene_reflectance_usgs.csv - Measured VNIR reflectance of orthopyroxene, USGS Spectral Library 7 (public domain), in micrometres
 12. jarosite_reflectance_usgs.csv - Measured VNIR reflectance of K-jarosite, USGS Spectral Library 7 (public domain), in nanometres
+13. adirondack_moessbauer_mars.csv - Moessbauer spectrum of the Mars rock Adirondack, Spirit rover (NASA Planetary Data System)
 
 Note on Proprietary Binary Vendor Formats (.wdf, .0 OPUS, .spa, .spc):
 Because proprietary binary instrument files have complex vendor-specific headers, test those with real instrument files from open-source test suites (links provided in chat).

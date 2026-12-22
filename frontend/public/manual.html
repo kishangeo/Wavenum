@@ -57,7 +57,7 @@
   <li><a href="#peaks">Peaks and fitting</a></li>
   <li><a href="#mc">Monte Carlo deconvolution</a></li>
   <li><a href="#water">H₂O content from FTIR</a></li>
-  <li><a href="#calc">Mineral calculators and reflectance bands</a></li>
+  <li><a href="#calc">Mineral calculators, reflectance bands and Mössbauer spectra</a></li>
   <li><a href="#id">Mineral identification</a></li>
   <li><a href="#libs">Reference libraries</a></li>
   <li><a href="#pca">PCA</a></li>
@@ -71,7 +71,7 @@
 </ol>
 
 <h2 id="about">1. What Wavenum does</h2>
-<p>Wavenum is a workbench for Raman, FTIR and XRD data and for reflectance spectra (VNIR) as used in remote sensing and planetary missions. It loads spectra and diffraction patterns from common
+<p>Wavenum is a workbench for Raman, FTIR and XRD data and for reflectance (VNIR) and Mössbauer spectra as used in remote sensing and planetary missions. It loads spectra and diffraction patterns from common
 instrument and text formats, corrects them with a non-destructive processing pipeline, finds and fits peaks,
 identifies minerals against reference libraries, and analyses whole maps. It was written for meteorites and rocks
 but also covers pigments, polymers and other materials in the bundled libraries.</p>
@@ -242,6 +242,17 @@ averaged over blocks of pixels; a message says what was done. <span class="ui">B
 In Mars data mind the detector join near 1.03 µm (bands that end there are not reported) and remains of the CO₂ bands near 2.0 µm.</p>
 <p>Atmospheric correction and conversion of radiance to reflectance must be done before loading. ENVI spectral libraries (<code>.sli</code> with <code>.hdr</code>) open in the Data panel.
 ASD <code>.asd</code> files open as reflectance when they contain the white reference; otherwise as raw counts, with a note.</p>
+
+<h3 id="moss">Mössbauer spectra (⁵⁷Fe)</h3>
+<p>Load a folded spectrum with the velocity in mm/s, relative to metallic iron, and transmission or back-scattering counts. In the Peaks tab choose
+<span class="ui">Start from</span> (ordinary chondrite, basalt, iron foil) or <span class="ui">+ Add site</span>, correct the start values if needed, and click <span class="ui">Fit</span>.
+Each site is a singlet, a doublet or a sextet of Lorentzian lines; a sextet has the areas 3 : 2 : 1 of a powder and a small quadrupole shift 2ε. The result gives the
+isomer shift, quadrupole splitting, hyperfine field, line width and area of each site with standard errors, the reduced χ² when the data are raw counts, and a CSV. <span class="ui">Fix</span> keeps
+the values of a site, so that only its area is fitted; this helps with weak or overlapping sites.</p>
+<p>Areas are shares of the absorption. For shares of the iron, divide the areas of Fe³⁺ sites by the ratio of the recoil-free fractions (1.21 was used for the Mars rovers) and rescale to 100 %.
+For the example, the rock Adirondack measured by the Spirit rover, this gives olivine 47, pyroxene 31, ferric oxide 6 and magnetite 17 % of the iron; the published values are 47, 32, 7 and 13 %, each ± 2
+(R. V. Morris, NASA Planetary Data System). Olivine and pyroxene overlap, so check that their splittings stay near 2.9 and 2.1 mm/s.</p>
+<p>Raw spectra in channels must be folded and calibrated first; Wavenum does not do this. There is no library search for this technique.</p>
 
 <h2 id="id">11. Mineral identification</h2>
 <ol>

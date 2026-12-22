@@ -2,6 +2,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import McFit from './McFit'
+import Moss from './MossPanel'
 import { useKept } from './NumField'
 import { ConfirmButton } from './Plot'
 import Bands from './MaficBands'
@@ -121,6 +122,8 @@ export default function Peaks() {
   }, [prom, height, dist, auto, a?.proc])
 
   if (!a) return <p className="text-xs text-slate-500">Load a spectrum to analyse peaks.</p>
+
+  if (a.technique === 'moss') return <Moss a={a} />
 
   const fit = async (peaks = a.peaks) => {
     setBusy(true)

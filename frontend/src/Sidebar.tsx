@@ -193,7 +193,7 @@ export default function Sidebar() {
         <div className="space-y-1">
           <select className="field" value="" onChange={e => { const v = e.target.value; if (v.startsWith('map:')) { st.set({ tab: 'map', mapExample: v.slice(4) }); setExHint(examples.find(x => x.file === v.slice(4))?.learn ?? '') } else if (v) openExample(v) }} title="Load a bundled example file">
             <option value="">{loading ? `Loading ${loading}…` : 'Open an example file…'}</option>
-            {(['raman', 'ftir', 'xrd', 'vnir'] as const).map(t => (
+            {(['raman', 'ftir', 'xrd', 'vnir', 'moss'] as const).map(t => (
               <optgroup key={t} label={TECH[t].label}>
                 {examples.filter(e => e.technique === t && !e.map).map(e => <option key={e.file} value={e.file}>{e.title}</option>)}
               </optgroup>

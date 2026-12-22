@@ -60,6 +60,12 @@
     "learn": "Measured K-jarosite, a sulfate found on Mars; the file is in nanometres and is shown in µm. Identify compares band depths with the USGS library, which contains this spectrum."
   },
   {
+    "file": "adirondack_moessbauer_mars.csv",
+    "technique": "moss",
+    "title": "Mars rock Adirondack (Spirit rover)",
+    "learn": "Measured on Mars in 2004. In Peaks choose Start from: Basalt (Mars rovers), then Fit: olivine, pyroxene, ferric oxide and magnetite. The manual compares the result with the published fractions of the iron."
+  },
+  {
     "file": "hematite_raman_figure.png",
     "technique": "raman",
     "title": "Hematite figure (PNG, digitizer)",

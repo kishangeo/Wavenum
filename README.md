@@ -87,6 +87,10 @@ saved as a JSON preset and batch-applied to all spectra.
   libraries; ASD FieldSpec files.
 - Identification by band depths against the minerals of the USGS Spectral Library 7 (1,266 spectra, 212 minerals, public domain).
 
+**Mössbauer spectra** (⁵⁷Fe; meteorites, Mars rovers)
+- Least-squares fit of singlets, doublets and sextets with start values for the usual minerals; isomer shift, quadrupole splitting,
+  hyperfine field, width and area with standard errors. Checked on a Spirit rover spectrum against the published iron fractions.
+
 **Chemometrics** — PCA scores and loadings with optional k-means grouping.
 
 **Maps** (Map tab, after SpecXY; Gies et al. 2024, [doi:10.1016/j.cageo.2024.105626](https://doi.org/10.1016/j.cageo.2024.105626))

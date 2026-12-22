@@ -2,7 +2,7 @@
 import { create } from 'zustand'
 import exampleList from '../../samples/examples/examples.json'
 
-export type Technique = 'raman' | 'xrd' | 'ftir' | 'vnir'
+export type Technique = 'raman' | 'xrd' | 'ftir' | 'vnir' | 'moss'
 
 // Single place that defines what switching technique changes.
 // dec: decimals of a band position; dist: default minimum distance between peaks
@@ -12,13 +12,14 @@ export const TECH: Record<Technique, { label: string; x: string; y: string; reve
   ftir: { label: 'FTIR', x: 'Wavenumber (cm⁻¹)', y: 'Absorbance', reversed: true, tol: 8, unit: 'cm⁻¹', dec: 0, dist: 10 },
   // visible to shortwave-infrared reflectance, as measured by planetary missions and field spectrometers
   vnir: { label: 'VNIR', x: 'Wavelength (µm)', y: 'Reflectance', reversed: false, tol: 0.02, unit: 'µm', dec: 2, dist: 0.03 },
+  moss: { label: 'Mössbauer', x: 'Velocity (mm/s)', y: 'Counts', reversed: false, tol: 0.1, unit: 'mm/s', dec: 2, dist: 0.2 },
 }
 
 export type StepType = 'crop' | 'despike' | 'baseline' | 'smooth' | 'normalize' | 'derivative' | 'convert' | 'resample' | 'shift' | 'continuum'
 export type Step = { id: string; type: StepType; enabled: boolean; params: Record<string, any> }
 export type Peak = { x: number; y: number; fwhm?: number }
 export type FitRow = { center: number; height: number; fwhm: number; area: number; r2: number }
-export type Fit = { x: number[]; fit: number[]; residual: number[]; components: number[][]; table: FitRow[]; r2: number; profile: string }
+export type Fit = { x: number[]; fit: number[]; residual: number[]; components: number[][]; table: FitRow[]; r2: number; profile: string; names?: string[] }
 export type Proc = { x: number[]; y: number[]; baseline?: { x: number[]; y: number[]; input: number[] } }
 // X-ray tubes: name, K-alpha weighted average (the XRD library is computed for Cu K-alpha 1.54184 A; used for
 // matching) and K-alpha-1 (used for the d-spacings of the peak table)
@@ -84,7 +85,7 @@ export const readSteps = (steps: any, x: number[]): Step[] | null =>
     ? steps.map(s => { const d = newStep(s.type, x, s.enabled !== false); return { ...d, params: { ...d.params, ...s.params } } }) : null
 
 export const defaultPipeline = (x: number[], technique?: Technique): Step[] =>
-  ((technique === 'vnir' ? ['crop', 'despike', 'smooth', 'continuum', 'normalize'] : ['crop', 'despike', 'baseline', 'smooth', 'normalize']) as StepType[]).map(t => newStep(t, x, false))
+  ((technique === 'moss' ? ['crop', 'smooth', 'normalize'] : technique === 'vnir' ? ['crop', 'despike', 'smooth', 'continuum', 'normalize'] : ['crop', 'despike', 'baseline', 'smooth', 'normalize']) as StepType[]).map(t => newStep(t, x, false))
 
 // In the desktop app (Tauri) requests go to Rust commands; in the browser to the Python server.
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window

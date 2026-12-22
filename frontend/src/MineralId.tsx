@@ -125,7 +125,7 @@ export default function MineralId() {
   const close = rival && st.matches[0].peak > 0 && st.matches[0].score - rival.score < 2 ? rival : null
   // has the user already baseline-corrected this spectrum?
   const corrected = !!a?.pipeline.some(s => s.enabled && (s.type === 'baseline' || s.type === 'derivative'))
-  const techsWithData = (Object.keys(TECH) as Technique[]).filter(t => st.spectra.some(s => s.technique === t))
+  const techsWithData = (Object.keys(TECH) as Technique[]).filter(t => t !== 'moss' && st.spectra.some(s => s.technique === t))
 
   const body = (t: Technique, d: { x: number[]; y: number[] }, extra: object) => ({
     x: d.x, y: d.y, technique: t, libraries: (libs ?? []).filter(l => l.technique === t && !off.has(l.id)).map(l => l.id),

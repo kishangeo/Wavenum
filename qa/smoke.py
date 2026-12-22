@@ -64,6 +64,7 @@ try:
         ('reflectance', 'await pick("pyroxene_reflectance_usgs.csv"); return identify()', 'Hypersthene'),
         ('bands', 'await click("Peaks"); await until(() => card(/Band area ratio/)); return card(/Band area ratio/).slice(0, 150)', '0.914'),
         ('fit', 'await click("Remove the continuum"); await zz(1000); await click("Find peaks"); await click("Fit 2"); await until(() => /R² 0\\.9/.test(document.body.innerText) || card(/Peak table/).includes("R²")); return card(/Peak table/)', 'R²'),
+        ('moessbauer', 'await pick("adirondack_moessbauer_mars.csv"); await click("Peaks"); const e = document.querySelector("[aria-label=\\"Start from a set of sites\\"]"); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(e, "1"); e.dispatchEvent(new Event("change", { bubbles: true })); await click("Fit 5"); await until(() => card(/^Result/)); return card(/^Result/)', 'Olivine 44.5'),
         ('excel', 'await click("Raman"); await pick("multi_minerals_raman.xlsx"); return card(/choose columns/)', 'choose columns'),
         ('map', 'await pick("map:raman_map_quartz_calcite.txt"); return [...document.querySelectorAll("p")].find(p => /pixels/.test(p.textContent)).textContent', '40 × 30'),
         ('png', 'return digitize("hematite_raman_figure.png")', 'band at 29'),  # hematite 292 cm-1

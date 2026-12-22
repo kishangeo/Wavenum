@@ -12,6 +12,7 @@ type S = ReturnType<typeof useStore.getState>
 const matchOf = (st: S) => (st.tab === 'id' && st.selMatch != null && st.matchOf?.id === st.activeId ? st.matches[st.selMatch] : null)
 export type Curve = { key: string; label: string; color: string; shown: boolean; spectrumId?: string }
 
+const SITE = ['#34c759', '#ff9500', '#af52de', '#ff3b30', '#30b0c7', '#a2845e', '#ff2d55', '#5856d6']  // Mössbauer sites
 export const ptToPx = (pt: number) => (pt * 96) / 72 // Plotly sizes text in CSS pixels
 /** Touch screens: no Plotly toolbar (pinch and drag zoom and pan, double-tap resets). */
 export const touch = () => matchMedia("(pointer: coarse)").matches
@@ -80,8 +81,8 @@ export function figure(st: S, print: boolean) {
       if (s.fit) {
         if (on('comps'))
           s.fit.components.forEach((c, i) => data.push({
-            x: s.fit!.x, y: c.map(v => v + off), name: `peak ${i + 1}`, meta: 'comps', showlegend: false,
-            line: { width: 1, color: '#8b5cf6' }, fill: i === 0 ? 'none' : 'tonexty', fillcolor: 'rgba(139,92,246,0.12)', hoverinfo: 'skip',
+            x: s.fit!.x, y: c.map(v => v + off), name: s.fit!.names?.[i] ?? `peak ${i + 1}`, meta: 'comps', showlegend: !!s.fit!.names,
+            line: { width: s.fit!.names ? 1.5 : 1, color: s.fit!.names ? SITE[i % SITE.length] : '#8b5cf6' }, fill: i === 0 || s.fit!.names ? 'none' : 'tonexty', fillcolor: 'rgba(139,92,246,0.12)', hoverinfo: 'skip',
           }))
         if (on('fit')) data.push({ x: s.fit.x, y: s.fit.fit.map(v => v + off), name: `fit (R² ${s.fit.r2.toFixed(4)})`, meta: 'fit', line: { color: fg, width: 1.5, dash: 'dash' } })
         if (on('resid')) {
