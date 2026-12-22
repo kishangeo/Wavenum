@@ -23,7 +23,7 @@ jobs:
         with: { node-version: 22 }
       - name: Linux libraries
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev patchelf xvfb imagemagick
+        run: sudo apt-get update -q && sudo apt-get install -y -q libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev patchelf xvfb webkit2gtk-driver
       - name: Tests of the computation core
         run: cargo test --release -p wavenum-core
       - name: Build
@@ -40,12 +40,35 @@ jobs:
       - name: Start the app (Linux)
         if: runner.os == 'Linux'
         run: |
-          xvfb-run -a -s "-screen 0 1440x900x24" bash -c 'target/release/wavenum & sleep 20; import -window root screenshot.png; kill -0 $!'
+          export TAURI_WEBVIEW_AUTOMATION=true
+          xvfb-run -a -s "-screen 0 1440x900x24" bash -c 'WebKitWebDriver --port=4445 & sleep 1; python3 qa/smoke.py http://127.0.0.1:4445 --app target/release/wavenum'
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: wavenum-${{ runner.os }}
           path: |
             screenshot.png
+            smoke_*.png
             target/release/bundle/dmg/*.dmg
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage
+  safari:
+    # the web version in Safari, whose engine the macOS app uses too
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q -r requirements.txt && cd frontend && npm ci && npm run build
+      - run: |
+          python backend/main.py > server.log 2>&1 &
+          sudo safaridriver --enable
+          safaridriver -p 4445 &
+          sleep 8
+          python qa/smoke.py http://127.0.0.1:4445 http://localhost:8765/ || { tail -20 server.log; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: safari, path: "smoke_*.png" }
