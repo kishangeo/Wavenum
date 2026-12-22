@@ -119,7 +119,7 @@ export default function App() {
         <h1 className="flex items-center gap-1.5 text-base font-bold tracking-tight"><img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" width={24} height={24} className="h-6 w-6" />Wave<span className="-ml-1.5 text-teal-600 dark:text-teal-400">num</span></h1>
         <a href="https://github.com/kishangeo/Wavenum/releases" target="_blank" rel="noopener noreferrer" title="Release notes"
           className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium tabular-nums dark:bg-slate-800 text-slate-500 hover:text-teal-600 dark:border-slate-700">v{__APP_VERSION__}</a>
-        <span className="hidden text-xs text-slate-500 xl:inline">spectral processing · peak analysis · mineral identification</span>
+        <span className="hidden text-xs text-slate-500 2xl:inline">spectral processing · peak analysis · mineral identification</span>
         <span className="hidden text-xs text-slate-500 md:inline">· created by <a href="https://kishangeo.github.io/" target="_blank" rel="noopener noreferrer" className="font-medium text-teal-600 underline-offset-2 hover:underline dark:text-teal-400">Kishan Tiwari</a></span>
         <div className="flex-1" />
         {ts && (

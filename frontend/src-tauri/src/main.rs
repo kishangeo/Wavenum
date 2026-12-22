@@ -390,8 +390,8 @@ fn main() {
                 if let (Ok(Some(m)), Ok(size)) = (w.current_monitor(), w.outer_size()) {
                     let area = m.work_area();
                     if size.width > area.size.width || size.height > area.size.height {
-                        let bar = size.height.saturating_sub(w.inner_size().map(|s| s.height).unwrap_or(size.height));
-                        let _ = w.set_size(tauri::PhysicalSize::new(size.width.min(area.size.width), size.height.min(area.size.height) - bar));
+                        let bar = (40.0 * m.scale_factor()) as u32; // title bar; the true height is not known before the window is drawn
+                        let _ = w.set_size(tauri::PhysicalSize::new(size.width.min(area.size.width), size.height.min(area.size.height.saturating_sub(bar))));
                         let _ = w.set_position(area.position);
                     }
                 }
