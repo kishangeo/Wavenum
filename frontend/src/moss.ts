@@ -6,7 +6,8 @@
 export type SiteKind = 'singlet' | 'doublet' | 'sextet'
 /** d: isomer shift; q: quadrupole splitting (doublet) or shift 2ε (sextet), mm/s; b: hyperfine field, T; w: line FWHM, mm/s. */
 export type Site = { name: string; kind: SiteKind; d: number; q: number; b: number; w: number; fixed?: boolean }
-export type SiteFit = Site & { area: number; err: { d: number; q: number; b: number; w: number; area: number } }
+/** note: why this site should not be trusted, if so */
+export type SiteFit = Site & { area: number; note: string; err: { d: number; q: number; b: number; w: number; area: number } }
 export type MossFit = { sites: SiteFit[]; x: number[]; fit: number[]; background: number[]; components: number[][]; residual: number[]; r2: number; chi2: number; down: boolean }
 
 // Zeeman positions of lines 1-3 per tesla, from the nuclear moments (ground 0.09044, excited -0.1549 nuclear magnetons) at 14.4129 keV
@@ -39,6 +40,7 @@ const dot = (a: number[], b: number[]) => { let s = 0; for (let i = 0; i < a.len
 
 type Key = 'd' | 'q' | 'b' | 'w'
 const keysOf = (s: Site): Key[] => (s.fixed ? [] : s.kind === 'singlet' ? ['d', 'w'] : s.kind === 'doublet' ? ['d', 'q', 'w'] : ['d', 'q', 'b', 'w'])
+const LABEL: Record<Key, string> = { d: 'δ', q: 'Quadrupole', b: 'Field', w: 'FWHM' }
 const STEP: Record<Key, number> = { d: 1e-4, q: 1e-4, b: 1e-3, w: 1e-4 }
 
 export function fitMoss(xs: number[], ys: number[], start: Site[]): MossFit {
@@ -67,9 +69,9 @@ export function fitMoss(xs: number[], ys: number[], start: Site[]): MossFit {
       return { r, ss: dot(r, r), c: [c[0], c[1]], area, sh }
     }
   }
-  const clamp = (p: number[]) => p.map((v, m) => { const [i, k] = free[m], s = start[i]
-    const [lo, hi] = k === 'w' ? [0.19, Math.max(1.5, 2 * s.w)] : k === 'b' ? [Math.max(0, s.b - 8), s.b + 8] : k === 'd' ? [s.d - 0.6, s.d + 0.6] : s.kind === 'doublet' ? [0, s.q + 1.2] : [s.q - 0.6, s.q + 0.6]
-    return Math.min(hi, Math.max(lo, v)) })
+  const limits = free.map(([i, k]) => { const s = start[i]
+    return k === 'w' ? [0.19, Math.max(1.5, 2 * s.w)] : k === 'b' ? [Math.max(0, s.b - 8), s.b + 8] : k === 'd' ? [s.d - 0.6, s.d + 0.6] : s.kind === 'doublet' ? [0, s.q + 1.2] : [s.q - 0.6, s.q + 0.6] })
+  const clamp = (p: number[]) => p.map((v, m) => Math.min(limits[m][1], Math.max(limits[m][0], v)))
   let p = clamp(free.map(([i, k]) => start[i][k])), cur = project(p)
   if (!cur) throw new Error('These sites cannot be told apart: remove one or change its start values')
   for (let it = 0, mu = 1e-2; it < 200 && free.length; it++) {
@@ -97,6 +99,11 @@ export function fitMoss(xs: number[], ys: number[], start: Site[]): MossFit {
   return {
     x, fit, background: back, components, residual, down, r2: 1 - cur.ss / dot(yy, yy), chi2: counts ? residual.reduce((s, r, i) => s + (r * r) / y[i], 0) / Math.max(1, n - J.length) : NaN,
     sites: sites.map((s, i) => { const e = (k: Key) => { const m = free.findIndex(q => q[0] === i && q[1] === k); return m < 0 ? 0 : se[m] }
-      return { ...s, area: (100 * cur!.area[i]) / total, err: { d: e('d'), q: e('q'), b: e('b'), w: e('w'), area: (100 * se[free.length + 2 + i]) / total } } }),
+      const area = (100 * cur!.area[i]) / total, ea = (100 * se[free.length + 2 + i]) / total
+      if (!area) return { ...start[i], area, note: 'Not found in this spectrum', err: { d: 0, q: 0, b: 0, w: 0, area: ea } }
+      const stuck = free.flatMap(([j, k], m) => (j === i && limits[m].some(v => Math.abs(p[m] - v) < 1e-6) ? [LABEL[k]] : []))
+      const note = [area < 2 * ea ? 'Not significant: the area is within two standard errors of zero' : '',
+        stuck.length ? `${stuck.join(' and ')} stopped at the limit of the search: this site may not belong here, or needs other start values` : ''].filter(Boolean).join('. ')
+      return { ...s, area, note, err: { d: e('d'), q: e('q'), b: e('b'), w: e('w'), area: ea } } }),
   }
 }

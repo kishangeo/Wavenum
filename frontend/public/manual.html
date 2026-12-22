@@ -236,7 +236,7 @@ band I and 0.011 ± 0.017 in the band area ratio (mean ± standard deviation).</
 <p>For equilibrated ordinary chondrites the card also gives olivine/(olivine + pyroxene), Fa and Fs after Dunn et al. (2010, Icarus 208, 789–797).
 <b>Do not use these values for other rocks</b>, and remember that space weathering, temperature, grain size and terrestrial weathering change the bands.</p>
 <p><b>Image cubes.</b> The Map tab reads ENVI cubes (CRISM map-projected products, M³ level 2, most airborne data): choose the header (<code>.hdr</code>) and the data
-file together. They are read on your computer and never uploaded. Bands marked bad or empty are left out, single gaps are bridged, and cubes too large for memory are
+file together. They are read on your computer and never uploaded. Bands marked bad, empty or repeated are left out, pixels that are zero in every band (image borders) stay blank, single gaps are bridged, and cubes too large for memory are
 averaged over blocks of pixels; a message says what was done. <span class="ui">Band depth</span> maps the depth below a straight line between x₁ and x₂, and
 <span class="ui">Olivine and pyroxene band maps</span> measures the 1 and 2 µm bands of every pixel. Click a pixel, or average a region, and send its spectrum to the workspace to identify it.
 <b>Chandrayaan-2 IIRS</b> (ISRO): use the derived product, the <code>_rfl_</code> <code>.hdr</code> and <code>.qub</code> files from the zip. The 34 bands that ISRO lists as invalid at every
@@ -253,7 +253,7 @@ ASD <code>.asd</code> files open as reflectance when they contain the white refe
 
 <h3 id="moss">Mössbauer spectra (⁵⁷Fe)</h3>
 <p>Load a folded spectrum with the velocity in mm/s, relative to metallic iron, and transmission or back-scattering counts. In the Peaks tab choose
-<span class="ui">Start from</span> (ordinary chondrite, basalt, iron foil) or <span class="ui">+ Add site</span>, correct the start values if needed, and click <span class="ui">Fit</span>.
+<span class="ui">Start from</span> (ordinary chondrite, basalt, iron foil) or <span class="ui">+ Add site</span>, correct the start values if needed, and click <span class="ui">Fit</span>. A note marks sites that are not found, whose area is within two standard errors of zero, or whose values stopped at the limit of the search (0.6 mm/s in δ, 8 T in field, and the natural line width); do not report those. In 150 simulated chondrite spectra (five sites, 10<sup>6</sup> counts per channel) the fit was unbiased and the standard errors matched the real scatter to within about a third.
 Each site is a singlet, a doublet or a sextet of Lorentzian lines; a sextet has the areas 3 : 2 : 1 of a powder and a small quadrupole shift 2ε. The result gives the
 isomer shift, quadrupole splitting, hyperfine field, line width and area of each site with standard errors, the reduced χ² when the data are raw counts, and a CSV. <span class="ui">Fix</span> keeps
 the values of a site, so that only its area is fitted; this helps with weak or overlapping sites.</p>

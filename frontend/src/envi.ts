@@ -69,8 +69,8 @@ export async function readEnviCube(name: string, h: Record<string, string>, file
   const w = axisOf(h, bands, technique)
   const iirs = bands === 256 && /\bIIRS\b/.test(h['description'] ?? '')
   const bbl = iirs && !h['bbl'] ? w.map((_, i) => (IIRS_BAD.some(([a, b]) => i + 1 >= a && i + 1 <= b) ? 0 : 1)) : list(h['bbl']).map(Number)
-  // good bands in ascending order of wavelength
-  const use = w.map((_, i) => i).filter(i => bbl.length !== bands || bbl[i] !== 0).sort((a, b) => w[a] - w[b])
+  // good bands in ascending order of wavelength, each wavelength once
+  const use = w.map((_, i) => i).filter(i => bbl.length !== bands || bbl[i] !== 0).sort((a, b) => w[a] - w[b]).filter((b, i, u) => !i || w[b] > w[u[i - 1]])
   if (use.length < 5) throw new Error('This cube has fewer than 5 usable bands')
   const pos = new Int32Array(bands).fill(-1)
   use.forEach((b, k) => (pos[b] = k))
@@ -86,6 +86,7 @@ export async function readEnviCube(name: string, h: Record<string, string>, file
   }
   // bsq: band after band; bil and bip: line after line. Read about 16 MB at a time.
   const il = (h['interleave'] ?? 'bsq').toLowerCase()
+  if (!['bsq', 'bil', 'bip'].includes(il)) throw new Error(`ENVI interleave “${il}” is not supported (bsq, bil or bip)`)
   const outer = il === 'bsq' ? bands : lines, inner = il === 'bsq' ? samples * lines : samples * bands
   const step = Math.max(1, Math.floor(16e6 / (inner * kind.size)))
   for (let a = 0; a < outer; a += step) {
@@ -103,9 +104,10 @@ export async function readEnviCube(name: string, h: Record<string, string>, file
   const np = nx * ny, has = new Float64Array(s)
   let measured = 0
   for (let p = 0; p < np; p++) {
-    let n = 0
-    for (let k = 0; k < s; k++) if (count[p * s + k]) n++
-    if (n < s / 2) continue
+    let n = 0, any = false
+    for (let k = 0; k < s; k++) if (count[p * s + k]) { n++; if (cube[p * s + k]) any = true }
+    if (!any) count.fill(0, p * s, (p + 1) * s) // zero in every band: the empty border of a rotated strip, not a measurement
+    if (!any || n < s / 2) continue
     measured++
     for (let k = 0; k < s; k++) if (count[p * s + k]) has[k]++
   }
@@ -127,7 +129,7 @@ export async function readEnviCube(name: string, h: Record<string, string>, file
     }
   }
   const dropped = bands - t
-  const note = [bin > 1 ? `averaged over ${bin} × ${bin} pixels to fit in memory` : '', dropped ? `${dropped} of ${bands} bands left out (marked bad or empty)` : '',
+  const note = [bin > 1 ? `averaged over ${bin} × ${bin} pixels to fit in memory` : '', dropped ? `${dropped} of ${bands} bands left out (marked bad, empty or repeated)` : '',
     iirs ? 'IIRS: do not rely on the 1 µm band or on reflectance beyond 2.5 µm (see the manual)' : ''].filter(Boolean).join('; ')
   const c = (n: number) => Array.from({ length: n }, (_, i) => i * bin)
   return { map: { name, technique, nx, ny, x: c(nx), y: c(ny), axis: Float64Array.from(wg), cube: out, unit: 'pixels' }, note }

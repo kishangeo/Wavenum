@@ -28,7 +28,7 @@ export default function Moss({ a }: { a: Spectrum }) {
       try {
         const d = dataOf(a), f = fitMoss(d.x, d.y, sites)
         setRes({ id: a.id, proc: a.proc, r: f })
-        setSites(f.sites.map(({ area, err, ...s }) => s))
+        setSites(f.sites.map(({ area, err, note, ...s }) => s))
         st.patch(a.id, { peaks: [], fit: { x: f.x, fit: f.fit, residual: f.residual, components: f.components, names: f.sites.map(s => s.name), r2: f.r2, profile: 'Mössbauer sites',
           table: f.sites.map(s => ({ center: s.d, height: NaN, fwhm: s.w, area: s.area, r2: f.r2 })) } })
       } catch (e) { st.fail(e) } finally { setBusy(false) }
@@ -36,8 +36,8 @@ export default function Moss({ a }: { a: Spectrum }) {
   }
   const pm = (v: number, e: number, d: number) => (e > 0 ? `${v.toFixed(d)} ± ${e.toFixed(d)}` : v.toFixed(d))
   const csv = () => r && download(`${a.name}_moessbauer.csv`, [csvHead(`Moessbauer fit of ${a.name}, R2 ${r.r2.toFixed(5)}${Number.isFinite(r.chi2) ? `, reduced chi2 ${r.chi2.toFixed(2)}` : ''}`),
-    'site,type,isomer shift (mm/s),sd,quadrupole (mm/s),sd,field (T),sd,FWHM (mm/s),sd,area (%),sd',
-    ...r.sites.map(s => [s.name.replace(/,/g, ' '), s.kind, ...([['d'], ['q'], ['b'], ['w'], ['area']] as ['d' | 'q' | 'b' | 'w' | 'area'][]).flatMap(([k]) => [num(s[k]), num(s.err[k])])].join(','))].join('\n'), 'text/csv')
+    'site,type,isomer shift (mm/s),sd,quadrupole (mm/s),sd,field (T),sd,FWHM (mm/s),sd,area (%),sd,note',
+    ...r.sites.map(s => [s.name.replace(/,/g, ' '), s.kind, ...([['d'], ['q'], ['b'], ['w'], ['area']] as ['d' | 'q' | 'b' | 'w' | 'area'][]).flatMap(([k]) => s.area || k === 'area' ? [num(s[k]), num(s.err[k])] : ['', '']), s.note.replace(/,/g, ';')].join(','))].join('\n'), 'text/csv')
   const field = (label: string, v: number, on: (v: number) => void, step: number) => <label className="text-[11px] text-slate-500">{label}<NumField className="field" step={step} value={+v.toFixed(3)} onValue={on} /></label>
   return (
     <div className="space-y-2 text-xs">
@@ -78,9 +78,11 @@ export default function Moss({ a }: { a: Spectrum }) {
           {r.sites.map((s, i) => (
             <div key={i} className="border-t border-slate-200 pt-1 dark:border-slate-800">
               <div className="flex justify-between font-medium"><span>{s.name}</span><span className="tabular-nums">{pm(s.area, s.err.area, 1)} %</span></div>
-              <div className="tabular-nums text-slate-500">δ {pm(s.d, s.err.d, 3)}{s.kind !== 'singlet' && ` · ${s.kind === 'doublet' ? 'ΔEQ' : '2ε'} ${pm(s.q, s.err.q, 3)}`}{s.kind === 'sextet' && ` · ${pm(s.b, s.err.b, 2)} T`} · FWHM {pm(s.w, s.err.w, 2)}</div>
+              {s.area > 0 && <div className="tabular-nums text-slate-500">δ {pm(s.d, s.err.d, 3)}{s.kind !== 'singlet' && ` · ${s.kind === 'doublet' ? 'ΔEQ' : '2ε'} ${pm(s.q, s.err.q, 3)}`}{s.kind === 'sextet' && ` · ${pm(s.b, s.err.b, 2)} T`} · FWHM {pm(s.w, s.err.w, 2)}</div>}
+              {s.note && <p className="text-amber-700 dark:text-amber-400">{s.note}.</p>}
             </div>
           ))}
+          {r.r2 < 0.5 && <p className="text-amber-700 dark:text-amber-400">This fit explains only {Math.max(0, r.r2 * 100).toFixed(0)} % of the variation: sites are missing, start values are far off, or the spectrum is too noisy.</p>}
           <p className="border-t border-slate-200 pt-1 tabular-nums dark:border-slate-800">R² {r.r2.toFixed(4)}{Number.isFinite(r.chi2) && ` · reduced χ² ${r.chi2.toFixed(2)}`}</p>
           <p className="text-[11px] text-slate-500">Areas are shares of the total absorption, not yet of the iron: Fe³⁺ sites absorb about 1.2 times more strongly than Fe²⁺ sites at room temperature. ± is one standard error of the fit.</p>
         </div>
