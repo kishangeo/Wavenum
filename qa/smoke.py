@@ -3,14 +3,20 @@ examples and checks what is identified. Author: Kishan Tiwari <kishantiwari@iitk
 
     python qa/smoke.py http://127.0.0.1:4445 http://localhost:8765/      website in Safari
     python qa/smoke.py http://127.0.0.1:4445 --app target/release/wavenum   Linux desktop app
+    python qa/smoke.py --windows target/release/wavenum.exe   Windows desktop app (needs the websockets package; own temporary profile)
 """
 import base64
 import json
+import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
 
+WIN = sys.argv[1] == '--windows'
 DRIVER = sys.argv[1]
 APP = sys.argv[3] if sys.argv[2] == '--app' else None
 HELP = r'''
@@ -36,6 +42,48 @@ const card = re => [...document.querySelectorAll('.card')].find(c => re.test(c.i
 '''
 
 
+class Edge:
+    """The app's WebView2 window over its debugging port, answering the few WebDriver calls used below."""
+    def __init__(self, exe, port=9333):
+        from websockets.sync.client import connect
+        # a profile of its own, so the user's saved session and settings are neither read nor changed
+        self.dir = tempfile.mkdtemp(prefix='wavenum-smoke-')
+        self.p = subprocess.Popen([os.path.abspath(exe)], env=dict(os.environ, WEBVIEW2_USER_DATA_FOLDER=self.dir,
+                                  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f'--remote-debugging-port={port}'))
+        for _ in range(60):
+            try:
+                pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json', timeout=5))
+                url = next(p['webSocketDebuggerUrl'] for p in pages if p['type'] == 'page')
+                break
+            except (OSError, StopIteration):
+                time.sleep(0.5)
+        else:
+            self.p.kill()
+            raise SystemExit('The window did not open its debugging port')
+        self.ws, self.n = connect(url, max_size=None).__enter__(), 0
+
+    def send(self, method, **params):
+        self.n += 1
+        self.ws.send(json.dumps(dict(id=self.n, method=method, params=params)))
+        while (m := json.loads(self.ws.recv(timeout=150))).get('id') != self.n:
+            pass
+        if 'error' in m:
+            raise SystemExit(f"{method}: {m['error']}")
+        return m['result']
+
+    def call(self, method, path, body=None):
+        if path.endswith('/execute/async'):
+            r = self.send('Runtime.evaluate', expression=f"new Promise(z => (function () {{ {body['script']} }})(z))", awaitPromise=True, returnByValue=True)
+            return r['result'].get('value', str(r.get('exceptionDetails')))
+        if path.endswith('/screenshot'):
+            return self.send('Page.captureScreenshot')['data']
+        if method == 'DELETE':
+            self.p.terminate()
+            self.p.wait(20)
+            time.sleep(2)  # the browser processes let go of the profile
+            shutil.rmtree(self.dir, ignore_errors=True)
+
+
 def call(method, path, body=None):
     r = urllib.request.Request(DRIVER + path, method=method, data=None if body is None else json.dumps(body).encode(),
                                headers={'Content-Type': 'application/json'})
@@ -45,17 +93,20 @@ def call(method, path, body=None):
         raise SystemExit(f'{path}: {e.read().decode()[:500]}')
 
 
+edge = Edge(sys.argv[2]) if WIN else None
+if edge:
+    call = edge.call  # noqa: F811
 caps = {'webkitgtk:browserOptions': {'binary': APP}} if APP else {'browserName': 'safari'}
-S = '/session/' + call('POST', '/session', {'capabilities': {'alwaysMatch': caps}})['sessionId']
+S = '' if WIN else '/session/' + call('POST', '/session', {'capabilities': {'alwaysMatch': caps}})['sessionId']
 failed = 0
 try:
     call('POST', S + '/timeouts', {'script': 100000})
-    if not APP:
+    if not APP and not WIN:
         call('POST', S + '/window/rect', {'width': 1440, 'height': 900})
         call('POST', S + '/url', {'url': sys.argv[2]})
     time.sleep(4)
     for name, code, want in (
-        ('browser', 'return navigator.userAgent', 'WebKit'),
+        ('browser', 'return navigator.userAgent', 'Edg' if WIN else 'WebKit'),
         # the browser alone, without any Wavenum code: can it read a small canvas back? (drawn by the graphics card, which virtual Macs lack, or by the processor)
         ('canvas', 'const t = o => { try { const c = document.createElement("canvas"); c.width = c.height = 20; const g = c.getContext("2d", o); g.fillStyle = "#123456"; g.fillRect(0, 0, 20, 20); return [...g.getImageData(5, 5, 1, 1).data].join() + " " + c.toDataURL().slice(0, 15) } catch (e) { return String(e) } }; return "default: " + t() + "; processor: " + t({ willReadFrequently: true })', 'processor: 18,52,86,255'),
         ('raman', 'await pick("quartz_raman.csv"); return identify()', 'Quartz'),

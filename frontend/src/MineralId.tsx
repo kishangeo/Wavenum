@@ -71,8 +71,9 @@ export default function MineralId() {
   const [readOnly, setReadOnly] = useState(false)
   useEffect(() => { appConfig().then(c => setReadOnly(c.read_only)) }, [])
   const [off, setOff] = useState<Set<string>>(keep.off)  // deselected library ids
-  const [tol, setTolRaw] = useState(keep.tol[st.technique] ?? tech.tol)
-  const setTol = (v: number) => { keep.tol[st.technique] = v; setTolRaw(v) }
+  const [, redraw] = useState(0)
+  const tol = keep.tol[st.technique] ?? tech.tol // read directly, so the last technique's value is never shown for this one
+  const setTol = (v: number) => { keep.tol[st.technique] = v; redraw(n => n + 1) }
   const vnir = st.technique === 'vnir', moss = st.technique === 'moss'
   const tolMin = st.technique === 'xrd' ? 0.01 : vnir ? 0.005 : moss ? 0.02 : 0.5
   const tolMax = +(tech.tol * 2).toFixed(2) // beyond ~2x the default window wrong phases overtake the right one (quartz example at 24 cm-1)
@@ -101,7 +102,7 @@ export default function MineralId() {
     setLibs(libCache = l)
   }).catch(st.fail)
   useEffect(() => { refresh() }, [])
-  useEffect(() => { setTolRaw(keep.tol[st.technique] ?? tech.tol); setFound({ q: '', hits: [] }); setQ('') }, [st.technique])
+  useEffect(() => { setFound({ q: '', hits: [] }); setQ('') }, [st.technique])
   // library browser: search as you type
   useEffect(() => {
     if (q.trim().length < 2) return
