@@ -26,7 +26,7 @@
     "longDescription": "Wavenum is a local-first spectroscopy workbench for Raman, FTIR and XRD data: preprocessing, peak fitting, library matching, mixture checks, PCA and plot digitizing. Created by Kishan Tiwari.",
     "license": "MIT",
     "licenseFile": "../../LICENSE",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "resources": {
       "../../databases/library/*": "library/",
       "../../samples/examples/*": "examples/"

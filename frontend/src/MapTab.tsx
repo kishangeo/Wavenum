@@ -246,7 +246,7 @@ export default function MapPanel() {
   const load = async (f: File, others: File[] = []) => {
     setBusy(`Reading ${f.name}…`)
     try {
-      const t = st.technique, lower = f.name.toLowerCase()
+      const t = useStore.getState().technique, lower = f.name.toLowerCase()  // an example has just switched it
       const all = [f, ...others], hdr = all.find(q => /\.hdr$/i.test(q.name)), data = all.find(q => q !== hdr)
       if (hdr || isEnviData(lower)) {
         if (!hdr || !data) throw new Error(`An ENVI cube has two files: select the header (.hdr) and the data file together (${hdr ? 'the data file' : 'the .hdr file'} is missing)`)

@@ -43,6 +43,10 @@ npm ci
 npx tauri build        # installer: target/release/bundle/nsis/
 ```
 
+**Linux** (tested on Ubuntu 24.04): install `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev patchelf` and build with
+`npx tauri build --bundles deb,appimage`. **macOS**: `npx tauri build --bundles app,dmg`; not tested yet. The GitHub workflow
+*Desktop builds* does both on demand.
+
 The computation lives in the `wavenum-core` crate. `cargo test -p wavenum-core` runs its unit tests and a
 parity test against reference outputs recorded from the Python backend
 (`wavenum-core/tests/make_parity_fixture.py`).

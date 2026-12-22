@@ -78,6 +78,11 @@ async fn install_update(app: tauri::AppHandle, version: String) -> Out<String> {
     if version.is_empty() || !version.chars().all(|c| c.is_ascii_digit() || c == '.') {
         return Err("Unexpected version number".into());
     }
+    if !cfg!(windows) {
+        // the installer is for Windows only; elsewhere the release page has the packages
+        open_url(format!("https://github.com/kishangeo/Wavenum/releases/tag/v{version}")).await?;
+        return Ok("page".into());
+    }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     if exe.to_string_lossy().to_lowercase().contains("\\windowsapps\\") {
         open_url("https://apps.microsoft.com/detail/9MW3K9068R9X?mode=direct".into()).await?;
