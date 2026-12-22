@@ -19,6 +19,7 @@ Corrected:
 - XRDML counts are corrected for the beam attenuator; JCAMP spectra in µm are converted to cm⁻¹; maps in long tables with missing points stay aligned.
 - Example maps load under their own technique. Peak settings and Monte Carlo results stay when you change tabs, and a fit made before a processing change is dropped.
 - Digitizer: PDF pages open in Safari and in a background tab.
+- Maps: opening a pixel spectrum no longer hides the bottom of the map, and k-means class spectra have the colour of their class on the map.
 - The window and header fit small screens.
 
 ## 0.13.5 (2026-12-22)

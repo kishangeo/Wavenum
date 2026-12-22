@@ -1,6 +1,6 @@
 // Centre canvas: Plotly chart, view modes, curve selector, data and figure export. Author: Kishan Tiwari
 import Plotly from 'plotly.js-cartesian-dist-min'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import FigureExport, { usePopover } from './FigureExport'
 import { ChevronDown } from './icons'
 import { MOD, STEP_LABEL, TECH, asTransmittance, continuumOf, dataOf, discardSession, download, extent, num, useStore, type Spectrum } from './store'
@@ -196,6 +196,16 @@ export function RestoreOffer({ className = '' }: { className?: string }) {
   )
 }
 
+/** 'responsive' follows window resizes only; panels opening or closing change a plot's size without one. */
+export function useFollowSize(ref: RefObject<HTMLDivElement>) {
+  useEffect(() => {
+    const el = ref.current!
+    const ro = new ResizeObserver(() => { if (el.offsetWidth && (el as any)._fullLayout) Plotly.Plots.resize(el) })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+}
+
 export default function Plot() {
   const ref = useRef<HTMLDivElement>(null)
   const st = useStore()
@@ -210,13 +220,7 @@ export default function Plot() {
     lastTech.current = st.technique
     Plotly.react(ref.current!, data, layout, { responsive: true, displaylogo: false, scrollZoom: true, displayModeBar: !touch() })
   }, [st.spectra, st.activeId, st.technique, st.dark, st.plotMode, st.showBaseline, st.matches, st.matchOf, st.selMatch, st.tab, st.fig, st.hiddenCurves])
-  // 'responsive' follows window resizes only; panels opening or closing change the plot's width without one
-  useEffect(() => {
-    const el = ref.current!
-    const ro = new ResizeObserver(() => { if (el.offsetWidth && (el as any)._fullLayout) Plotly.Plots.resize(el) })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
+  useFollowSize(ref)
 
   useEffect(() => {
     const el = ref.current as any

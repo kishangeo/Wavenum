@@ -12,7 +12,7 @@ import { axisPos,
 } from './maps'
 import { maficBands } from './bands'
 import { enviHeader, isEnviData, readEnviCube } from './envi'
-import { ptToPx, touch } from './Plot'
+import { ptToPx, touch, useFollowSize } from './Plot'
 import Water from './Water'
 import { EXAMPLES, TECH, csvHead, decimal, download, extent, num, exampleFile, mapBinary, useStore } from './store'
 
@@ -90,6 +90,7 @@ export function MapCanvas() {
   const ref = useRef<HTMLDivElement>(null)
   const pref = useRef<HTMLDivElement>(null)
   const ready = !!(ms.map && ms.layers.some(l => l.id === ms.active))
+  useFollowSize(ref)
 
   useEffect(() => {
     if (!ref.current) return
@@ -324,7 +325,11 @@ export default function MapPanel() {
       if (problem) return st.fail(problem)
       const r = classify(m, k, a, b, keep)
       addLayer(newLayer(`Classes (k=${k})`, r.labels, `k-means on ${Math.min(a, b)}–${Math.max(a, b)}`))
-      r.means.forEach((mean, i) => mean.n && st.addSpectrum(`${m.name} class ${i + 1} mean (${mean.n} px)`, mean.x, mean.y, m.technique))
+      r.means.forEach((mean, i) => {
+        if (!mean.n) return
+        st.addSpectrum(`${m.name} class ${i + 1} mean (${mean.n} px)`, mean.x, mean.y, m.technique)
+        st.patch(useStore.getState().activeId!, { color: CLASS_COLORS[i % CLASS_COLORS.length] }) // as on the map
+      })
       st.done(`${k} classes added; their mean spectra are in the ${TECH[m.technique].label} workspace.`)
     } catch (e) { st.fail(e) }
   }
