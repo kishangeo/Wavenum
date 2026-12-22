@@ -85,11 +85,13 @@ saved as a JSON preset and batch-applied to all spectra.
   values for 63 ordinary chondrites (MacLennan et al. 2024); ordinary-chondrite mineralogy after Dunn et al. 2010.
 - ENVI image cubes (CRISM, M³, airborne) read on your own computer, with band-depth and 1/2 µm band maps; ENVI spectral
   libraries; ASD FieldSpec files.
-- Identification by band depths against the minerals of the USGS Spectral Library 7 (1,266 spectra, 212 minerals, public domain).
+- Identification by band depths against 3,864 mineral spectra (USGS Spectral Library 7 and RELAB), 1,902 spectra of meteorites in
+  31 classes, 723 lunar samples and 31 CRISM type spectra from Mars orbit.
 
 **Mössbauer spectra** (⁵⁷Fe; meteorites, Mars rovers)
 - Least-squares fit of singlets, doublets and sextets with start values for the usual minerals; isomer shift, quadrupole splitting,
-  hyperfine field, width and area with standard errors. Checked on a Spirit rover spectrum against the published iron fractions.
+  hyperfine field, width and area with standard errors. Checked on 230 spectra of the rovers Spirit and Opportunity
+  against the published iron fractions; 235 of them form a searchable library.
 
 **Chemometrics** — PCA scores and loadings with optional k-means grouping.
 
@@ -175,6 +177,9 @@ straight after installation:
 | XRD | [Community minerals](databases/community/README.md): d-spacings from published structures (kopernikite, reidite, hemleyite, elgoresyite) | 4 | MIT (this project) |
 | FTIR | Starter minerals (synthetic profiles at RRUFF infrared band positions) | 38 | MIT (this project) |
 | VNIR | USGS Spectral Library 7, minerals (reflectance; Kokaly et al. 2017, [doi:10.3133/ds1035](https://doi.org/10.3133/ds1035)) | 1,266 | Public domain |
+| VNIR | RELAB minerals, meteorites and lunar samples (Brown University, NASA PDS) | 5,223 | Public |
+| VNIR | CRISM type spectra (Viviano-Beck et al. 2014, NASA PDS) | 31 | Public |
+| Mössbauer | Mars rovers Spirit and Opportunity (Morris et al. 2006, 2008, NASA PDS) | 235 | Public |
 | XRD | COD mineral structures 9000000–9017999 (AMCSD-derived), powder patterns computed for Cu Kα (1.54184 Å) | 14,343 (4,107 minerals) | CC0 |
 
 The full set adds about 10,000 more spectra, including the RRUFF Raman and infrared collections. These

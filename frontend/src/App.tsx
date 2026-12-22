@@ -156,13 +156,13 @@ export default function App() {
                 className={`flex-auto whitespace-nowrap min-h-11 rounded-md px-1 py-2 text-xs md:min-h-0 md:py-1.5 md:text-[11px] font-medium transition-colors sm:px-1 sm:text-xs ${st.tab === id ? 'bg-white text-slate-900 shadow-sm shadow-black/10 dark:bg-slate-600 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>{label}</button>
             ))}
           </nav>
-          {hasData && st.tab === 'pre' && st.technique !== 'moss' && (
+          {hasData && st.tab === 'pre' && (
             <button className="mx-2 -mt-1 mb-1 self-start text-left text-xs font-medium text-teal-700 hover:underline dark:text-teal-400" onClick={() => st.set({ tab: 'id' })}>Next: identify the mineral in Mineral ID →</button>
           )}
           <div key={st.tab} className="fade-in min-h-0 flex-1 overflow-y-auto p-2">
             {st.tab === 'pre' && <Preprocess />}
             {st.tab === 'peaks' && <Peaks key={st.technique} />}
-            {st.tab === 'id' && (st.technique === 'moss' ? <p className="text-xs text-slate-500">Mössbauer spectra are identified by the isomer shift, quadrupole splitting and field of their sites: fit them in the Peaks tab.</p> : <MineralId />)}
+            {st.tab === 'id' && <MineralId />}
             {st.tab === 'pca' && <PcaPanel />}
             {st.tab === 'map' && <MapPanel />}
             {st.tab === 'dig' && <DigitizerPanel />}

@@ -16,7 +16,8 @@ from scipy.signal import find_peaks
 LIB_DIR = Path(__file__).resolve().parent.parent / 'databases' / 'library'
 
 # technique -> (start, stop, step) of the common grid
-GRIDS = {'raman': (50.0, 4000.0, 2.0), 'ftir': (400.0, 4000.0, 2.0), 'vnir': (0.35, 4.0, 0.005)}  # vnir: reflectance, x in micrometres
+GRIDS = {'raman': (50.0, 4000.0, 2.0), 'ftir': (400.0, 4000.0, 2.0), 'vnir': (0.35, 4.0, 0.005),  # vnir: reflectance, x in micrometres
+         'moss': (-10.0, 10.0, 0.05)}  # Moessbauer: velocity in mm/s, absorption pointing up
 
 
 def grid(technique):

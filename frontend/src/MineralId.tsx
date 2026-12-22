@@ -48,6 +48,7 @@ const keep = { off: new Set<string>(), seen: new Set<string>(), tol: {} as Parti
 const OTHER: Record<string, string> = {
   chsos_raman_pigments: 'pigment', ucl_raman_pigments: 'pigment', archaeometrielabor: 'artwork material',
   slopp_raman_microplastics: 'polymer', primpke_ftir_microplastics: 'polymer', pslc_ftir_polymers: 'polymer',
+  relab_meteorites_vnir: 'meteorite', relab_lunar_vnir: 'Moon', crism_types_vnir: 'Mars orbit', jaxa_asteroids_vnir: 'asteroid',
   carbohydrates_raman: 'organic', pharm_excipients: 'organic', swgdrug_ftir: 'drug', kimmel_ftir: 'archaeological',
 }
 const synthetic = (id: string) => id.startsWith('starter')
@@ -72,8 +73,8 @@ export default function MineralId() {
   const [off, setOff] = useState<Set<string>>(keep.off)  // deselected library ids
   const [tol, setTolRaw] = useState(keep.tol[st.technique] ?? tech.tol)
   const setTol = (v: number) => { keep.tol[st.technique] = v; setTolRaw(v) }
-  const vnir = st.technique === 'vnir'
-  const tolMin = st.technique === 'xrd' ? 0.01 : vnir ? 0.005 : 0.5
+  const vnir = st.technique === 'vnir', moss = st.technique === 'moss'
+  const tolMin = st.technique === 'xrd' ? 0.01 : vnir ? 0.005 : moss ? 0.02 : 0.5
   const tolMax = +(tech.tol * 2).toFixed(2) // beyond ~2x the default window wrong phases overtake the right one (quartz example at 24 cm-1)
   const tolOk = tol >= tolMin && tol <= tolMax
   const [w, setW] = useState(keep.w)
@@ -136,7 +137,7 @@ export default function MineralId() {
     setBusy('Searching…')
     try {
       const r = await api<{ matches: Match[]; mixture: Mixture | null; sample?: { x: number[]; y: number[] } }>('/match', body(st.technique, vnir ? await reflectanceOf(a) : dataOf(a), {
-        mixture: mixture && !vnir, auto_baseline: autoBase && !corrected && !vnir,
+        mixture: mixture && !vnir && !moss, auto_baseline: autoBase && !corrected && !vnir && !moss,
         peaks: usePeaks && a.peaks.length ? a.peaks.map(p => [p.x, p.y]) : null,
       }))
       keep.ran = settings
@@ -194,10 +195,10 @@ export default function MineralId() {
           {libs !== null && !mine.length && <p className="text-xs text-slate-500">No {tech.label} library installed{readOnly ? ' on this server.' : '. Use Download & build full libraries, or import a folder below.'}</p>}
           {mine.filter(l => !(l.id in OTHER)).map(libRow)}
           {others.length > 0 && (<>
-            <label className="flex items-center gap-2 pt-1 text-xs font-medium" title="Pigments, polymers, organics and other non-mineral references">
+            <label className="flex items-center gap-2 pt-1 text-xs font-medium" title={vnir ? 'Meteorite classes, returned lunar samples, spectra from spacecraft' : 'Pigments, polymers, organics and other non-mineral references'}>
               <input type="checkbox" checked={others.every(l => !off.has(l.id))} ref={el => { if (el) el.indeterminate = others.some(l => !off.has(l.id)) && others.some(l => off.has(l.id)) }}
                 onChange={e => { const s = new Set(off); others.forEach(l => e.target.checked ? s.delete(l.id) : s.add(l.id)); setOff(s) }} />
-              Other materials <span className="font-normal text-slate-500">(off by default for mineral ID)</span>
+              {vnir ? 'Meteorites, Moon, Mars and asteroids' : 'Other materials'} <span className="font-normal text-slate-500">(off by default for mineral ID)</span>
             </label>
             <div className="ml-4 space-y-1">{others.map(libRow)}</div>
           </>)}
@@ -216,7 +217,7 @@ export default function MineralId() {
       <div className="card space-y-1.5">
         <div className="label">Matching engine</div>
         <label className="flex items-center justify-between gap-2 text-xs">Peak tolerance (± {tech.unit})
-          <NumField step={st.technique === 'xrd' ? 0.05 : vnir ? 0.005 : 1} className="field !w-20" value={tol} min={tolMin} max={tolMax} aria-invalid={!tolOk} onValue={v => setTol(v)} />
+          <NumField step={st.technique === 'xrd' ? 0.05 : vnir ? 0.005 : moss ? 0.01 : 1} className="field !w-20" value={tol} min={tolMin} max={tolMax} aria-invalid={!tolOk} onValue={v => setTol(v)} />
         </label>
         {st.technique === 'xrd' && (
           <label className="flex items-center justify-between gap-2 text-xs">Radiation
@@ -227,12 +228,13 @@ export default function MineralId() {
           <summary className="label cursor-pointer">Score weights</summary>
           <div className="mt-1 space-y-1.5">{weight(0, 'Cosine similarity')}{weight(1, 'Pearson correlation')}{weight(2, 'Peak matching')}</div>
         </details>
-        {!vnir && <label className="flex items-center gap-2 text-xs" title="Applies an ALS baseline to a copy of the spectrum for the search only">
+        {moss && <p className="text-[11px] text-slate-500">Finds the Mars rocks and soils whose spectrum looks most like yours, with their published mineral shares. To identify minerals, fit the sites in the Peaks tab.</p>}
+        {!vnir && !moss && <label className="flex items-center gap-2 text-xs" title="Applies an ALS baseline to a copy of the spectrum for the search only">
           <input type="checkbox" checked={autoBase && !corrected} disabled={corrected} onChange={e => setAutoBase(e.target.checked)} />
           Auto-baseline for the search {corrected && <span className="text-slate-500">(already corrected)</span>}
         </label>}
-        {vnir && <p className="text-[11px] text-slate-500">Reflectance is compared as band depths after continuum removal, so brightness and slope do not count. Minerals without bands here (quartz, feldspar, opaque phases) are found poorly.</p>}
-        {st.technique !== 'xrd' && !vnir && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Check for a 2-component mixture (NNLS)</label>}
+        {vnir && <p className="text-[11px] text-slate-500">Reflectance is compared as band depths after continuum removal, so brightness and slope do not count. Minerals without bands here (quartz, feldspar, opaque phases) are found poorly. For a rock or meteorite, tick the meteorite library above and untick the minerals.</p>}
+        {st.technique !== 'xrd' && !vnir && !moss && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Check for a 2-component mixture (NNLS)</label>}
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={usePeaks} onChange={e => setUsePeaks(e.target.checked)} /> Use my Peak Analyzer peaks ({a?.peaks.length ?? 0})</label>
         {st.technique === 'ftir' && mine.some(l => l.id === 'rruff_ftir') && <p className="text-[11px] text-slate-500">The RRUFF infrared references are ATR spectra. In transmission (KBr) spectra strong bands lie higher, e.g. calcite 1420 instead of 1394 cm⁻¹{mine.some(l => l.id === 'kimmel_ftir') ? '; for those also tick the Kimmel Center library, which has KBr spectra.' : '.'}</p>}
         {mine.length > 0 && !picked && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Tick at least one library to search.</p>}

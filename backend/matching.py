@@ -243,31 +243,41 @@ def _match_vnir(x, y, lib_ids, tol, w, peaks, n):
     i0, i1 = np.searchsorted(g, lo), np.searchsorted(g, hi) + 1
     gg = g[i0:i1]
     q = L.band_depth(gg, np.interp(gg, x, y))
-    if q.max() < 0.02:
-        raise ValueError('No absorption band deeper than 2 % in this spectrum, so there is nothing to identify')
+    if q.max() < 0.01:
+        raise ValueError('No absorption band deeper than 1 % in this spectrum, so there is nothing to identify')
     sp = peaks if peaks is not None else _sample_peaks(gg, q)
     blur = 2 * max(1, round(tol / 2 / L.GRIDS['vnir'][2])) + 1
     qb = uniform_filter1d(q, blur, mode='nearest')
-    cands = []
+    cands, m, loaded = [], i1 - i0, {}
+    c1, c2 = np.concatenate([[0], np.cumsum(qb)]), np.concatenate([[0], np.cumsum(qb * qb)])
     for lid in lib_ids:
         meta, _ = L.load(lid)
         if meta['kind'] != 'spectra' or meta['technique'] != 'vnir':
             continue
-        D = _depth_rows(lid, i0, i1)
-        for k, e in enumerate(meta['entries']):
-            a, b = max(np.searchsorted(g, e['lo']), i0) - i0, min(np.searchsorted(g, e['hi']) + 1, i1) - i0
-            if b - a < 0.8 * (i1 - i0) or D[k].max() < 0.02:
-                continue
-            u, v = qb[a:b], uniform_filter1d(D[k, a:b].astype(float), blur, mode='nearest')
-            nn = np.linalg.norm(u) * np.linalg.norm(v)
-            du, dv = u - u.mean(), v - v.mean()
-            dd = np.linalg.norm(du) * np.linalg.norm(dv)
-            cands.append((float(u @ v / nn) if nn else 0.0, float(du @ dv / dd) if dd else 0.0, lid, k, a, b))
+        D, ent = _depth_rows(lid, i0, i1), meta['entries']
+        loaded[lid] = (meta, D)  # each L.load checks the file on disk
+        a = np.maximum(np.searchsorted(g, [e['lo'] for e in ent]), i0) - i0
+        b = np.minimum(np.searchsorted(g, [e['hi'] for e in ent]) + 1, i1) - i0
+        ok = np.flatnonzero((b - a >= max(21, 0.8 * m)) & (D.max(1) >= 0.01))
+        if not len(ok):
+            continue
+        a, b = a[ok], b[ok]
+        # all references at once; band depth is 0 at both ends of a reference, so blurring over its edge changes nothing
+        B = uniform_filter1d(D[ok].astype(float), blur, axis=1, mode='nearest')
+        j = np.arange(m)
+        B *= (j >= a[:, None]) & (j < b[:, None])
+        nn, su, suu = b - a, c1[b] - c1[a], c2[b] - c2[a]
+        sv, svv, suv = B.sum(1), np.einsum('ij,ij->i', B, B), B @ qb
+        with np.errstate(divide='ignore', invalid='ignore'):
+            cos = suv / np.sqrt(suu * svv)
+            pear = (nn * suv - su * sv) / np.sqrt((nn * suu - su ** 2) * (nn * svv - sv ** 2))
+        cos, pear = np.clip(np.nan_to_num(cos), -1, 1), np.clip(np.nan_to_num(pear), -1, 1)
+        cands += [(float(c), float(p), lid, int(k), int(u), int(v)) for c, p, k, u, v in zip(cos, pear, ok, a, b)]
     cands.sort(key=lambda c: -(w[0] * c[0] + w[1] * max(c[1], 0)))
     out = []
     for cos, pear, lid, k, a, b in (cands[:PREFILTER] if w[0] + w[1] > 0 else cands):
-        meta, _ = L.load(lid)
-        e, d = meta['entries'][k], _depth_rows(lid, i0, i1)[k].astype(float)
+        meta, D = loaded[lid]
+        e, d = meta['entries'][k], D[k].astype(float)
         rp = _sample_peaks(gg[a:b], d[a:b])
         rp[:, 1] *= 100 / (d.max() or 1.0)
         sps = sp[(sp[:, 0] >= gg[a]) & (sp[:, 0] <= gg[b - 1])] if len(sp) else sp
@@ -297,6 +307,8 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=(0.4, 0.2, 0.4), mixture=Fa
     x, y = x[o], y[o]
     if auto_baseline and len(y) > 20 and technique != 'vnir':  # search copy only; the workspace spectrum is untouched
         y = y - Baseline(x_data=x).asls(y, lam=1e6, p=0.01)[0]
+    if technique == 'moss' and np.median(y) - y.min() > y.max() - np.median(y):
+        y = y.max() - y  # transmission: absorption points down, the references point up
     peaks = np.array(peaks, float).reshape(-1, 2) if peaks else None
     if technique == 'vnir':
         return _match_vnir(x, y, lib_ids, tol, weights, peaks, n)
@@ -310,7 +322,10 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=(0.4, 0.2, 0.4), mixture=Fa
         j0, j1 = t.pop('_range')
         ry = M[t.pop('_k'), j0:j1].astype(float)
         t['ref'] = dict(x=g[j0:j1].tolist(), y=(ry / (ry.max() or 1.0)).round(4).tolist())
-    return dict(matches=top, mixture=mix)
+    out = dict(matches=top, mixture=mix)
+    if technique == 'moss':
+        out['sample'] = dict(x=x.tolist(), y=((y - y.min()) / ((y.max() - y.min()) or 1.0)).round(4).tolist())
+    return out
 
 
 if __name__ == '__main__':

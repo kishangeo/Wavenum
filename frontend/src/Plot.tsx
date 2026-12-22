@@ -55,7 +55,7 @@ export function figure(st: S, print: boolean) {
 
   if (match && active) {
     // Mirror plot: sample up, reference inverted, guide lines at matched peaks.
-    const d = st.technique === 'vnir' && st.sample ? st.sample : dataOf(active)
+    const d = st.sample ? st.sample : dataOf(active)
     const [lo, top] = extent(d.y), r = top - lo || 1
     data.push({ x: d.x, y: d.y.map(v => (v - lo) / r), name: active.name, meta: `spec:${active.id}`, line: { color: active.color, width: 1.5 } })
     if (on('ref')) data.push({ x: match.ref.x, y: match.ref.y.map(v => -v), name: `${match.name} (reference)`, meta: 'ref', line: { color: '#f59e0b', width: 1.5 } })

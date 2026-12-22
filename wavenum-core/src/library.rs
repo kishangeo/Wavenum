@@ -15,6 +15,7 @@ pub fn grid_spec(technique: &str) -> Option<(f64, f64, f64)> {
         "raman" => Some((50.0, 4000.0, 2.0)),
         "ftir" => Some((400.0, 4000.0, 2.0)),
         "vnir" => Some((0.35, 4.0, 0.005)), // reflectance, x in micrometres
+        "moss" => Some((-10.0, 10.0, 0.05)), // Moessbauer: velocity in mm/s, absorption pointing up
         _ => None,
     }
 }

@@ -22,6 +22,12 @@ databases/library/*
 !databases/library/starter_ftir.npy
 !databases/library/usgs_splib07_vnir.json
 !databases/library/usgs_splib07_vnir.npy
+!databases/library/relab_*_vnir.json
+!databases/library/relab_*_vnir.npy
+!databases/library/crism_types_vnir.json
+!databases/library/crism_types_vnir.npy
+!databases/library/mars_moessbauer.json
+!databases/library/mars_moessbauer.npy
 !databases/library/rod_raman.json
 !databases/library/rod_raman.npy
 !databases/library/cod_minerals_xrd.json

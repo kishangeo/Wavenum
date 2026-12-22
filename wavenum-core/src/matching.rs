@@ -423,8 +423,8 @@ fn match_vnir(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w:
     let gg = &g[i0..i1];
     let q = band_depth(gg, &crate::util::interp(gg, x, y));
     let qmax = min_max(&q).1;
-    if qmax < 0.02 {
-        return Err("No absorption band deeper than 2 % in this spectrum, so there is nothing to identify".into());
+    if qmax < 0.01 {
+        return Err("No absorption band deeper than 1 % in this spectrum, so there is nothing to identify".into());
     }
     let sp = peaks.map(|p| p.to_vec()).unwrap_or_else(|| sample_peaks(gg, &q, 15));
     let blur = blur_size(tol, "vnir", 2.0);
@@ -445,7 +445,7 @@ fn match_vnir(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w:
             }
             let row: Vec<f64> = m.row(k)[a..b].iter().map(|&v| v as f64).collect();
             let d = band_depth(&g[a..b], &row);
-            if min_max(&d).1 < 0.02 {
+            if min_max(&d).1 < 0.01 {
                 continue;
             }
             let (cos, pear) = cos_pearson(&qb[a - i0..b - i0], &uniform_filter_nearest(&d, blur));
@@ -502,6 +502,14 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
         let b = asls(&y, 1e6, 0.01);
         y = y.iter().zip(&b).map(|(a, c)| a - c).collect();
     }
+    if qr.technique == "moss" {
+        // transmission: absorption points down, the references point up
+        let (lo, hi) = min_max(&y);
+        let mid = crate::util::median(&y);
+        if mid - lo > hi - mid {
+            y.iter_mut().for_each(|v| *v = hi - *v);
+        }
+    }
     if qr.technique == "xrd" {
         let m = match_xrd(store, &x, &y, qr.libraries, qr.tolerance, qr.weights, qr.peaks, qr.wavelength);
         return Ok(MatchResult { matches: distinct(m, qr.n), mixture: None, sample: None });
@@ -524,7 +532,12 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
         let mx = { let v = min_max(&ry).1; if v != 0.0 { v } else { 1.0 } };
         t.reference = Some(RefCurve { x: s.g[j0..j1].to_vec(), y: ry.iter().map(|v| (v / mx * 1e4).round() / 1e4).collect() });
     }
-    Ok(MatchResult { matches: top, mixture: mix, sample: None })
+    let sample = (qr.technique == "moss").then(|| {
+        let (lo, hi) = min_max(&y);
+        let r = if hi > lo { hi - lo } else { 1.0 };
+        RefCurve { x: x.clone(), y: y.iter().map(|v| ((v - lo) / r * 1e4).round() / 1e4).collect() }
+    });
+    Ok(MatchResult { matches: top, mixture: mix, sample })
 }
 
 #[cfg(test)]
