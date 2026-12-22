@@ -354,7 +354,7 @@ export default function MapPanel() {
         </label>
         {kind === 'matrix' && <div className="flex gap-1">{field('nX', dims[0], v => setDims([v, dims[1]]), 'auto')}{field('nY', dims[1], v => setDims([dims[0], v]), 'auto')}</div>}
         <label className="btn btn-primary w-full cursor-pointer">{busy || 'Open map file (text, .wdf, ENVI, or image)'}
-          <input type="file" multiple className="hidden" accept=".hdr,.img,.bsq,.bil,.bip,.raw,.cub,.txt,.csv,.dat,.tsv,.xy,.wdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp" onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) load(f[0], f.slice(1)) }} />
+          <input type="file" multiple className="hidden" accept=".hdr,.img,.bsq,.bil,.bip,.raw,.cub,.qub,.txt,.csv,.dat,.tsv,.xy,.wdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp" onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) load(f[0], f.slice(1)) }} />
         </label>
         {examples.length > 0 && (
           <select className="field" value="" onChange={e => e.target.value && loadExample(e.target.value)}>

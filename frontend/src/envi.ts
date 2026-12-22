@@ -1,4 +1,4 @@
-// ENVI files (a .hdr text header plus a binary data file), the common format of remote-sensing cubes (CRISM, M3, airborne
+// ENVI files (a .hdr text header plus a binary data file), the common format of remote-sensing cubes (CRISM, M3, IIRS, airborne
 // spectrometers) and of spectral libraries (.sli). Read in the browser piece by piece, so large cubes never upload.
 // Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 import type { SpecMap } from './maps'
@@ -6,7 +6,7 @@ import type { Named } from './specdb'
 import type { Technique } from './store'
 
 const LIMIT = 60e6 // values kept in memory (240 MB); larger cubes are averaged over blocks of pixels
-export const isEnviData = (name: string) => /\.(img|bsq|bil|bip|sli|cub|raw)$/i.test(name)
+export const isEnviData = (name: string) => /\.(img|bsq|bil|bip|sli|cub|qub|raw)$/i.test(name)
 
 /** Header fields, keys in lower case; {lists} without their braces. */
 export function enviHeader(text: string): Record<string, string> {
