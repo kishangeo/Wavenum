@@ -1,7 +1,7 @@
 // Preprocess tab: live parameter editors, presets, batch apply. Author: Kishan Tiwari
 import { NumField } from './NumField'
 import type React from 'react'
-import { parseJson, readSteps, looksTransmittance, newStep, STEP_LABEL, download, useActive, useStore, type Step } from './store'
+import { parseJson, readSteps, continuumOf, looksTransmittance, newStep, STEP_LABEL, download, useActive, useStore, type Step } from './store'
 
 function Slider(p: { label: string; value: number; min: number; max: number; step: number; fmt?: (v: number) => string; on: (v: number) => void }) {
   return (
@@ -31,14 +31,15 @@ function CropCheck({ min, max }: { min: number; max: number }) {
 }
 
 function Params({ step, set }: { step: Step; set: (params: Record<string, any>) => void }) {
+  const um = useStore(s => s.technique === 'vnir')
   const q = step.params
   const up = (k: string) => (v: number | string) => set({ ...q, [k]: v })
   switch (step.type) {
     case 'crop':
       return (<>
         <div className="flex items-center gap-1 text-xs">
-          <NumField className="field" value={q.min} onValue={v => up('min')(v)} /> to
-          <NumField className="field" value={q.max} onValue={v => up('max')(v)} />
+          <NumField step="any" className="field" value={q.min} onValue={v => up('min')(v)} /> to
+          <NumField step="any" className="field" value={q.max} onValue={v => up('max')(v)} />
         </div>
         <CropCheck min={q.min} max={q.max} />
       </>)
@@ -62,6 +63,11 @@ function Params({ step, set }: { step: Step; set: (params: Record<string, any>) 
       </>)
     case 'normalize':
       return <Select value={q.method} on={up('method')} options={[['minmax', 'Min–Max (0–1)'], ['vector', 'Vector (L2)'], ['area', 'Area'], ['snv', 'Standard normal variate (SNV)']]} />
+    case 'continuum':
+      return (<>
+        <Select value={q.as} on={up('as')} options={[['depth', 'Band depth, 1 − R/Rc (bands point up)'], ['ratio', 'Ratio R/Rc (bands point down)']]} />
+        <p className="text-[11px] text-slate-500">Divides reflectance by its upper convex hull (Clark & Roush 1984). Band depth is what Peaks works on.</p>
+      </>)
     case 'derivative':
       return (<>
         <Select value={String(q.order)} on={v => up('order')(+v)} options={[['1', 'First derivative'], ['2', 'Second derivative']]} />
@@ -79,13 +85,13 @@ function Params({ step, set }: { step: Step; set: (params: Record<string, any>) 
     case 'resample':
       return (
         <label className="flex items-center justify-between gap-2 text-xs">Step (x units)
-          <NumField step="0.1" min="0.001" className="field !w-24" value={q.step} onValue={v => up('step')(v)} />
+          <NumField step={um ? 0.001 : 0.1} min={um ? 0.0001 : 0.001} className="field !w-24" value={q.step} onValue={v => up('step')(v)} />
         </label>
       )
     case 'shift':
       return (<>
-        <Slider label="Offset added to x" value={q.dx} min={-30} max={30} step={0.1} fmt={v => v.toFixed(1)} on={up('dx')} />
-        <p className="text-[11px] text-slate-500">Calibrate against a standard, e.g. Si at 520.7 cm⁻¹.</p>
+        <Slider label="Offset added to x" value={q.dx} min={um ? -0.05 : -30} max={um ? 0.05 : 30} step={um ? 0.001 : 0.1} fmt={v => v.toFixed(um ? 3 : 1)} on={up('dx')} />
+        <p className="text-[11px] text-slate-500">{um ? 'Calibrate against a wavelength standard.' : 'Calibrate against a standard, e.g. Si at 520.7 cm⁻¹.'}</p>
       </>)
   }
 }
@@ -98,6 +104,22 @@ export function TransmittanceHint() {
     <p className="rounded-md bg-amber-50 p-1.5 text-xs text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
       This spectrum looks like transmittance (bands point down). Mineral ID, peak fitting and H₂O need absorbance.{' '}
       <button className="font-semibold underline" onClick={() => st.setPipeline(a.id, [newStep('convert', a.x), ...a.pipeline])}>Convert to absorbance</button>
+    </p>
+  )
+}
+
+/** Absorption bands point down in reflectance: peak finding and fitting need band depths. */
+export function ContinuumHint() {
+  const st = useStore(), a = useActive()
+  if (!a || a.technique !== 'vnir' || continuumOf(a) === 'depth') return null
+  const on = () => {
+    const i = a.pipeline.findIndex(s => s.type === 'continuum'), step = { ...newStep('continuum', a.x), enabled: true }
+    st.setPipeline(a.id, i < 0 ? [...a.pipeline, step] : a.pipeline.map((s, k) => (k === i ? { ...step, id: s.id } : s)))
+  }
+  return (
+    <p className="rounded-md bg-amber-50 p-1.5 text-xs text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+      Absorption bands point down in reflectance, so peaks cannot be found yet.{' '}
+      <button className="font-semibold underline" onClick={on}>Remove the continuum</button>
     </p>
   )
 }

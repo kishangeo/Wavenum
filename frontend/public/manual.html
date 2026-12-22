@@ -57,7 +57,7 @@
   <li><a href="#peaks">Peaks and fitting</a></li>
   <li><a href="#mc">Monte Carlo deconvolution</a></li>
   <li><a href="#water">H₂O content from FTIR</a></li>
-  <li><a href="#calc">Mineral calculators</a></li>
+  <li><a href="#calc">Mineral calculators and reflectance bands</a></li>
   <li><a href="#id">Mineral identification</a></li>
   <li><a href="#libs">Reference libraries</a></li>
   <li><a href="#pca">PCA</a></li>
@@ -71,7 +71,7 @@
 </ol>
 
 <h2 id="about">1. What Wavenum does</h2>
-<p>Wavenum is a workbench for Raman, FTIR and XRD data. It loads spectra and diffraction patterns from common
+<p>Wavenum is a workbench for Raman, FTIR and XRD data and for reflectance spectra (VNIR) as used in remote sensing and planetary missions. It loads spectra and diffraction patterns from common
 instrument and text formats, corrects them with a non-destructive processing pipeline, finds and fits peaks,
 identifies minerals against reference libraries, and analyses whole maps. It was written for meteorites and rocks
 but also covers pigments, polymers and other materials in the bundled libraries.</p>
@@ -119,7 +119,8 @@ files are read directly. A specDB FTIR database (<code>.mat</code>) opens a list
 spectra (maps, line and depth scans) load their first non-empty spectrum in the workspace; open them in the <span class="ui">Map</span> tab to use all of them. XRDML, RAS and UXD files with several scans, and JCAMP files with several blocks, open the first and say so. JCAMP infrared spectra recorded in µm are converted to cm⁻¹.</p>
 <h3>Which technique?</h3>
 <p>A file is loaded into the technique selected at that moment. Switch technique <em>before</em> loading. FTIR spectra are shown
-with the wavenumber axis reversed, as usual.</p>
+with the wavenumber axis reversed, as usual. <b>VNIR</b> takes reflectance spectra (0.35–4 µm): wavelengths in nanometres are converted to µm,
+wavenumbers from instrument files too, and fill values of deleted channels (−1.23e34, −999, 65535) are left out.</p>
 <h3>Spectrum arithmetic</h3>
 <p>Under <span class="ui">Arithmetic</span>: average the visible spectra, or subtract one spectrum from another with a scale factor
 (for example to remove a mounting-medium or host-mineral contribution). <span class="ui">Duplicate selected spectrum</span> makes a copy with the same processing steps, to compare two sets of settings side by side.</p>
@@ -223,6 +224,19 @@ removed. Densities are filled in with typical values: replace them with your sam
 <p>The cards appear when the required peaks are present and warn when a value lies outside its calibration range. Calibrate the
 x axis and fit the bands following each paper's protocol; raw maxima are not accurate enough.</p>
 
+<h3 id="vnir">Reflectance spectra (VNIR)</h3>
+<p>Reflectance spectra from field and laboratory spectrometers and from planetary missions (for example CRISM on Mars, M³ on the Moon,
+or asteroid spectra) have absorption bands that point down on a sloping background. The <span class="ui">Continuum removal</span> step divides
+the spectrum by its upper convex hull (Clark &amp; Roush 1984) and shows the band depth, 1 − R/Rc, whose bands point up, so that peak finding and
+fitting work as usual; the ratio R/Rc can be shown instead.</p>
+<p>The card <span class="ui">1 and 2 µm bands</span> in the Peaks tab measures the bands of olivine and pyroxene: centre, depth, FWHM, area and the band area ratio
+(area II / area I). Each band is divided by a straight line that touches the spectrum at both shoulders; band II ends at 2.45 µm. For 63 powdered ordinary
+chondrites of the RELAB collection the results differ from those published by MacLennan et al. (2024, doi:10.1111/maps.14150) by 0.003 ± 0.004 µm in the centre of
+band I and 0.011 ± 0.017 in the band area ratio (mean ± standard deviation).</p>
+<p>For equilibrated ordinary chondrites the card also gives olivine/(olivine + pyroxene), Fa and Fs after Dunn et al. (2010, Icarus 208, 789–797).
+<b>Do not use these values for other rocks</b>, and remember that space weathering, temperature, grain size and terrestrial weathering change the bands.</p>
+<p>Atmospheric correction and conversion of radiance to reflectance must be done before loading; image cubes are not read, but spectra extracted from them as text are.</p>
+
 <h2 id="id">11. Mineral identification</h2>
 <ol>
   <li>Select the libraries to search (the mineral libraries are ticked by default; pigments, polymers, organics and other materials are not).</li>
@@ -231,6 +245,7 @@ x axis and fit the bands following each paper's protocol; raw maxima are not acc
   <li><b>FTIR: transmittance.</b> Libraries, peak fitting and H₂O need absorbance. When a spectrum looks like transmittance (bands point down), Wavenum says so and offers <span class="ui">Convert to absorbance</span>.</li>
   <li><b>FTIR: ATR or transmission.</b> The RRUFF infrared references are ATR spectra. Strong bands lie higher in transmission (KBr) spectra, e.g. calcite 1420 instead of 1394 cm⁻¹, so a KBr spectrum of calcite can match dolomite better. For transmission spectra also tick the Kimmel Center library, which has KBr spectra, and compare the weaker bands.</li>
   <li>Click <span class="ui">Identify</span>. The search copy of the spectrum is baseline-corrected automatically, so raw spectra can be searched.</li>
+  <li><b>Reflectance.</b> VNIR spectra are compared as band depths after continuum removal, so brightness and slope do not count. In a test with about 250 library spectra, each searched without the other spectra of its own sample, the right mineral came first for 54 % and within the first ten for 82 %; related minerals (chlorite and clinochlore, hypersthene and bronzite) are often exchanged. Minerals without bands in this range, such as quartz, feldspar and opaque phases, are found poorly, and mixtures of minerals give combined spectra.</li>
   <li>Click a match to show the mirror plot (sample above, reference below) and its source and citation.</li>
 </ol>
 <p><span class="ui">Mixture check</span> fits the spectrum as a non-negative combination of two candidate phases, taken from the best matches of the
@@ -252,6 +267,7 @@ geological context. Matches against small libraries are limited to the phases th
   <tr><td>Raman</td><td>Community minerals: recently described minerals from published Raman peaks, including meteorite minerals (shock phases such as tissintite, ahrensite, lingunite and kopernikite; El Ali phosphates); source DOI shown with each match</td><td>24</td><td>MIT</td></tr>
   <tr><td>XRD</td><td>Community minerals: d-spacings from published structures (kopernikite, reidite, hemleyite, elgoresyite)</td><td>4</td><td>MIT</td></tr>
   <tr><td>FTIR</td><td>Starter minerals (profiles at RRUFF infrared band positions)</td><td>38</td><td>MIT</td></tr>
+  <tr><td>VNIR</td><td>USGS Spectral Library 7, minerals (reflectance, 212 minerals)</td><td>1,266</td><td>Public domain; Kokaly et al. (2017), <a href="https://doi.org/10.3133/ds1035">doi:10.3133/ds1035</a></td></tr>
   <tr><td>XRD</td><td>COD mineral structures (AMCSD-derived), powder patterns for Cu Kα</td><td>14,343 (4,107 minerals)</td><td>CC0</td></tr>
 </table>
 <p>On your own computer, <span class="ui">Mineral ID → Download &amp; build full libraries</span> downloads about 450 MB of open
@@ -360,7 +376,7 @@ apply to whichever layer is shown.</p>
   <tr><td>Crystal structure</td><td><code>.cif</code> (computed powder pattern)</td></tr>
   <tr><td>Figures for the digitizer</td><td><code>.png .jpg .pdf</code></td></tr>
 </table>
-<p>Not supported: old-format SPC, Horiba, WITec, Bruker <code>.raw/.brml</code>, PerkinElmer <code>.sp</code>. Export those to text or JCAMP-DX.</p>
+<p>Not supported: old-format SPC, Horiba, WITec, Bruker <code>.raw/.brml</code>, PerkinElmer <code>.sp</code>, ASD <code>.asd</code> and ENVI files. Export those to text or JCAMP-DX.</p>
 
 <h2 id="desktop">18. Desktop app, web app and hosted site</h2>
 <table>
@@ -389,7 +405,7 @@ apply to whichever layer is shown.</p>
 <a href="https://doi.org/10.5281/zenodo.24421170">https://doi.org/10.5281/zenodo.24421170</a></p>
 <p>Please also cite the data and methods you used:</p>
 <ul>
-  <li>RRUFF: Lafuente et al. (2015). ROD: El Mendili et al. (2019). COD: Gražulis et al. (2009). AMCSD: Downs &amp; Hall-Wallace (2003).</li>
+  <li>RRUFF: Lafuente et al. (2015). ROD: El Mendili et al. (2019). COD: Gražulis et al. (2009). AMCSD: Downs &amp; Hall-Wallace (2003). USGS Spectral Library 7: Kokaly et al. (2017).</li>
   <li>Maps, Monte Carlo deconvolution and H₂O quantification follow SpecXY: Gies, N. B., Lanari, P., Hermann, J. (2024), <em>Computers &amp; Geosciences</em> 189, 105626, <a href="https://doi.org/10.1016/j.cageo.2024.105626">doi:10.1016/j.cageo.2024.105626</a>.</li>
   <li>Absorption coefficients: Libowitzky &amp; Rossman (1997) <em>Am. Mineral.</em> 82, 1111–1115; Bell et al. (1995) <em>Am. Mineral.</em> 80, 465–474; Bell et al. (2003) <em>J. Geophys. Res.</em> 108; Withers et al. (2012) <em>Chem. Geol.</em>; Johnson &amp; Rossman (2003) <em>Am. Mineral.</em> 88.</li>
   <li>Calculators: Kuebler et al. (2006); Beyssac et al. (2002); Kouketsu et al. (2014); Busemann et al. (2007).</li>

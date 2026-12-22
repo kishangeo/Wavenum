@@ -48,6 +48,18 @@
     "learn": "Crystal structure: Wavenum computes its Cu Kα powder pattern."
   },
   {
+    "file": "pyroxene_reflectance_usgs.csv",
+    "technique": "vnir",
+    "title": "Pyroxene reflectance (USGS)",
+    "learn": "Measured orthopyroxene with the 1 and 2 µm bands seen on asteroids, the Moon and Mars: open Peaks for band centres, depths and the band area ratio, then Identify. (This spectrum is itself in the library, so it matches at 100%; look at the runners-up.)"
+  },
+  {
+    "file": "jarosite_reflectance_usgs.csv",
+    "technique": "vnir",
+    "title": "Jarosite reflectance (USGS, nm)",
+    "learn": "Measured K-jarosite, a sulfate found on Mars; the file is in nanometres and is shown in µm. Identify compares band depths with the USGS library, which contains this spectrum."
+  },
+  {
     "file": "hematite_raman_figure.png",
     "technique": "raman",
     "title": "Hematite figure (PNG, digitizer)",

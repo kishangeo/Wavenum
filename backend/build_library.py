@@ -2,7 +2,7 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
-Usage:  python backend/build_library.py [community] [starter] [sgd] [rod] [cod]   (no args = all)
+Usage:  python backend/build_library.py [community] [starter] [sgd] [usgs] [rod] [cod]   (no args = all)
 """
 import json
 import re
@@ -199,6 +199,30 @@ def _mineral_meta():
     return json.loads(MINERALS.read_text(encoding='utf-8')) if MINERALS.exists() else {}
 
 
+def _usgs_name(title):
+    """'Olivine_KI3054_Fo66_lt60um_BECKb_AREF' -> ('Olivine', 'KI3054 Fo66 lt60um, BECKb')."""
+    p = title.split('_')
+    name = {'Carbon': 'Carbon black', 'Pitch': 'Pitch limonite', 'Sodium': 'Sodium bicarbonate'}.get(p[0], p[0])
+    return name, ' '.join(p[1:-2]) + ', ' + p[-2]
+
+
+def build_usgs():
+    """USGS Spectral Library 7, chapter M (minerals): reflectance 0.35-4 um. US Government work, public domain."""
+    minerals, items = _mineral_meta(), []
+    for r in read_sgdr(next((EXTRACT / 'spectragryph').glob('USGS_splib07_Minerals*.sgdr'))):
+        x, y = np.asarray(r['x'], float), 10 ** -np.asarray(r['y'], float)  # the collection stores log10(1/R)
+        if x.max() > 100:
+            x = 1e4 / x  # wavenumbers (Nicolet spectrometer)
+        name, info = _usgs_name(r['title'])
+        f, s = minerals.get(name.lower(), ['', ''])
+        ok = (x >= 0.35) & (x <= 4.0) & np.isfinite(y)
+        if ok.sum() > 50 and L.band_depth(np.sort(x[ok]), y[ok][np.argsort(x[ok])]).max() >= 0.02:
+            items.append(dict(name=name, info=info, formula=f, system=s, x=x[ok], y=y[ok]))
+    print('usgs_splib07_vnir', L.save_spectra('usgs_splib07_vnir', 'USGS Spectral Library 7, minerals (reflectance)', 'vnir',
+          'Kokaly et al. (2017) USGS Spectral Library Version 7, U.S. Geological Survey Data Series 1035, https://doi.org/10.3133/ds1035 '
+          '(public domain). Converted from the Spectragryph copy.', items))
+
+
 def _rruff_name(title):
     """'Abelsonite__R070007__Raman__532__0__unoriented__...' -> ('Abelsonite', 'R070007 532 nm unoriented')."""
     p = title.split('__')
@@ -352,6 +376,6 @@ def build_cod():
 
 
 if __name__ == '__main__':
-    steps = dict(community=build_community, starter=build_starter, starter_ftir=build_starter_ftir, cod=build_cod, sgd=build_sgd, rod=build_rod)
+    steps = dict(community=build_community, starter=build_starter, starter_ftir=build_starter_ftir, cod=build_cod, sgd=build_sgd, usgs=build_usgs, rod=build_rod)
     for name in (sys.argv[1:] or list(steps)):
         steps[name]()

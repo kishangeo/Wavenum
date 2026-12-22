@@ -184,6 +184,16 @@ def baseline(x, y, p):
     return x, y - b, b
 
 
+def continuum(x, y, p):
+    """Continuum removal for reflectance spectra: band depth 1 - R/Rc (bands point up) or the ratio R/Rc."""
+    from library import continuum as hull
+    if len(y) < 5 or not (np.diff(x) > 0).all() or y.max() <= 0:
+        return x, y
+    c = hull(x, y)
+    r = np.where(c > 0, y / np.where(c > 0, c, 1), 1.0)
+    return x, (r if p.get('as') == 'ratio' else 1 - r), c
+
+
 def _rubberband(x, y):
     hull = []  # lower convex hull, monotone chain
     for i in np.argsort(x):
@@ -275,7 +285,7 @@ def shift(x, y, p):
 
 
 STEPS = dict(crop=crop, despike=despike, baseline=baseline, smooth=smooth, normalize=normalize,
-             derivative=derivative, convert=convert, resample=resample, shift=shift)
+             derivative=derivative, continuum=continuum, convert=convert, resample=resample, shift=shift)
 
 
 def run_pipeline(x, y, steps):
@@ -345,6 +355,11 @@ if __name__ == '__main__':  # self-check
     assert abs(run_pipeline(xs2, np.full(201, 10.0), [dict(type='convert', params=dict(mode='t2a'))])['y'][0] - 1) < 1e-9
     sh = run_pipeline([532.0, 550.0, 600.0], [1, 2, 3], [dict(type='convert', params=dict(mode='nm2shift', laser=532))])
     assert abs(sh['x'][0]) < 1e-9 and abs(sh['x'][1] - 615.2) < 0.1, sh['x']
+    lam = np.linspace(0.4, 2.5, 421)  # a sloping continuum with one 20 % band at 1.9 um
+    refl = (0.3 + 0.1 * lam) * (1 - 0.2 * np.exp(-(((lam - 1.9) / 0.05) ** 2)))
+    cr = run_pipeline(lam, refl, [dict(type='continuum', params={'as': 'depth'})])
+    assert abs(max(cr['y']) - 0.2) < 1e-3 and abs(cr['x'][int(np.argmax(cr['y']))] - 1.9) < 0.006 and min(cr['y']) > -1e-12, max(cr['y'])
+    assert abs(min(run_pipeline(lam, refl, [dict(type='continuum', params={'as': 'ratio'})])['y']) - 0.8) < 1e-3
     rs = run_pipeline([0, 1, 4], [0, 1, 4], [dict(type='resample', params=dict(step=0.5)), dict(type='shift', params=dict(dx=2))])
     assert len(rs['x']) == 9 and rs['x'][0] == 2 and rs['y'][3] == 1.5
     for s in (dict(type='convert', params=dict(mode='nm2shift', laser=0)), dict(type='resample', params=dict(step=5000)), dict(type='baseline', params={})):

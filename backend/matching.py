@@ -212,6 +212,72 @@ def _match_xrd(x, y, lib_ids, tol, w, peaks, wavelength):
     return res
 
 
+_depths = {}  # (library, its time stamp, range) -> band depths of every reference
+
+
+def _depth_rows(lid, i0, i1):
+    """Band depths of every reference over the sample's range; the continuum depends on that range."""
+    meta, M = L.load(lid)
+    key = (lid, id(M), i0, i1)
+    if key not in _depths:
+        g = L.grid('vnir')
+        D = np.zeros((len(M), i1 - i0), np.float32)
+        for k, e in enumerate(meta['entries']):
+            a, b = max(np.searchsorted(g, e['lo']), i0), min(np.searchsorted(g, e['hi']) + 1, i1)
+            if b - a > 20:
+                D[k, a - i0:b - i0] = L.band_depth(g[a:b], M[k, a:b])
+        while len(_depths) >= 8:
+            _depths.pop(next(iter(_depths)))
+        _depths[key] = D
+    return _depths[key]
+
+
+def _match_vnir(x, y, lib_ids, tol, w, peaks, n):
+    """Reflectance: compared as band depths (continuum removed over the shared range), so brightness,
+    grain size and slope do not decide. Scores as for the other spectra: cosine, Pearson, band positions."""
+    g = L.grid('vnir')
+    r = L.to_grid(x, y, 'vnir')
+    if r is None:
+        raise ValueError('Spectrum does not overlap the library range (0.35-4 µm)')
+    _, lo, hi = r
+    i0, i1 = np.searchsorted(g, lo), np.searchsorted(g, hi) + 1
+    gg = g[i0:i1]
+    q = L.band_depth(gg, np.interp(gg, x, y))
+    if q.max() < 0.02:
+        raise ValueError('No absorption band deeper than 2 % in this spectrum, so there is nothing to identify')
+    sp = peaks if peaks is not None else _sample_peaks(gg, q)
+    blur = 2 * max(1, round(tol / 2 / L.GRIDS['vnir'][2])) + 1
+    qb = uniform_filter1d(q, blur, mode='nearest')
+    cands = []
+    for lid in lib_ids:
+        meta, _ = L.load(lid)
+        if meta['kind'] != 'spectra' or meta['technique'] != 'vnir':
+            continue
+        D = _depth_rows(lid, i0, i1)
+        for k, e in enumerate(meta['entries']):
+            a, b = max(np.searchsorted(g, e['lo']), i0) - i0, min(np.searchsorted(g, e['hi']) + 1, i1) - i0
+            if b - a < 0.8 * (i1 - i0) or D[k].max() < 0.02:
+                continue
+            u, v = qb[a:b], uniform_filter1d(D[k, a:b].astype(float), blur, mode='nearest')
+            nn = np.linalg.norm(u) * np.linalg.norm(v)
+            du, dv = u - u.mean(), v - v.mean()
+            dd = np.linalg.norm(du) * np.linalg.norm(dv)
+            cands.append((float(u @ v / nn) if nn else 0.0, float(du @ dv / dd) if dd else 0.0, lid, k, a, b))
+    cands.sort(key=lambda c: -(w[0] * c[0] + w[1] * max(c[1], 0)))
+    out = []
+    for cos, pear, lid, k, a, b in (cands[:PREFILTER] if w[0] + w[1] > 0 else cands):
+        meta, _ = L.load(lid)
+        e, d = meta['entries'][k], _depth_rows(lid, i0, i1)[k].astype(float)
+        rp = _sample_peaks(gg[a:b], d[a:b])
+        rp[:, 1] *= 100 / (d.max() or 1.0)
+        sps = sp[(sp[:, 0] >= gg[a]) & (sp[:, 0] <= gg[b - 1])] if len(sp) else sp
+        ps, pairs = peak_score(sps, rp, tol)
+        out.append(dict(name=e['name'], formula=e['formula'], system=e['system'], info=e['info'], library=meta['title'],
+                        score=_combine(cos, pear, ps, w), cosine=cos, pearson=pear, peak=ps, pairs=pairs, ref_peaks=rp.tolist(),
+                        ref=dict(x=gg[a:b].tolist(), y=(d[a:b] / (d.max() or 1.0)).round(4).tolist())))
+    return dict(matches=_distinct(out, n), mixture=None, sample=dict(x=gg.tolist(), y=(q / q.max()).round(4).tolist()))
+
+
 def _distinct(res, n):
     res.sort(key=lambda r: -r['score'])
     seen, top = set(), []
@@ -229,9 +295,11 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=(0.4, 0.2, 0.4), mixture=Fa
     x, y = np.asarray(x, float), np.asarray(y, float)
     o = np.argsort(x)
     x, y = x[o], y[o]
-    if auto_baseline and len(y) > 20:  # search copy only; the workspace spectrum is untouched
+    if auto_baseline and len(y) > 20 and technique != 'vnir':  # search copy only; the workspace spectrum is untouched
         y = y - Baseline(x_data=x).asls(y, lam=1e6, p=0.01)[0]
     peaks = np.array(peaks, float).reshape(-1, 2) if peaks else None
+    if technique == 'vnir':
+        return _match_vnir(x, y, lib_ids, tol, weights, peaks, n)
     if technique == 'xrd':
         return dict(matches=_distinct(_match_xrd(x, y, lib_ids, tol, weights, peaks, wavelength), n), mixture=None)
     res, g, q, rng = _match_spectra(x, y, technique, lib_ids, tol, weights, peaks)
@@ -254,4 +322,8 @@ if __name__ == '__main__':
         ms = match(d[:, 0], d[:, 1], 'raman', libs, tol)['matches']
         assert ms and all(0 <= m['score'] <= 100 and abs(m['pearson']) <= 1 and abs(m['cosine']) <= 1 for m in ms), tol
     assert match(d[:, 0], d[:, 1], 'raman', libs, 8)['matches'][0]['name'].lower().startswith('quartz')
+    olivine = L.load('usgs_splib07_vnir')
+    k = next(i for i, e in enumerate(olivine[0]['entries']) if e['info'].startswith('KI3054 Fo66'))
+    r = match(L.grid('vnir')[10:431], olivine[1][k][10:431] / 255 * (1 + 0.3 * L.grid('vnir')[10:431]), 'vnir', ['usgs_splib07_vnir'], 0.02)
+    assert r['matches'][0]['name'] == 'Olivine' and r['matches'][0]['score'] > 90 and max(r['sample']['y']) == 1, r['matches'][0]
     print('matching self-check OK')

@@ -20,6 +20,8 @@ databases/library/*
 !databases/library/starter.npy
 !databases/library/starter_ftir.json
 !databases/library/starter_ftir.npy
+!databases/library/usgs_splib07_vnir.json
+!databases/library/usgs_splib07_vnir.npy
 !databases/library/rod_raman.json
 !databases/library/rod_raman.npy
 !databases/library/cod_minerals_xrd.json

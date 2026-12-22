@@ -30,7 +30,7 @@ bundled reference libraries.
   Excel, JCAMP-DX, Thermo SPC, Nicolet SPA, Bruker OPUS, Agilent ASP, PANalytical XRDML, Rigaku RAS,
   Bruker UXD, Renishaw WDF and CIF (loaded as a computed powder pattern). See [File formats](#file-formats).
 - Plot digitizer: extract a spectrum from a PNG/JPG or a PDF page with four-point axis calibration.
-- Example files for learning: **Open an example file…** in the sidebar loads Raman, FTIR and XRD examples
+- Example files for learning: **Open an example file…** in the sidebar loads Raman, FTIR, XRD and reflectance examples
   in each common format (CSV, RRUFF text, Excel, JCAMP-DX, `.xy`, XRDML, CIF) plus figures for the digitizer
   (`samples/examples`).
 - Export processed data (`.csv`/`.txt`), peak tables, PCA scores, and publication figures as PNG, JPG,
@@ -65,7 +65,7 @@ saved as a JSON preset and batch-applied to all spectra.
   (adjustable weights and tolerance), with a mirror plot of sample against reference.
 - Automatic baseline correction of the search copy, so raw spectra can be searched directly.
 - Two-phase mixture check: pairs of candidate phases are fitted by non-negative least squares and scored like a single reference.
-- **Cross-technique identification:** load Raman, FTIR and/or XRD data of the same sample and list the
+- **Cross-technique identification:** load Raman, FTIR, XRD and/or reflectance data of the same sample and list the
   phases supported by more than one technique.
 - Library browser: look up any reference by mineral name or formula and overlay it.
 - Import your own folders of RRUFF-style `.txt` spectra as additional libraries.
@@ -79,10 +79,16 @@ saved as a JSON preset and batch-applied to all spectra.
   Rossman 2003 (plagioclase), or your own ε.
 - On FTIR maps the same calibration turns an integrated-absorbance map into a ppm H₂O map.
 
+**Reflectance spectra** (VNIR, 0.35–4 µm; remote sensing and planetary missions)
+- Continuum removal by the upper convex hull, shown as band depth or as the ratio; nanometres are converted to µm.
+- The 1 and 2 µm bands of olivine and pyroxene: centre, depth, width, area and band area ratio, checked against published
+  values for 63 ordinary chondrites (MacLennan et al. 2024); ordinary-chondrite mineralogy after Dunn et al. 2010.
+- Identification by band depths against the minerals of the USGS Spectral Library 7 (1,266 spectra, 212 minerals, public domain).
+
 **Chemometrics** — PCA scores and loadings with optional k-means grouping.
 
 **Maps** (Map tab, after SpecXY; Gies et al. 2024, [doi:10.1016/j.cageo.2024.105626](https://doi.org/10.1016/j.cageo.2024.105626))
-- Load Raman, FTIR or XRD maps from text (wide `X, Y, spectrum…`, long `X, Y, shift, intensity`, or the SpecXY
+- Load Raman, FTIR, XRD or reflectance maps from text (wide `X, Y, spectrum…`, long `X, Y, shift, intensity`, or the SpecXY
   matrix with the signal axis in column 1), Renishaw `.wdf` maps, line and depth scans, and element maps
   (EPMA, EDS, LA-ICP-MS value grids or images) as layers of the same area.
 - Map types: intensity at a position, band area with a linear baseline, ratio and log ratio of two
@@ -162,6 +168,7 @@ straight after installation:
 | Raman | [Community minerals](databases/community/README.md): recently described minerals (meteorite shock phases, El Ali phosphates and others) from published Raman peaks, source DOI per entry | 24 | MIT (this project) |
 | XRD | [Community minerals](databases/community/README.md): d-spacings from published structures (kopernikite, reidite, hemleyite, elgoresyite) | 4 | MIT (this project) |
 | FTIR | Starter minerals (synthetic profiles at RRUFF infrared band positions) | 38 | MIT (this project) |
+| VNIR | USGS Spectral Library 7, minerals (reflectance; Kokaly et al. 2017, [doi:10.3133/ds1035](https://doi.org/10.3133/ds1035)) | 1,266 | Public domain |
 | XRD | COD mineral structures 9000000–9017999 (AMCSD-derived), powder patterns computed for Cu Kα (1.54184 Å) | 14,343 (4,107 minerals) | CC0 |
 
 The full set adds about 10,000 more spectra, including the RRUFF Raman and infrared collections. These

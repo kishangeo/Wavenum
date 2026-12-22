@@ -16,12 +16,28 @@ from scipy.signal import find_peaks
 LIB_DIR = Path(__file__).resolve().parent.parent / 'databases' / 'library'
 
 # technique -> (start, stop, step) of the common grid
-GRIDS = {'raman': (50.0, 4000.0, 2.0), 'ftir': (400.0, 4000.0, 2.0)}
+GRIDS = {'raman': (50.0, 4000.0, 2.0), 'ftir': (400.0, 4000.0, 2.0), 'vnir': (0.35, 4.0, 0.005)}  # vnir: reflectance, x in micrometres
 
 
 def grid(technique):
     a, b, s = GRIDS[technique]
     return np.arange(a, b + s / 2, s)
+
+
+def continuum(x, y):
+    """Upper convex hull of y(x), the usual continuum of reflectance spectra (Clark & Roush 1984); x ascending."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    i, hull = 0, [0]
+    while i < len(x) - 1:  # the next corner is the point seen at the steepest slope
+        i += 1 + int(np.argmax((y[i + 1:] - y[i]) / (x[i + 1:] - x[i])))
+        hull.append(i)
+    return np.interp(x, x[hull], y[hull])
+
+
+def band_depth(x, y):
+    """1 - R / continuum: absorption bands as upward peaks, independent of brightness and slope."""
+    c = continuum(x, y)
+    return np.where(c > 0, 1 - np.asarray(y, float) / np.where(c > 0, c, 1), 0.0)
 
 
 def to_grid(x, y, technique):
@@ -40,7 +56,10 @@ def to_grid(x, y, technique):
         return None
     v = np.zeros(len(g))
     v[inside] = np.interp(g[inside], x, y)
-    v[inside] -= v[inside].min()
+    if technique == 'vnir':  # reflectance keeps its zero: band depths are ratios
+        v = np.clip(v, 0, None)
+    else:
+        v[inside] -= v[inside].min()
     m = v.max()
     if m <= 0:
         return None
@@ -56,17 +75,29 @@ def top_peaks(row, technique, n=15):
     return sorted([[float(g[idx[k]]), round(float(y[idx[k]]) * 100, 1)] for k in keep])
 
 
+def _bands(row, technique):
+    """The row whose maxima are the bands: itself, or for reflectance its band depths."""
+    if technique != 'vnir':
+        return row
+    d, inside = np.zeros(len(row)), np.flatnonzero(row)
+    s = slice(inside[0], inside[-1] + 1)
+    d[s] = band_depth(grid(technique)[s], row[s])
+    return d / (d.max() or 1.0) * 255
+
+
 def save_spectra(lib_id, title, technique, citation, items):
     """items: iterable of dict(name, x, y, formula?, system?, info?)."""
     rows, entries = [], []
     for it in items:
+        if technique == 'vnir' and np.max(it['x'], initial=0) > 100:
+            it['x'] = np.asarray(it['x'], float) / 1000  # nanometres
         r = to_grid(it['x'], it['y'], technique)
         if r is None:
             continue
         row, lo, hi = r
         rows.append(row)
         entries.append(dict(name=it['name'], formula=it.get('formula', ''), system=it.get('system', ''),
-                            info=it.get('info', ''), lo=lo, hi=hi, peaks=top_peaks(row, technique)))
+                            info=it.get('info', ''), lo=lo, hi=hi, peaks=top_peaks(_bands(row, technique), technique)))
     if not rows:
         return 0
     LIB_DIR.mkdir(parents=True, exist_ok=True)

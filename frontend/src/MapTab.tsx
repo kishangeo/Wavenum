@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand'
 import FigureExport from './FigureExport'
 import { XIcon } from './icons'
-import {
+import { axisPos,
   MAP_KINDS, METRICS, calc, classify, metricProblem, decodeBinaryMap, makeMask, meanSpectrum, metric, nearestPixel, newLayer, normalize01,
   parseMapImage, parseMapText, pixelSpectrum, profile, rectPixels, type CalcOp, type Layer, type MapKind, type MetricKind, type SpecMap,
 } from './maps'
@@ -176,7 +176,7 @@ export function MapCanvas() {
         <div ref={ref} className="absolute inset-0" />
         {!ready && (
           <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-slate-400">
-            Load a Raman, FTIR or XRD map (or an element map) in the Map tab on the right, then add map types.
+            Load a Raman, FTIR, XRD or reflectance map (or an element map) in the Map tab on the right, then add map types.
           </div>
         )}
       </div>
@@ -215,7 +215,7 @@ export default function MapPanel() {
     // e.g. a band window outside the map's axis: say so instead of drawing an empty map
     if (!l.values.some(v => Number.isFinite(v) && v !== 0)) {
       const ax = m?.axis
-      return st.fail(`“${l.name}” has no values${ax ? `: check the positions against the map's axis (${Math.round(Math.min(ax[0], ax[ax.length - 1]))}–${Math.round(Math.max(ax[0], ax[ax.length - 1]))})` : ''}`)
+      return st.fail(`“${l.name}” has no values${ax ? `: check the positions against the map's axis (${axisPos(ax[0], ax[ax.length - 1] - ax[0])}–${axisPos(ax[ax.length - 1], ax[ax.length - 1] - ax[0])})` : ''}`)
     }
     st.set({ error: null }) // an earlier “outside the map” no longer applies
     ms.set({ layers: [...useMap.getState().layers, l], active: l.id })
@@ -231,10 +231,10 @@ export default function MapPanel() {
     }
     const a = nm.axis
     const lo = a[0], hi = a[a.length - 1]
-    const total = newLayer('Total intensity', metric(nm, 'total', lo, hi), `integral ${lo.toFixed(0)}–${hi.toFixed(0)}, no baseline`)
+    const total = newLayer('Total intensity', metric(nm, 'total', lo, hi), `integral ${axisPos(lo, hi - lo)}–${axisPos(hi, hi - lo)}, no baseline`)
     ms.set({ undo: cur && keepForUndo(`“${nm.name}” replaced “${cur.name}” and its map layers.`), map: nm, layers: [total], active: total.id, mask: null, preview: null, clicks: [] })
-    setX1(String(Math.round(lo + (hi - lo) * 0.4)))
-    setX2(String(Math.round(lo + (hi - lo) * 0.6)))
+    setX1(axisPos(lo + (hi - lo) * 0.4, hi - lo))
+    setX2(axisPos(lo + (hi - lo) * 0.6, hi - lo))
   }
 
   const load = async (f: File) => {
@@ -327,7 +327,7 @@ export default function MapPanel() {
         {ms.undo && <p role="status" className="flex items-center gap-2 rounded-md bg-amber-50 p-1.5 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
           <span className="min-w-0 flex-1 break-words">{ms.undo.why}</span>
           <button className="btn shrink-0" onClick={() => { const { why, ...before } = ms.undo!; ms.set({ ...before, undo: null, preview: null, clicks: [] }) }}>Undo</button></p>}
-        {m && <p className="text-[11px] text-slate-600 dark:text-slate-300">{m.name}: {m.nx} × {m.ny} pixels{m.axis ? `, ${m.axis.length} points ${m.axis[0].toFixed(0)}–${m.axis[m.axis.length - 1].toFixed(0)}` : ', values only'}</p>}
+        {m && <p className="text-[11px] text-slate-600 dark:text-slate-300">{m.name}: {m.nx} × {m.ny} pixels{m.axis ? `, ${m.axis.length} points ${axisPos(m.axis[0], m.axis[m.axis.length - 1] - m.axis[0])}–${axisPos(m.axis[m.axis.length - 1], m.axis[m.axis.length - 1] - m.axis[0])}` : ', values only'}</p>}
       </div>
 
       {m?.axis && (

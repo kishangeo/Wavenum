@@ -1,7 +1,7 @@
 //! Library search: cosine + Pearson + shift-tolerant peak matching, optional two-phase mixture check.
 //! Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
-use crate::library::{grid, grid_spec, to_grid, Store};
+use crate::library::{band_depth, grid, grid_spec, to_grid, Store};
 use crate::peaks::find_peaks;
 use crate::processing::asls;
 use crate::util::{min_max, round_half_even, searchsorted, sort_xy, uniform_filter_nearest, Res};
@@ -65,6 +65,9 @@ pub struct Mixture {
 pub struct MatchResult {
     pub matches: Vec<Match>,
     pub mixture: Option<Mixture>,
+    /// Reflectance only: the band depths that were compared, for the mirror plot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample: Option<RefCurve>,
 }
 
 /// Intensity-weighted fraction of reference peaks found in the sample and of sample peaks explained by
@@ -401,6 +404,74 @@ fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: 
     res
 }
 
+fn cos_pearson(u: &[f64], v: &[f64]) -> (f64, f64) {
+    let cos = |a: &[f64], b: &[f64]| {
+        let n = (dot(a, a) * dot(b, b)).sqrt();
+        if n > 0.0 { dot(a, b) / n } else { 0.0 }
+    };
+    let centred = |a: &[f64]| { let m = crate::util::mean(a); a.iter().map(|v| v - m).collect::<Vec<_>>() };
+    (cos(u, v), cos(&centred(u), &centred(v)))
+}
+
+/// Reflectance: compared as band depths (continuum removed over the shared range), so brightness, grain
+/// size and slope do not decide. Scores as for the other spectra: cosine, Pearson, band positions.
+#[allow(clippy::too_many_arguments)]
+fn match_vnir(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: &[f64], peaks: Option<&[[f64; 2]]>, n: usize) -> Res<MatchResult> {
+    let g = grid("vnir");
+    let (_, lo, hi) = to_grid(x, y, "vnir").ok_or("Spectrum does not overlap the library range (0.35-4 µm)")?;
+    let (i0, i1) = (searchsorted(&g, lo), searchsorted(&g, hi) + 1);
+    let gg = &g[i0..i1];
+    let q = band_depth(gg, &crate::util::interp(gg, x, y));
+    let qmax = min_max(&q).1;
+    if qmax < 0.02 {
+        return Err("No absorption band deeper than 2 % in this spectrum, so there is nothing to identify".into());
+    }
+    let sp = peaks.map(|p| p.to_vec()).unwrap_or_else(|| sample_peaks(gg, &q, 15));
+    let blur = blur_size(tol, "vnir", 2.0);
+    let qb = uniform_filter_nearest(&q, blur);
+    // (cosine, Pearson, library, entry, first grid point, band depths)
+    let mut cands: Vec<(f64, f64, std::sync::Arc<crate::library::Loaded>, usize, usize, Vec<f64>)> = Vec::new();
+    for lid in libs {
+        let Ok(l) = store.load(lid) else { continue };
+        if l.meta.kind != "spectra" || l.meta.technique != "vnir" {
+            continue;
+        }
+        let Some(m) = &l.matrix else { continue };
+        for (k, e) in l.meta.entries.iter().enumerate() {
+            let a = searchsorted(&g, e.lo.unwrap_or(g[0])).max(i0);
+            let b = (searchsorted(&g, e.hi.unwrap_or(g[g.len() - 1])) + 1).min(i1);
+            if (b.saturating_sub(a) as f64) < (0.8 * (i1 - i0) as f64).max(21.0) {
+                continue;
+            }
+            let row: Vec<f64> = m.row(k)[a..b].iter().map(|&v| v as f64).collect();
+            let d = band_depth(&g[a..b], &row);
+            if min_max(&d).1 < 0.02 {
+                continue;
+            }
+            let (cos, pear) = cos_pearson(&qb[a - i0..b - i0], &uniform_filter_nearest(&d, blur));
+            cands.push((cos, pear, l.clone(), k, a, d));
+        }
+    }
+    cands.sort_by(|p, r| (w[0] * r.0 + w[1] * r.1.max(0.0)).total_cmp(&(w[0] * p.0 + w[1] * p.1.max(0.0))));
+    let take = if w[0] + w[1] > 0.0 { PREFILTER } else { usize::MAX };
+    let out = cands.into_iter().take(take).map(|(cos, pear, l, k, a, d)| {
+        let e = &l.meta.entries[k];
+        let gx = &g[a..a + d.len()];
+        let dmax = min_max(&d).1;
+        let rp: Vec<[f64; 2]> = sample_peaks(gx, &d, 15).into_iter().map(|p| [p[0], p[1] * 100.0 / dmax]).collect();
+        let sps: Vec<[f64; 2]> = sp.iter().copied().filter(|p| p[0] >= gx[0] && p[0] <= gx[gx.len() - 1]).collect();
+        let (ps, pairs) = peak_score(&sps, &rp, tol);
+        Match {
+            name: e.name.clone(), formula: e.formula.clone(), system: e.system.clone(), info: e.info.clone(), library: l.meta.title.clone(),
+            score: combine(cos, pear, ps, w), cosine: cos, pearson: pear, peak: ps, pairs, ref_peaks: rp,
+            reference: Some(RefCurve { x: gx.to_vec(), y: d.iter().map(|v| (v / dmax * 1e4).round() / 1e4).collect() }),
+            lib: l.meta.id.clone(), k, range: (0, 0),
+        }
+    }).collect();
+    let sample = RefCurve { x: gg.to_vec(), y: q.iter().map(|v| (v / qmax * 1e4).round() / 1e4).collect() };
+    Ok(MatchResult { matches: distinct(out, n), mixture: None, sample: Some(sample) })
+}
+
 pub struct Query<'a> {
     pub x: &'a [f64],
     pub y: &'a [f64],
@@ -423,6 +494,9 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
     if x.is_empty() {
         return Err("Empty spectrum".into());
     }
+    if qr.technique == "vnir" {
+        return match_vnir(store, &x, &y, qr.libraries, qr.tolerance, qr.weights, qr.peaks, qr.n);
+    }
     if qr.auto_baseline && y.len() > 20 {
         // search copy only; the workspace spectrum is untouched
         let b = asls(&y, 1e6, 0.01);
@@ -430,7 +504,7 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
     }
     if qr.technique == "xrd" {
         let m = match_xrd(store, &x, &y, qr.libraries, qr.tolerance, qr.weights, qr.peaks, qr.wavelength);
-        return Ok(MatchResult { matches: distinct(m, qr.n), mixture: None });
+        return Ok(MatchResult { matches: distinct(m, qr.n), mixture: None, sample: None });
     }
     if grid_spec(qr.technique).is_none() {
         return Err(format!("Unknown technique '{}'", qr.technique));
@@ -450,7 +524,7 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
         let mx = { let v = min_max(&ry).1; if v != 0.0 { v } else { 1.0 } };
         t.reference = Some(RefCurve { x: s.g[j0..j1].to_vec(), y: ry.iter().map(|v| (v / mx * 1e4).round() / 1e4).collect() });
     }
-    Ok(MatchResult { matches: top, mixture: mix })
+    Ok(MatchResult { matches: top, mixture: mix, sample: None })
 }
 
 #[cfg(test)]

@@ -307,6 +307,15 @@ pub fn run_pipeline(x: &[f64], y: &[f64], steps: &[Step]) -> Res<Processed> {
                 base = Some(BaselineOut { x: x.clone(), y: b, input: y });
                 y = corrected;
             }
+            // reflectance spectra: band depth 1 - R/Rc (bands point up) or the ratio R/Rc
+            "continuum" if y.len() < 5 || x.windows(2).any(|w| w[1] <= w[0]) || crate::util::min_max(&y).1 <= 0.0 => {}
+            "continuum" => {
+                let c = crate::library::continuum(&x, &y);
+                let ratio = text(p, "as", "depth") == "ratio";
+                let out = y.iter().zip(&c).map(|(v, c)| if *c > 0.0 { v / c } else { 1.0 }).map(|r| if ratio { r } else { 1.0 - r }).collect();
+                base = Some(BaselineOut { x: x.clone(), y: c, input: y });
+                y = out;
+            }
             "smooth" => y = smooth(&y, p),
             "normalize" => y = normalize(&x, &y, text(p, "method", "minmax")),
             "derivative" => y = derivative(&x, &y, p),
@@ -378,6 +387,12 @@ mod tests {
         assert_eq!(r.x.len(), 9);
         assert_eq!(r.x[0], 2.0);
         assert_eq!(r.y[3], 1.5);
+        // a sloping continuum with one 20 % band at 1.9 um
+        let lam: Vec<f64> = (0..421).map(|i| 0.4 + 0.005 * i as f64).collect();
+        let refl: Vec<f64> = lam.iter().map(|l| (0.3 + 0.1 * l) * (1.0 - 0.2 * (-((l - 1.9) / 0.05).powi(2)).exp())).collect();
+        let c = run_pipeline(&lam, &refl, &steps(json!([{"type": "continuum", "params": {"as": "depth"}}]))).unwrap();
+        let k = (0..c.y.len()).max_by(|&a, &b| c.y[a].total_cmp(&c.y[b])).unwrap();
+        assert!((c.y[k] - 0.2).abs() < 1e-3 && (c.x[k] - 1.9).abs() < 0.006);
         // impossible settings leave the data alone
         for s in [json!([{"type": "convert", "params": {"mode": "nm2shift", "laser": 0}}]), json!([{"type": "resample", "params": {"step": 5000}}]), json!([{"type": "baseline", "params": {}}])] {
             let r = run_pipeline(&[1.0, 2.0, 4.0], &[3.0, 1.0, 2.0], &steps(s)).unwrap();

@@ -24,7 +24,7 @@ const same = (v: number[]) => { const s = stats(v); return s.hi - s.lo <= Math.m
 export default function McFit({ a, profile, range }: { a: Spectrum; profile: string; range: [string, string] }) {
   const st = useStore()
   const [runs, setRuns] = useKept('mc runs', 100)
-  const [shift, setShift] = useKept(`${st.technique} mc shift`, st.technique === 'xrd' ? 0.2 : 5)
+  const [shift, setShift] = useKept(`${st.technique} mc shift`, st.technique === 'xrd' ? 0.2 : st.technique === 'vnir' ? 0.02 : 5)
   const [tol, setTol] = useState(0.001) // keep runs with R² >= best − tol
   const [peak, setPeak] = useState(0)
   const [param, setParam] = useState<Param>('center')

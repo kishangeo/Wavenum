@@ -243,12 +243,15 @@ function at(axis: Float64Array, y: Float32Array, o: number, v: number) {
 }
 
 /** One value per pixel. x1/x2 in axis units; window metrics use [min(x1,x2), max(x1,x2)]. */
+/** A position on an axis of the given span: whole numbers, or decimals for µm axes. */
+export const axisPos = (v: number, span: number) => String(+v.toFixed(Math.abs(span) < 20 ? 2 : 0))
+
 /** Why a map of `kind` at x1 (x2) cannot be drawn, or ''. Without this, a position off the axis would silently read its end. */
 export function metricProblem(axis: ArrayLike<number>, kind: MetricKind, x1: number, x2: number): string {
   if (kind === 'quality') return ''
   if (!Number.isFinite(x1)) return 'Enter x₁ as a number, in axis units'
   const lo = Math.min(axis[0], axis[axis.length - 1]), hi = Math.max(axis[0], axis[axis.length - 1])
-  const off = (x: number) => x < lo || x > hi, range = `the map's axis runs from ${Math.round(lo)} to ${Math.round(hi)}`
+  const off = (x: number) => x < lo || x > hi, range = `the map's axis runs from ${axisPos(lo, hi - lo)} to ${axisPos(hi, hi - lo)}`
   if (kind === 'intensity') return off(x1) ? `x₁ is outside the map: ${range}` : ''
   if (!Number.isFinite(x2)) return 'Enter x₂ as a number, in axis units'
   if (x1 === x2) return 'x₁ and x₂ are the same: enter two different positions'

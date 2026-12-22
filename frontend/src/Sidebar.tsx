@@ -67,12 +67,16 @@ export default function Sidebar() {
           st.addSpectrum(t.spectra[0].name, t.spectra[0].x, t.spectra[0].y)
           if (t.spectra.length > 1) setPicks(p => [...p, { file: name, spectra: t.spectra!.slice(1), sel: [] }])
         }
-        else if (t.columns.length === 2) st.addSpectrum(name, t.data[0], t.data[1])
+        else if (t.columns.length === 2) {
+          // wavenumbers (e.g. JCAMP, OPUS) become micrometres for reflectance
+          const cm = useStore.getState().technique === 'vnir' && /cm|wavenumber/i.test(t.columns[0])
+          st.addSpectrum(name, cm ? t.data[0].map(v => 1e4 / v) : t.data[0], t.data[1])
+        }
         // Wavenum's all-spectra export: "<name> x, <name> y" column pairs, each its own spectrum
         else if (t.columns.length % 2 === 0 && t.columns.every((c, i) => c.endsWith(i % 2 ? ' y' : ' x') && c.slice(0, -2) === t.columns[i - (i % 2)].slice(0, -2)))
           for (let i = 0; i < t.columns.length; i += 2) st.addSpectrum(t.columns[i].slice(0, -2), t.data[i], t.data[i + 1])
         else setPending(p => [...p, { name, ...t, xi: 0, yi: 1 }])
-        if (t.note) st.done(`${f.name}: ${t.note}`)
+        if (t.note && !(useStore.getState().technique === 'vnir' && t.note.includes('µm to cm'))) st.done(`${f.name}: ${t.note}`)
       } catch (e) { st.fail(`${f.name}: ${e instanceof Error ? e.message : e}`) } finally { setLoading('') }
     }
   }
@@ -173,7 +177,7 @@ export default function Sidebar() {
         <div className="space-y-1">
           <select className="field" value="" onChange={e => { const v = e.target.value; if (v.startsWith('map:')) { st.set({ tab: 'map', mapExample: v.slice(4) }); setExHint(examples.find(x => x.file === v.slice(4))?.learn ?? '') } else if (v) openExample(v) }} title="Load a bundled example file">
             <option value="">{loading ? `Loading ${loading}…` : 'Open an example file…'}</option>
-            {(['raman', 'ftir', 'xrd'] as const).map(t => (
+            {(['raman', 'ftir', 'xrd', 'vnir'] as const).map(t => (
               <optgroup key={t} label={TECH[t].label}>
                 {examples.filter(e => e.technique === t && !e.map).map(e => <option key={e.file} value={e.file}>{e.title}</option>)}
               </optgroup>

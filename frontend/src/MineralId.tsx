@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { XIcon } from './icons'
 import { NumField } from './NumField'
 import { TransmittanceHint } from './Preprocess'
-import { TECH, TUBES, api, appConfig, inTauri, dataOf, download, useActive, useStore, niceNames, pressable, type Lib, type Match, type Mixture, type Technique } from './store'
+import { TECH, TUBES, api, appConfig, inTauri, dataOf, reflectanceOf, download, useActive, useStore, niceNames, pressable, type Lib, type Match, type Mixture, type Technique } from './store'
 declare const __APP_VERSION__: string
 
 type Hit = { lib: string; k: number; name: string; formula: string; system: string; info: string; library: string }
@@ -72,7 +72,8 @@ export default function MineralId() {
   const [off, setOff] = useState<Set<string>>(keep.off)  // deselected library ids
   const [tol, setTolRaw] = useState(keep.tol[st.technique] ?? tech.tol)
   const setTol = (v: number) => { keep.tol[st.technique] = v; setTolRaw(v) }
-  const tolMin = st.technique === 'xrd' ? 0.01 : 0.5
+  const vnir = st.technique === 'vnir'
+  const tolMin = st.technique === 'xrd' ? 0.01 : vnir ? 0.005 : 0.5
   const tolMax = +(tech.tol * 2).toFixed(2) // beyond ~2x the default window wrong phases overtake the right one (quartz example at 24 cm-1)
   const tolOk = tol >= tolMin && tol <= tolMax
   const [w, setW] = useState(keep.w)
@@ -134,12 +135,12 @@ export default function MineralId() {
     if (!a) return
     setBusy('Searching…')
     try {
-      const r = await api<{ matches: Match[]; mixture: Mixture | null }>('/match', body(st.technique, dataOf(a), {
-        mixture, auto_baseline: autoBase && !corrected,
+      const r = await api<{ matches: Match[]; mixture: Mixture | null; sample?: { x: number[]; y: number[] } }>('/match', body(st.technique, vnir ? await reflectanceOf(a) : dataOf(a), {
+        mixture: mixture && !vnir, auto_baseline: autoBase && !corrected && !vnir,
         peaks: usePeaks && a.peaks.length ? a.peaks.map(p => [p.x, p.y]) : null,
       }))
       keep.ran = settings
-      st.set({ matchOf: { id: a.id, proc: a.proc }, matches: niceNames(r.matches), mixture: r.mixture && { ...r.mixture, components: niceNames(r.mixture.components) }, selMatch: r.matches.length ? 0 : null })
+      st.set({ matchOf: { id: a.id, proc: a.proc }, sample: r.sample, matches: niceNames(r.matches), mixture: r.mixture && { ...r.mixture, components: niceNames(r.mixture.components) }, selMatch: r.matches.length ? 0 : null })
       requestAnimationFrame(() => document.getElementById('mi-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     } catch (e) { st.fail(e) } finally { setBusy('') }
   }
@@ -151,7 +152,7 @@ export default function MineralId() {
       for (const t of techsWithData) {
         const s = st.spectra.find(x => x.technique === t && x.visible) ?? st.spectra.find(x => x.technique === t)!
         const base = !s.pipeline.some(p => p.enabled && p.type === 'baseline')
-        const r = await api<{ matches: Match[] }>('/match', body(t, dataOf(s), { n: 40, auto_baseline: base }))
+        const r = await api<{ matches: Match[] }>('/match', body(t, t === 'vnir' ? await reflectanceOf(s) : dataOf(s), { n: 40, auto_baseline: base }))
         for (const m of niceNames(r.matches)) {
           const key = m.name.toLowerCase().replace(/[^a-z0-9]/g, '')
           acc[key] ??= { name: m.name, mean: 0, by: {} }
@@ -215,7 +216,7 @@ export default function MineralId() {
       <div className="card space-y-1.5">
         <div className="label">Matching engine</div>
         <label className="flex items-center justify-between gap-2 text-xs">Peak tolerance (± {tech.unit})
-          <NumField step={st.technique === 'xrd' ? 0.05 : 1} className="field !w-20" value={tol} min={st.technique === 'xrd' ? 0.01 : 0.5} max={tolMax} aria-invalid={!tolOk} onValue={v => setTol(v)} />
+          <NumField step={st.technique === 'xrd' ? 0.05 : vnir ? 0.005 : 1} className="field !w-20" value={tol} min={tolMin} max={tolMax} aria-invalid={!tolOk} onValue={v => setTol(v)} />
         </label>
         {st.technique === 'xrd' && (
           <label className="flex items-center justify-between gap-2 text-xs">Radiation
@@ -226,11 +227,12 @@ export default function MineralId() {
           <summary className="label cursor-pointer">Score weights</summary>
           <div className="mt-1 space-y-1.5">{weight(0, 'Cosine similarity')}{weight(1, 'Pearson correlation')}{weight(2, 'Peak matching')}</div>
         </details>
-        <label className="flex items-center gap-2 text-xs" title="Applies an ALS baseline to a copy of the spectrum for the search only">
+        {!vnir && <label className="flex items-center gap-2 text-xs" title="Applies an ALS baseline to a copy of the spectrum for the search only">
           <input type="checkbox" checked={autoBase && !corrected} disabled={corrected} onChange={e => setAutoBase(e.target.checked)} />
           Auto-baseline for the search {corrected && <span className="text-slate-500">(already corrected)</span>}
-        </label>
-        {st.technique !== 'xrd' && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Check for a 2-component mixture (NNLS)</label>}
+        </label>}
+        {vnir && <p className="text-[11px] text-slate-500">Reflectance is compared as band depths after continuum removal, so brightness and slope do not count. Minerals without bands here (quartz, feldspar, opaque phases) are found poorly.</p>}
+        {st.technique !== 'xrd' && !vnir && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Check for a 2-component mixture (NNLS)</label>}
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={usePeaks} onChange={e => setUsePeaks(e.target.checked)} /> Use my Peak Analyzer peaks ({a?.peaks.length ?? 0})</label>
         {st.technique === 'ftir' && mine.some(l => l.id === 'rruff_ftir') && <p className="text-[11px] text-slate-500">The RRUFF infrared references are ATR spectra. In transmission (KBr) spectra strong bands lie higher, e.g. calcite 1420 instead of 1394 cm⁻¹{mine.some(l => l.id === 'kimmel_ftir') ? '; for those also tick the Kimmel Center library, which has KBr spectra.' : '.'}</p>}
         {mine.length > 0 && !picked && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Tick at least one library to search.</p>}

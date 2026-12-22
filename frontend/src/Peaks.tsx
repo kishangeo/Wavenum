@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import McFit from './McFit'
 import { useKept } from './NumField'
 import { ConfirmButton } from './Plot'
-import { TransmittanceHint } from './Preprocess'
+import Bands from './MaficBands'
+import { ContinuumHint, TransmittanceHint } from './Preprocess'
 import Water from './Water'
 
 declare const __APP_VERSION__: string
@@ -90,11 +91,11 @@ export function missedPeak(f: Fit, centers: number[]) {
 export default function Peaks() {
   const st = useStore()
   const a = useActive()
-  const xrd = st.technique === 'xrd'
+  const xrd = st.technique === 'xrd', vnir = st.technique === 'vnir', tech = TECH[st.technique]
   const [prom, setProm] = useKept(`${st.technique} prominence`, 0.05)
   const [copied, setCopied] = useState<boolean | null>(null)
   const [height, setHeight] = useKept(`${st.technique} height`, 0)
-  const [dist, setDist] = useKept(`${st.technique} distance`, xrd ? 0.3 : 10)
+  const [dist, setDist] = useKept(`${st.technique} distance`, tech.dist)
   const [auto, setAuto] = useState(false)
   const [profile, setProfile] = useKept(`${st.technique} profile`, 'lorentzian')
   const [range, setRange] = useKept<[string, string]>(`${st.technique} region`, ['', ''])
@@ -145,7 +146,7 @@ export default function Peaks() {
   }
   const unitHead = head.map(h => h === 'Center' || h === 'FWHM' ? `${h} (${TECH[st.technique].unit})` : h) // exported tables carry units
   const text = (sep: string) => [unitHead.join(sep), ...rows.map(r => r.map(num).join(sep))].join('\n')
-  const fmt = (v: number, i: number) => (Number.isNaN(v) ? '–' : head[i] === 'R²' || head[i] === 'd (Å)' ? v.toFixed(4) : Math.abs(v) >= 1e6 || (Math.abs(v) < 0.01 && v !== 0) ? v.toExponential(2) : v.toFixed(2))
+  const fmt = (v: number, i: number) => (Number.isNaN(v) ? '–' : head[i] === 'R²' || head[i] === 'd (Å)' || (vnir && head[i] !== 'Area') ? v.toFixed(4) : Math.abs(v) >= 1e6 || (Math.abs(v) < 0.01 && v !== 0) ? v.toExponential(2) : v.toFixed(2))
   const slider = (label: string, v: number, set: (n: number) => void, min: number, max: number, step: number) => (
     <label className="block text-xs">
       <span className="flex justify-between"><span>{label}</span><span className="tabular-nums text-slate-500">{v}</span></span>
@@ -156,11 +157,13 @@ export default function Peaks() {
   return (
     <div className="space-y-2">
       <TransmittanceHint />
+      <ContinuumHint />
+      {vnir && <Bands a={a} />}
       <div className="card space-y-1.5">
         <div className="label">Auto peak finder</div>
         {slider('Prominence (fraction of range)', prom, setProm, 0.005, 0.5, 0.005)}
         {slider('Minimum height (fraction of range)', height, setHeight, 0, 0.9, 0.01)}
-        {slider(`Minimum distance (${xrd ? '°' : 'cm⁻¹'})`, dist, setDist, xrd ? 0.05 : 1, xrd ? 5 : 100, xrd ? 0.05 : 1)}
+        {slider(`Minimum distance (${tech.unit})`, dist, setDist, xrd ? 0.05 : vnir ? 0.01 : 1, xrd ? 5 : vnir ? 0.5 : 100, xrd ? 0.05 : vnir ? 0.01 : 1)}
         <div className="flex gap-1">
           <button className="btn btn-primary flex-1" onClick={find}>Find peaks</button>
           <ConfirmButton label="Clear" ask="Clear the fit too?" skip={!a.fit} onConfirm={() => { setAuto(false); st.patch(a.id, { peaks: [], fit: undefined }) }} />
@@ -187,7 +190,7 @@ export default function Peaks() {
           const d = dataOf(a), k = d.x.reduce((b, x, i) => (Math.abs(x - m) < Math.abs(d.x[b] - m) ? i : b), 0)
           const add = () => fit([...a.peaks, { x: d.x[k], y: d.y[k] }].sort((p, q) => p.x - q.x))
           return <p className="rounded-md bg-amber-50 p-1.5 text-xs text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
-            The residual has a peak near {m.toFixed(xrd ? 2 : 0)} {xrd ? '°' : 'cm⁻¹'}: a band may be missing.{' '}
+            The residual has a peak near {m.toFixed(tech.dec)} {tech.unit}: a band may be missing.{' '}
             <button className="font-semibold underline" disabled={busy} onClick={add}>Add it and refit</button></p>
         })()}
         <p className="text-[11px] text-slate-500">Fits every marked peak inside the region (blank = whole spectrum) plus a linear background.</p>

@@ -62,6 +62,7 @@ pipes = {
     'rubberband': [dict(type='baseline', params=dict(method='rubberband'))],
     'despike': [dict(type='despike', params=dict(threshold=7, width=3))],
     'savgol': [dict(type='smooth', params=dict(method='savgol', window=11, order=3))],
+    'continuum': [dict(type='continuum', params={'as': 'ratio'})],
     'moving': [dict(type='smooth', params=dict(method='moving', window=9))],
     'deriv2': [dict(type='derivative', params=dict(order=2, window=15, poly=3))],
     'snv': [dict(type='normalize', params=dict(method='snv'))],
@@ -117,6 +118,12 @@ xx = np.arange(10, 80, 0.02)
 rp = np.array(e['peaks'])
 queries['xrd_fo'] = dict(x=xx, y=(rp[:, 1, None] * np.exp(-0.5 * ((xx[None, :] - rp[:, 0, None] - 0.05) / 0.07) ** 2)).sum(0)
                          + 0.5 * noise(len(xx), 6) + 5, technique='xrd', tolerance=0.2)
+meta, M = L.load('usgs_splib07_vnir')
+gv = L.grid('vnir')
+for k, e in enumerate(meta['entries']):
+    if e['info'].startswith(('KI3054 Fo66', 'CM9')) or (e['name'], e['lo'] < 0.5) == ('Jarosite', True) and 'vnir_Jarosite' not in queries:
+        m = (gv >= max(e['lo'], 0.4)) & (gv <= min(e['hi'], 2.5))
+        queries['vnir_' + e['name']] = dict(x=gv[m], y=M[k][m] / 255.0, technique='vnir', tolerance=0.02)
 mres = {}
 for name, qd in queries.items():
     kw = dict(tol=qd.get('tolerance', 8.0), mixture=qd.get('mixture', False), auto_baseline=qd.get('auto_baseline', False),

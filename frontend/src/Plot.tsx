@@ -3,7 +3,7 @@ import Plotly from 'plotly.js-cartesian-dist-min'
 import { useEffect, useRef, useState } from 'react'
 import FigureExport, { usePopover } from './FigureExport'
 import { ChevronDown } from './icons'
-import { STEP_LABEL, TECH, asTransmittance, dataOf, discardSession, download, extent, num, useStore, type Spectrum } from './store'
+import { STEP_LABEL, TECH, asTransmittance, continuumOf, dataOf, discardSession, download, extent, num, useStore, type Spectrum } from './store'
 
 declare const __APP_VERSION__: string
 
@@ -32,7 +32,7 @@ export function curvesOf(st: S): Curve[] {
   const out: Curve[] = st.spectra.filter(s => s.technique === st.technique)
     .map(s => ({ key: `spec:${s.id}`, label: s.name, color: s.color, shown: s.visible, spectrumId: s.id }))
   if (active?.visible) {
-    if (st.showBaseline && active.proc?.baseline) out.push(c('prebase', 'Before baseline', '#94a3b8'), c('baseline', 'Baseline', '#f59e0b'))
+    if (st.showBaseline && active.proc?.baseline) out.push(c('prebase', continuumOf(active) ? 'Before continuum removal' : 'Before baseline', '#94a3b8'), c('baseline', continuumOf(active) ? 'Continuum' : 'Baseline', '#f59e0b'))
     if (active.fit) out.push(c('fit', 'Fit (sum)', '#64748b'), c('comps', 'Fitted components', '#8b5cf6'), c('resid', 'Residual panel', '#ef4444'))
     if (active.peaks.length) out.push(c('peaks', 'Peak markers and labels', active.color))
   }
@@ -54,7 +54,7 @@ export function figure(st: S, print: boolean) {
 
   if (match && active) {
     // Mirror plot: sample up, reference inverted, guide lines at matched peaks.
-    const d = dataOf(active)
+    const d = st.technique === 'vnir' && st.sample ? st.sample : dataOf(active)
     const [lo, top] = extent(d.y), r = top - lo || 1
     data.push({ x: d.x, y: d.y.map(v => (v - lo) / r), name: active.name, meta: `spec:${active.id}`, line: { color: active.color, width: 1.5 } })
     if (on('ref')) data.push({ x: match.ref.x, y: match.ref.y.map(v => -v), name: `${match.name} (reference)`, meta: 'ref', line: { color: '#f59e0b', width: 1.5 } })
@@ -74,8 +74,8 @@ export function figure(st: S, print: boolean) {
       if (s.id !== st.activeId) continue
       if (st.showBaseline && s.proc?.baseline) {
         const b = s.proc.baseline
-        if (on('prebase')) data.push({ x: b.x, y: b.input.map(v => v + off), name: 'before baseline', meta: 'prebase', line: { color: '#94a3b8', width: 1 } })
-        if (on('baseline')) data.push({ x: b.x, y: b.y.map(v => v + off), name: 'baseline', meta: 'baseline', line: { color: '#f59e0b', width: 1.5, dash: 'dash' } })
+        if (on('prebase')) data.push({ x: b.x, y: b.input.map(v => v + off), name: continuumOf(s) ? 'before continuum removal' : 'before baseline', meta: 'prebase', line: { color: '#94a3b8', width: 1 } })
+        if (on('baseline')) data.push({ x: b.x, y: b.y.map(v => v + off), name: continuumOf(s) ? 'continuum' : 'baseline', meta: 'baseline', line: { color: '#f59e0b', width: 1.5, dash: 'dash' } })
       }
       if (s.fit) {
         if (on('comps'))
@@ -92,7 +92,7 @@ export function figure(st: S, print: boolean) {
       if (s.peaks.length && on('peaks'))
         data.push({
           x: s.peaks.map(p => p.x), y: s.peaks.map(p => p.y + off), mode: 'markers+text', name: 'peaks', meta: 'peaks', showlegend: false,
-          text: s.peaks.map(p => p.x.toFixed(st.technique === 'xrd' ? 2 : 0)), textposition: 'top center',
+          text: s.peaks.map(p => p.x.toFixed(tech.dec)), textposition: 'top center',
           textfont: { size: fontPx * 0.8, color: fg }, marker: { color: s.color, size: 7, symbol: 'triangle-down' }, cliponaxis: false,
         })
     }
@@ -116,7 +116,7 @@ export function figure(st: S, print: boolean) {
     uirevision: `${st.technique}|${match ? 'mirror' : st.plotMode}|${st.showBaseline}|${st.hiddenCurves.join(',')}|${sig}`,
     // with a residual panel the x axis (ticks, title) sits under that panel, not between the two
     xaxis: { ...axis, title: { text: st.fig.xLabel || tech.x }, autorange: tech.reversed ? 'reversed' : true, anchor: residual ? 'y2' : 'y' },
-    yaxis: { ...axis, title: { text: match ? 'Normalized intensity' : st.fig.yLabel || (active && asTransmittance(active) ? 'Transmittance' : tech.y) }, domain: residual ? [0.24, 1] : [0, 1] },
+    yaxis: { ...axis, title: { text: match ? (st.technique === 'vnir' ? 'Normalized band depth' : 'Normalized intensity') : st.fig.yLabel || (active && asTransmittance(active) ? 'Transmittance' : active && st.technique === 'vnir' && continuumOf(active) ? (continuumOf(active) === 'depth' ? 'Band depth' : 'Reflectance / continuum') : tech.y) }, domain: residual ? [0.24, 1] : [0, 1] },
     ...(residual ? { yaxis2: { ...axis, domain: [0, 0.18], title: { text: 'Resid.' }, showspikes: false } } : {}),
   }
   return { data, layout }
@@ -254,7 +254,7 @@ export default function Plot() {
             <button key={m} aria-pressed={st.plotMode === m} className={`rounded-md px-3 py-0.5 text-xs font-medium transition-colors ${st.plotMode === m ? 'bg-white text-slate-900 shadow-sm shadow-black/10 dark:bg-slate-600 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`} onClick={() => st.set({ plotMode: m })}>{m === 'overlay' ? 'Overlay' : 'Stacked'}</button>
           ))}
         </div>
-        <label className="ml-2 flex items-center gap-1 text-xs"><input type="checkbox" checked={st.showBaseline} onChange={e => st.set({ showBaseline: e.target.checked })} /> Show baseline</label>
+        <label className="ml-2 flex items-center gap-1 text-xs"><input type="checkbox" checked={st.showBaseline} onChange={e => st.set({ showBaseline: e.target.checked })} /> {st.technique === 'vnir' ? 'Show continuum' : 'Show baseline'}</label>
         <div className="flex-1" />
         <Curves />
         <button className="btn btn-plain" disabled={!active} onClick={() => active && download(`${active.name}_processed.csv`, toCsv(active, ','), 'text/csv')}>Data .csv</button>

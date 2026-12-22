@@ -12,6 +12,8 @@ Included synthetic, spec-compliant sample files:
 8. hematite_raman_figure.png    - Clean spectrum image for testing the Plot Digitizer
 9. hematite_raman_figure.pdf    - Clean 1-page PDF spectrum figure for testing PDF Digitizer
 10. graphite_cm_raman.csv      - Synthetic carbonaceous matter Raman (D1, G, D2 bands) for the carbon geothermometers
+11. pyroxene_reflectance_usgs.csv - Measured VNIR reflectance of orthopyroxene, USGS Spectral Library 7 (public domain), in micrometres
+12. jarosite_reflectance_usgs.csv - Measured VNIR reflectance of K-jarosite, USGS Spectral Library 7 (public domain), in nanometres
 
 Note on Proprietary Binary Vendor Formats (.wdf, .0 OPUS, .spa, .spc):
 Because proprietary binary instrument files have complex vendor-specific headers, test those with real instrument files from open-source test suites (links provided in chat).

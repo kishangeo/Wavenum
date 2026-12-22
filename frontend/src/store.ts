@@ -2,16 +2,19 @@
 import { create } from 'zustand'
 import exampleList from '../../samples/examples/examples.json'
 
-export type Technique = 'raman' | 'xrd' | 'ftir'
+export type Technique = 'raman' | 'xrd' | 'ftir' | 'vnir'
 
 // Single place that defines what switching technique changes.
-export const TECH: Record<Technique, { label: string; x: string; y: string; reversed: boolean; tol: number; unit: string }> = {
-  raman: { label: 'Raman', x: 'Raman shift (cm⁻¹)', y: 'Intensity (a.u.)', reversed: false, tol: 8, unit: 'cm⁻¹' },
-  xrd: { label: 'XRD', x: '2θ (°)', y: 'Intensity (counts)', reversed: false, tol: 0.2, unit: '°' },
-  ftir: { label: 'FTIR', x: 'Wavenumber (cm⁻¹)', y: 'Absorbance', reversed: true, tol: 8, unit: 'cm⁻¹' },
+// dec: decimals of a band position; dist: default minimum distance between peaks
+export const TECH: Record<Technique, { label: string; x: string; y: string; reversed: boolean; tol: number; unit: string; dec: number; dist: number }> = {
+  raman: { label: 'Raman', x: 'Raman shift (cm⁻¹)', y: 'Intensity (a.u.)', reversed: false, tol: 8, unit: 'cm⁻¹', dec: 0, dist: 10 },
+  xrd: { label: 'XRD', x: '2θ (°)', y: 'Intensity (counts)', reversed: false, tol: 0.2, unit: '°', dec: 2, dist: 0.3 },
+  ftir: { label: 'FTIR', x: 'Wavenumber (cm⁻¹)', y: 'Absorbance', reversed: true, tol: 8, unit: 'cm⁻¹', dec: 0, dist: 10 },
+  // visible to shortwave-infrared reflectance, as measured by planetary missions and field spectrometers
+  vnir: { label: 'VNIR', x: 'Wavelength (µm)', y: 'Reflectance', reversed: false, tol: 0.02, unit: 'µm', dec: 2, dist: 0.03 },
 }
 
-export type StepType = 'crop' | 'despike' | 'baseline' | 'smooth' | 'normalize' | 'derivative' | 'convert' | 'resample' | 'shift'
+export type StepType = 'crop' | 'despike' | 'baseline' | 'smooth' | 'normalize' | 'derivative' | 'convert' | 'resample' | 'shift' | 'continuum'
 export type Step = { id: string; type: StepType; enabled: boolean; params: Record<string, any> }
 export type Peak = { x: number; y: number; fwhm?: number }
 export type FitRow = { center: number; height: number; fwhm: number; area: number; r2: number }
@@ -54,7 +57,7 @@ const uid = () => Math.random().toString(36).slice(2, 9)
 
 export const STEP_LABEL: Record<StepType, string> = {
   crop: 'Crop range', despike: 'Cosmic-ray despike', baseline: 'Baseline correction', smooth: 'Smoothing', normalize: 'Normalization',
-  derivative: 'Derivative', convert: 'Unit conversion', resample: 'Resample / interpolate', shift: 'X calibration shift',
+  derivative: 'Derivative', convert: 'Unit conversion', resample: 'Resample / interpolate', shift: 'X calibration shift', continuum: 'Continuum removal',
 }
 
 // [min, max] without spreading (Math.min(...a) overflows the stack on long arrays)
@@ -70,7 +73,7 @@ export function newStep(type: StepType, x: number[], enabled = true): Step {
     crop: { min: Math.floor(lo), max: Math.ceil(hi) }, despike: { threshold: 7, width: 3 },
     baseline: { method: 'als', lam: 6, p: 0.01, order: 3 }, smooth: { method: 'savgol', window: 9, order: 3 },
     normalize: { method: 'minmax' }, derivative: { order: 1, window: 11, poly: 3 },
-    convert: { mode: 't2a', laser: 532 }, resample: { step: 1 }, shift: { dx: 0 },
+    convert: { mode: 't2a', laser: 532 }, resample: { step: hi - lo < 20 ? 0.01 : 1 }, shift: { dx: 0 }, continuum: { as: 'depth' },
   }
   return { id: uid(), type, enabled, params: params[type] }
 }
@@ -80,8 +83,8 @@ export const readSteps = (steps: any, x: number[]): Step[] | null =>
   Array.isArray(steps) && steps.every(s => s?.type in STEP_LABEL && s.params && typeof s.params === 'object')
     ? steps.map(s => { const d = newStep(s.type, x, s.enabled !== false); return { ...d, params: { ...d.params, ...s.params } } }) : null
 
-export const defaultPipeline = (x: number[]): Step[] =>
-  (['crop', 'despike', 'baseline', 'smooth', 'normalize'] as StepType[]).map(t => newStep(t, x, false))
+export const defaultPipeline = (x: number[], technique?: Technique): Step[] =>
+  ((technique === 'vnir' ? ['crop', 'despike', 'smooth', 'continuum', 'normalize'] : ['crop', 'despike', 'baseline', 'smooth', 'normalize']) as StepType[]).map(t => newStep(t, x, false))
 
 // In the desktop app (Tauri) requests go to Rust commands; in the browser to the Python server.
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -187,6 +190,7 @@ type State = {
   saved?: Saved | null  // autosaved session offered for restore at start-up
   spectra: Spectrum[]; activeId: string | null
   plotMode: 'overlay' | 'stacked'; showBaseline: boolean; peakEdit: boolean
+  sample?: { x: number[]; y: number[] }  // reflectance: the band depths that were compared, for the mirror plot
   matches: Match[]; mixture: Mixture | null; selMatch: number | null
   matchOf?: { id: string; proc?: Proc }  // the spectrum (and its processing) the matches belong to
   wl: number  // X-ray wavelength of the tube (a TUBES weighted average)
@@ -264,6 +268,12 @@ export const useStore = create<State>((set, get) => {
       activeId: st.spectra.find(s => s.technique === technique)?.id ?? null,
     })),
     addSpectrum: (name, x, y, technique) => {
+      const t = technique ?? get().technique
+      if (t === 'vnir') {
+        // fill values of deleted channels (-1.23e34, -999, 65535) and nanometres
+        y = y.map(v => (v > -1 && v < 65535 ? v : NaN))
+        if (extent(x.filter(Number.isFinite))[1] > 100) x = x.map(v => v / 1000)
+      }
       // tables with columns of different lengths carry empty cells (null): keep the points where both are numbers
       if (x.some(v => !Number.isFinite(v)) || y.some(v => !Number.isFinite(v))) {
         const k = x.map((v, i) => Number.isFinite(v) && Number.isFinite(y[i]))
@@ -275,7 +285,7 @@ export const useStore = create<State>((set, get) => {
       const names = new Set(get().spectra.map(s => s.name))
       for (let k = 2; names.has(name); k++) if (!names.has(`${name} (${k})`)) name = `${name} (${k})`
       set(st => ({
-        spectra: [...st.spectra, { id, name, color, visible: true, technique: technique ?? st.technique, x, y, pipeline: defaultPipeline(x), peaks: [] }],
+        spectra: [...st.spectra, { id, name, color, visible: true, technique: t, x, y, pipeline: defaultPipeline(x, t), peaks: [] }],
         activeId: id,
       }))
       reprocess(id)
@@ -339,7 +349,7 @@ export const useStore = create<State>((set, get) => {
         if (!nums(s?.x) || !nums(s.y) || s.x.length !== s.y.length) throw new Error(`The session file is damaged (spectrum ${i + 1} has no usable data); nothing was changed`)
         const fit = Array.isArray(s.fit?.table) && Array.isArray(s.fit.components) && nums(s.fit.x) ? s.fit : undefined
         return { ...s, id: uid(), name: String(s.name ?? `Spectrum ${i + 1}`), color: s.color ?? COLORS[i % COLORS.length], visible: s.visible !== false,
-          technique: s.technique in TECH ? s.technique : 'raman', pipeline: readSteps(s.pipeline, s.x) ?? defaultPipeline(s.x),
+          technique: s.technique in TECH ? s.technique : 'raman', pipeline: readSteps(s.pipeline, s.x) ?? defaultPipeline(s.x, s.technique),
           peaks: Array.isArray(s.peaks) ? s.peaks : [], proc: undefined, fit }
       })
       const before = get()
@@ -369,6 +379,14 @@ export function interp(x: number[], y: number[], xi: number[]): number[] {
     const t = (v - x[j]) / (x[j + 1] - x[j] || 1)
     return y[j] + t * (y[j + 1] - y[j])
   })
+}
+
+/** Is a continuum-removal step on? Its band depths point up; the ratio and plain reflectance have bands pointing down. */
+export const continuumOf = (s: Spectrum) => s.pipeline.filter(p => p.enabled && p.type === 'continuum').pop()?.params.as as 'depth' | 'ratio' | undefined
+/** Reflectance before the continuum was removed (and before normalization), for band parameters and library search. */
+export async function reflectanceOf(s: Spectrum) {
+  const steps = s.pipeline.filter(p => !['continuum', 'normalize', 'baseline', 'derivative'].includes(p.type))
+  return api<Proc>('/process', { x: s.x, y: s.y, steps })
 }
 
 /** FTIR data that look like transmittance: bands point down from a flat top. Libraries and Beer-Lambert need absorbance. */

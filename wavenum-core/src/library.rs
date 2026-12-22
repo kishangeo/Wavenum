@@ -14,6 +14,7 @@ pub fn grid_spec(technique: &str) -> Option<(f64, f64, f64)> {
     match technique {
         "raman" => Some((50.0, 4000.0, 2.0)),
         "ftir" => Some((400.0, 4000.0, 2.0)),
+        "vnir" => Some((0.35, 4.0, 0.005)), // reflectance, x in micrometres
         _ => None,
     }
 }
@@ -118,6 +119,17 @@ fn write_npy(path: &Path, rows: usize, cols: usize, data: &[u8]) -> Res<()> {
 
 // ------------------------------------------------------------------ spectra -> grid rows
 
+/// Upper convex hull of y(x), the usual continuum of reflectance spectra (Clark & Roush 1984); x ascending.
+pub fn continuum(x: &[f64], y: &[f64]) -> Vec<f64> {
+    let neg: Vec<f64> = y.iter().map(|v| -v).collect();
+    crate::processing::rubberband(x, &neg).into_iter().map(|v| -v).collect()
+}
+
+/// 1 - R / continuum: absorption bands as upward peaks, independent of brightness and slope.
+pub fn band_depth(x: &[f64], y: &[f64]) -> Vec<f64> {
+    continuum(x, y).iter().zip(y).map(|(c, v)| if *c > 0.0 { 1.0 - v / c } else { 0.0 }).collect()
+}
+
 /// Resample one spectrum onto the technique grid, scaled to 0-255. Returns (row, lo, hi).
 pub fn to_grid(x: &[f64], y: &[f64], technique: &str) -> Option<(Vec<u8>, f64, f64)> {
     let (xs, ys) = {
@@ -135,10 +147,11 @@ pub fn to_grid(x: &[f64], y: &[f64], technique: &str) -> Option<(Vec<u8>, f64, f
     }
     let gi: Vec<f64> = inside.iter().map(|&i| g[i]).collect();
     let vi = interp(&gi, &xs, &ys);
-    let lo = min_max(&vi).0;
+    // reflectance keeps its zero: band depths are ratios
+    let lo = if technique == "vnir" { 0.0 } else { min_max(&vi).0 };
     let mut v = vec![0.0; g.len()];
     for (k, &i) in inside.iter().enumerate() {
-        v[i] = vi[k] - lo;
+        v[i] = (vi[k] - lo).max(0.0);
     }
     let m = min_max(&v).1;
     if m <= 0.0 {
@@ -150,7 +163,15 @@ pub fn to_grid(x: &[f64], y: &[f64], technique: &str) -> Option<(Vec<u8>, f64, f
 
 /// [[position, relative intensity 0-100], ...] for the strongest peaks of a grid row.
 pub fn top_peaks(row: &[u8], technique: &str, n: usize) -> Vec<[f64; 2]> {
-    let y: Vec<f64> = row.iter().map(|&v| v as f64 / 255.0).collect();
+    let mut y: Vec<f64> = row.iter().map(|&v| v as f64 / 255.0).collect();
+    if technique == "vnir" {
+        // the bands of a reflectance spectrum are the maxima of its band depth
+        let Some((a, b)) = row.iter().position(|&v| v > 0).zip(row.iter().rposition(|&v| v > 0)) else { return vec![] };
+        let d = band_depth(&grid(technique)[a..=b], &y[a..=b]);
+        let m = { let m = min_max(&d).1; if m > 0.0 { m } else { 1.0 } };
+        y.fill(0.0);
+        d.iter().enumerate().for_each(|(i, v)| y[a + i] = v / m);
+    }
     let f = find_peaks(&y, None, Some(3), Some(0.03));
     let g = grid(technique);
     let mut order: Vec<usize> = (0..f.idx.len()).collect();
@@ -298,7 +319,10 @@ impl Store {
     pub fn save_spectra(&self, dir: &Path, id: &str, title: &str, technique: &str, citation: &str, items: Vec<Item>) -> Res<usize> {
         let mut rows: Vec<u8> = Vec::new();
         let mut entries = Vec::new();
-        for it in items {
+        for mut it in items {
+            if technique == "vnir" && min_max(&it.x).1 > 100.0 {
+                it.x.iter_mut().for_each(|v| *v /= 1000.0); // nanometres
+            }
             let Some((row, lo, hi)) = to_grid(&it.x, &it.y, technique) else { continue };
             let peaks = top_peaks(&row, technique, 15);
             rows.extend(&row);
@@ -320,7 +344,7 @@ impl Store {
     /// Import a folder of RRUFF-style .txt files as a user library.
     pub fn import_folder(&self, folder: &str, technique: &str, title: Option<&str>) -> Res<serde_json::Value> {
         if grid_spec(technique).is_none() {
-            return Err("Folder import supports Raman and FTIR spectra".into());
+            return Err("Folder import supports Raman, FTIR and reflectance spectra".into());
         }
         let folder = Path::new(folder);
         if !folder.is_dir() {
