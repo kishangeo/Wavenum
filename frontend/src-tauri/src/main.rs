@@ -387,9 +387,10 @@ fn main() {
             app.manage(AppState { store: Store::new(vec![bundled, user.clone()]), user_dir: user, build: Default::default() });
             // the default window is larger than some laptop screens: fit it, or its edges (on a Mac the close button) are off-screen
             if let Some(w) = app.get_webview_window("main") {
-                if let (Ok(Some(m)), Ok(size)) = (w.current_monitor(), w.outer_size()) {
+                if let (Ok(Some(m)), Ok(size), Ok(at)) = (w.current_monitor(), w.outer_size(), w.outer_position()) {
                     let area = m.work_area();
-                    if size.width > area.size.width || size.height > area.size.height {
+                    // macOS shrinks a large window by itself but leaves it where the larger one was centred, partly off-screen
+                    if size.width > area.size.width || size.height > area.size.height || at.x < area.position.x || at.y < area.position.y {
                         let bar = (40.0 * m.scale_factor()) as u32; // title bar; the true height is not known before the window is drawn
                         let _ = w.set_size(tauri::PhysicalSize::new(size.width.min(area.size.width), size.height.min(area.size.height.saturating_sub(bar))));
                         let _ = w.set_position(area.position);

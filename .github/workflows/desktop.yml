@@ -38,6 +38,7 @@ jobs:
           sleep 20
           screencapture -x screenshot.png || true
           pgrep -fl Wavenum.app
+          osascript -e 'tell application "System Events" to tell process "wavenum" to get {position, size} of window 1' || true
       - name: Start the app (Linux)
         if: runner.os == 'Linux'
         run: |
