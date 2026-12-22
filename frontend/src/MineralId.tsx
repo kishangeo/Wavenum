@@ -125,7 +125,9 @@ export default function MineralId() {
   const rival = st.matches.slice(1).find(m => !samePhase(st.matches[0].name, m.name))
   const close = rival && st.matches[0].peak > 0 && st.matches[0].score - rival.score < 2 ? rival : null
   // 410 Raman, 410 FTIR and 250 reflectance spectra searched without themselves: a best score under 80 was the right mineral in 19 % (22 of 115), otherwise in 68-84 %
-  const weak = ['raman', 'ftir', 'vnir'].includes(st.technique) && st.matches[0]?.peak > 0 && st.matches[0].score < 80 && !tagOf(st.matches[0].library, libs ?? [])
+  // 400 calculated XRD patterns (zero shift, noise, width) searched without themselves: under 65 right in 21 % (6 of 29), otherwise in 81 %
+  const weakBelow = st.technique === 'xrd' ? 65 : 80
+  const weak = st.technique !== 'moss' && st.matches[0]?.peak > 0 && st.matches[0].score < weakBelow && !tagOf(st.matches[0].library, libs ?? [])
   // has the user already baseline-corrected this spectrum?
   const corrected = !!a?.pipeline.some(s => s.enabled && (s.type === 'baseline' || s.type === 'derivative'))
   const techsWithData = (Object.keys(TECH) as Technique[]).filter(t => t !== 'moss' && st.spectra.some(s => s.technique === t))
@@ -311,7 +313,7 @@ export default function MineralId() {
           Match score: how closely the spectrum resembles each reference, not a probability. It combines cos (cosine similarity), r (Pearson correlation) and peaks (share of peaks matched).
           {(keep.ran && keep.ran !== settings || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}
           {st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
-          {weak && <p className="text-amber-700 dark:text-amber-400">Weak match: in tests, a best score under 80 % was the right mineral only about 1 time in 5. Your mineral may be missing from the ticked libraries, or the spectrum may be a mixture or need a better baseline.</p>}
+          {weak && <p className="text-amber-700 dark:text-amber-400">Weak match: in tests, a best score under {weakBelow} % was the right mineral only about 1 time in 5. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture or need a better baseline'}.</p>}
           {st.matches.filter(m => m.score >= 99.95).length > 2 && <p className="text-amber-700 dark:text-amber-400">Several candidates tie at 100%: lower the peak tolerance or give cosine or Pearson some weight.</p>}
         </div>
         <ol className="space-y-1">

@@ -2,6 +2,25 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
+## 0.14.0 (not released yet)
+
+New:
+
+- Reflectance spectra (VNIR, 0.35–4 µm) for remote sensing and planetary data: continuum removal, 1 and 2 µm olivine and pyroxene bands with band area ratio, ordinary-chondrite mineralogy (Dunn et al. 2010), and identification by band depth.
+- Mössbauer spectra (⁵⁷Fe): fits of singlets, doublets and sextets with standard errors, start values for the usual minerals, and a search against 235 Mars rover spectra.
+- ENVI image cubes open as maps (CRISM, Moon Mineralogy Mapper, Chandrayaan-2 IIRS, airborne), with band depth and 1/2 µm band maps. ENVI spectral libraries and ASD spectrometer files open too.
+- Reference libraries: USGS Spectral Library 7 minerals (1,266), RELAB minerals, meteorites and lunar samples (5,223), CRISM type spectra (31), the Moon from orbit (242 spectra of 49 places) and Mars rover Mössbauer spectra (235).
+- Mineral ID: a note marks a weak match (best score under 80 %, for XRD under 65 %). The library search also finds sample numbers, meteorites and places.
+- Linux and macOS can be built from the source, with instructions in DESKTOP.md.
+
+Corrected:
+
+- UXD files with several ranges were joined on a wrong axis; UXD, RAS, XRDML and JCAMP files with several scans now open the first one and say so.
+- XRDML counts are corrected for the beam attenuator; JCAMP spectra in µm are converted to cm⁻¹; maps in long tables with missing points stay aligned.
+- Example maps load under their own technique. Peak settings and Monte Carlo results stay when you change tabs, and a fit made before a processing change is dropped.
+- Digitizer: PDF pages open in Safari and in a background tab.
+- The window and header fit small screens.
+
 ## 0.13.5 (2026-12-22)
 
 Corrected results (please repeat affected work done with 0.13.4 or earlier):

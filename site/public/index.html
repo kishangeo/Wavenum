@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wavenum: Raman, FTIR and XRD spectra to minerals</title>
-  <meta name="description" content="Wavenum processes Raman, FTIR and XRD data, fits peaks and identifies minerals against open reference libraries, in the browser or as a Windows app. Free, open source, and your spectra are never stored.">
+  <meta name="description" content="Wavenum processes Raman, FTIR, XRD, reflectance and Mössbauer data, fits peaks and identifies minerals against open reference libraries, in the browser or as a Windows app. Free, open source, and your spectra are never stored.">
   <meta name="author" content="Kishan Tiwari">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#0071e3">
@@ -26,11 +26,11 @@
     "@type": "SoftwareApplication",
     "name": "Wavenum",
     "url": "https://wavenum.vercel.app/app/",
-    "description": "Raman, FTIR and XRD processing, peak fitting and mineral identification against open reference libraries, in the browser or as a Windows app. Free and open source.",
+    "description": "Raman, FTIR, XRD, reflectance (VNIR) and Mössbauer processing, peak fitting and mineral identification against open reference libraries, in the browser or as a Windows app. Free and open source.",
     "applicationCategory": "EducationalApplication",
     "applicationSubCategory": "Spectroscopy",
     "operatingSystem": "Any (web browser), Windows 10, Windows 11",
-    "softwareVersion": "0.13.2",
+    "softwareVersion": "0.13.5",
     "license": "https://opensource.org/licenses/MIT",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -69,14 +69,14 @@
     <section class="wrap hero" aria-labelledby="hero-title">
       <div>
         <h1 id="hero-title">From a raw spectrum to the mineral.</h1>
-        <p class="lead">Wavenum cleans up Raman, FTIR and XRD data, fits the peaks and searches open reference libraries for the mineral, with the sample and the best match drawn as a mirror plot to check by eye. It was built for meteorites and rocks, and it also knows pigments, polymers and microplastics. Use it in the browser or install it on Windows. Free, open source, and your spectra are never stored.</p>
+        <p class="lead">Wavenum cleans up Raman, FTIR, XRD, reflectance and Mössbauer data, fits the peaks and searches open reference libraries for the mineral, with the sample and the best match drawn as a mirror plot to check by eye. It was built for meteorites and rocks, and it also knows pigments, polymers and microplastics. Use it in the browser or install it on Windows. Free, open source, and your spectra are never stored.</p>
         <div class="cta-row">
           <a class="btn btn-primary" href="/app/">Open the web app</a>
           <a class="btn btn-ghost store-btn" href="https://apps.microsoft.com/detail/9MW3K9068R9X?mode=direct"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#f25022" d="M2 2h9.5v9.5H2z"/><path fill="#7fba00" d="M12.5 2H22v9.5h-9.5z"/><path fill="#00a4ef" d="M2 12.5h9.5V22H2z"/><path fill="#ffb900" d="M12.5 12.5H22V22h-9.5z"/></svg>Get it from Microsoft Store</a>
         </div>
         <p class="small hero-links">Nothing to install for the web app. For Windows without the Store: <a href="#download">download the installer</a>.</p>
         <!-- VERSION:start (written by build.mjs from CHANGELOG.md) -->
-        <p class="version-line">Version 0.13.2, 13 December 2026. <a href="#releases">What's new</a></p>
+        <p class="version-line">Version 0.13.5, 22 December 2026. <a href="#releases">What's new</a></p>
         <!-- VERSION:end -->
         <p class="small">Made by <a href="https://kishangeo.github.io/">Kishan Tiwari</a>, a PhD researcher at IIT Kharagpur working on meteorites, who identifies the minerals of shocked meteorites with it. Questions go straight to <a href="mailto:kishantiwari@iitkgp.ac.in">the author</a>.</p>
       </div>
@@ -88,8 +88,8 @@
     <section class="wrap facts" aria-label="At a glance">
       <div><strong>Free and open source</strong><span>MIT licence, no account. Each release is archived on Zenodo with a DOI you can cite.</span></div>
       <div><strong>Spectra stay yours</strong><span>The web app reads files in memory and keeps nothing. The Windows app works offline.</span></div>
-      <div><strong>About 27,000 references</strong><span>10,071 Raman, 2,466 FTIR and 14,347 XRD patterns in the Windows app.</span></div>
-      <div><strong>Three techniques, one sample</strong><span>Raman, FTIR and XRD of the same sample, with the phases they agree on.</span></div>
+      <div><strong>About 34,000 references</strong><span>10,071 Raman, 2,466 FTIR, 14,347 XRD, 6,762 reflectance and 235 Mössbauer entries in the Windows app.</span></div>
+      <div><strong>Several techniques, one sample</strong><span>Raman, FTIR, XRD and reflectance of the same sample, with the phases they agree on.</span></div>
     </section>
 
     <section id="tools" class="wrap section" aria-labelledby="tools-title">
@@ -223,8 +223,14 @@
             <li>Mirror plot of sample against reference, close-call note</li>
             <li>Automatic baseline of the search copy: raw spectra can be searched</li>
             <li>Two-phase mixture check (non-negative least squares)</li>
-            <li>Cross-technique: phases supported by Raman, FTIR and XRD of the same sample</li>
+            <li>Cross-technique: phases supported by Raman, FTIR, XRD and reflectance of the same sample</li>
             <li>Library browser by mineral name or formula; import your own RRUFF-style folders <span class="win">Windows app</span></li>
+          </ul></div>
+          <div class="group"><h3>Remote sensing and planetary data</h3><ul>
+            <li>Reflectance spectra (0.35–4 µm): continuum removal, 1 and 2 µm olivine and pyroxene bands, ordinary-chondrite mineralogy</li>
+            <li>ENVI image cubes as maps: CRISM, Moon Mineralogy Mapper, Chandrayaan-2 IIRS, airborne</li>
+            <li>References from USGS, RELAB (minerals, 31 meteorite classes, lunar samples), CRISM and 49 places on the Moon seen from Chandrayaan-1</li>
+            <li>⁵⁷Fe Mössbauer fits of singlets, doublets and sextets with standard errors; 235 spectra from the Mars rovers</li>
           </ul></div>
           <div class="group"><h3>Water in nominally anhydrous minerals</h3><ul>
             <li>Beer–Lambert H₂O from the O–H band of a spectrum or of fitted peaks</li>
@@ -319,17 +325,17 @@
 
     <section id="cite" class="wrap section" aria-labelledby="cite-title">
       <h2 id="cite-title">Cite Wavenum</h2>
-      <p class="section-lead">If Wavenum helped your work, please cite the version you used. Every release is archived on Zenodo.</p>
+      <p class="section-lead">If Wavenum helped your work, please cite it with the version you used, shown at the top of the app. Every release is archived on Zenodo.</p>
       <div class="cite reveal">
-        <p>Tiwari, K. (2026). <em>Wavenum: local-first Raman, FTIR and XRD processing and mineral identification</em> (Version 0.13.1). Zenodo. <a href="https://doi.org/10.5281/zenodo.25036922">https://doi.org/10.5281/zenodo.25036922</a></p>
-        <p class="small">All versions: <a href="https://doi.org/10.5281/zenodo.24421170">10.5281/zenodo.24421170</a>. The reference libraries have their own citations, listed in the app under Mineral ID and in the manual.</p>
+        <p>Tiwari, K. (2026). <em>Wavenum: local-first Raman, FTIR and XRD processing and mineral identification</em> (Version 0.13.5). Zenodo. <a href="https://doi.org/10.5281/zenodo.24421170">https://doi.org/10.5281/zenodo.24421170</a></p>
+        <p class="small">This DOI covers all versions; its page lists a DOI for each one. The reference libraries have their own citations, listed in the app under Mineral ID and in the manual.</p>
 <pre>@software{tiwari_wavenum_2026,
   author    = {Tiwari, Kishan},
   title     = {Wavenum: local-first Raman, FTIR and XRD processing and mineral identification},
-  version   = {0.13.1},
+  version   = {0.13.5},
   year      = {2026},
   publisher = {Zenodo},
-  doi       = {10.5281/zenodo.25036922}
+  doi       = {10.5281/zenodo.24421170}
 }</pre>
       </div>
     </section>
@@ -339,7 +345,46 @@
       <p class="section-lead">The web app and the Windows app are released together.</p>
       <!-- RELEASES:start (written by build.mjs from CHANGELOG.md) -->
       <article class="release latest">
-        <header><h3>0.13.2 <span class="tag">Latest</span></h3><time datetime="2026-12-13">13 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.13.2">On GitHub</a></header>
+        <header><h3>0.13.5 <span class="tag">Latest</span></h3><time datetime="2026-12-22">22 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.13.5">On GitHub</a></header>
+        <ul>
+          <li>Decimal-comma files whose header contains a full stop (e.g. a date) were read as two columns (100,5 became 100 and 5).</li>
+          <li>Derivatives and peak widths are right on unevenly spaced x axes.</li>
+          <li>XRD d-spacings follow the selected radiation (Kα1 of Cu, Co, Mo, Fe or Cr); before, always Cu. The setting is shared with Mineral ID, named in the CSV and saved in sessions.</li>
+          <li>Mineral ID results and the mirror plot belong to the spectrum that was searched, with a note when its processing changed since.</li>
+          <li>FTIR spectra in transmittance are recognised and converted to absorbance with one click.</li>
+          <li>H₂O content: no value for normalized, derivative or transmittance spectra, or when the band is not covered.</li>
+          <li>Marked peaks follow the processing; PCA and Monte Carlo results are no longer shown for other data.</li>
+          <li>Fit region: decimal commas and high-to-low limits work, text is refused (before, everything was fitted). Map positions off the axis are refused. Resampling never runs past the data.</li>
+          <li>UTF-16 and quoted text, Excel data on a later sheet or with uneven columns, trailing separators, column names with spaces; a note when a file holds more sheets or spectra than were opened.</li>
+          <li>Ctrl+V loads copied columns as a spectrum. The all-spectra export and map layers open again in Wavenum.</li>
+          <li>Sessions keep peak fits; a damaged session file no longer wipes the open spectra; opening a session can be undone.</li>
+          <li>Exports write 10 significant digits and name the Wavenum version and source.</li>
+          <li>New shortcuts: Ctrl+S saves the session, Alt+Up/Down selects a spectrum, Alt+Shift+Up/Down moves it, Delete removes it, ? opens the manual.</li>
+          <li>Duplicate a spectrum, Alt+click to show only one, Remove all with Undo, Undo for replaced maps and layers.</li>
+          <li>Clearer messages throughout, with a green check for success.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.13.4</h3><time datetime="2026-12-18">18 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.13.4">On GitHub</a></header>
+        <ul>
+          <li>Desktop app: "Update" downloads the new installer inside the app and installs it, then restarts Wavenum (the Microsoft Store version still opens the Store).</li>
+          <li>Keyboard: Ctrl+Z undoes the last step or brings back a removed spectrum; Ctrl+O opens spectra.</li>
+          <li>Mineral ID: "Save .csv" writes the candidate list with scores and references.</li>
+          <li>Exported data record the Wavenum version and the processing steps with their settings in two # lines.</li>
+          <li>Peak tables: exports and copies carry units (cm⁻¹ or °), the spectrum name, fit profile and R²; Copy says "Copied".</li>
+          <li>CSV files open correctly in Excel (cm⁻¹, °, Å and R² no longer garbled).</li>
+          <li>Website analytics load only on the Vercel site.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.13.3</h3><time datetime="2026-12-18">18 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.13.3">On GitHub</a></header>
+        <ul>
+          <li>The Windows desktop app is now open source: its Rust core (<code>wavenum-core/</code>), Tauri shell and Microsoft Store</li>
+          <li>Undo after removing a spectrum: a message offers to put it back in its place for 8 seconds.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.13.2</h3><time datetime="2026-12-13">13 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.13.2">On GitHub</a></header>
         <ul>
           <li>Autosave: the open spectra (with their processing steps and peaks) are saved on your own computer, never uploaded, and the start screen offers to restore or discard them after a reload, crash or closing the app. Removing every spectrum deletes the saved copy. The privacy page and manual describe it.</li>
           <li>Mineral ID: faster spectral search on the website (about twice as fast, same scores); species names follow IMA style, e.g. Allanite-(Ce); result rows can be chosen with the keyboard.</li>

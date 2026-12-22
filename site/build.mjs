@@ -34,5 +34,6 @@ put("RELEASES", releases.map((r, i) => `
         </ul>
       </article>`).join("") + "\n      ");
 html = html.replace(/"softwareVersion": "[^"]*"/, `"softwareVersion": "${r0.version}"`);
+html = html.replace(/\(Version \d+\.\d+\.\d+\)\. Zenodo/, `(Version ${r0.version}). Zenodo`).replace(/version   = \{[^}]*\}/, `version   = {${r0.version}}`);
 writeFileSync(file, html);
 console.log(`Website: version ${r0.version}, ${releases.length} releases in the notes`);
