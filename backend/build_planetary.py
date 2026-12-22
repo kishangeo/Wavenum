@@ -199,8 +199,10 @@ def build_jaxa():
         if ok.sum() > 100:
             items.append(dict(name='Ryugu grain (C-type asteroid)', info=f"{f.relative_to(RAW / 'jaxa' / 'ryugu_micromega').parts[0]}, MicrOmega", x=a[ok, 0], y=a[ok, 1]))
     x, day = 2.2478 - 0.02356 * np.arange(64), {}  # stored from long to short wavelength
-    for f in sorted((RAW / 'jaxa' / 'itokawa_td').rglob('*.fit')):
-        b = f.read_bytes()
+    files = sorted((RAW / 'jaxa' / 'itokawa_td').rglob('*.fit'))
+    with ThreadPoolExecutor(16) as pool:
+        data = list(pool.map(Path.read_bytes, files))
+    for f, b in zip(files, data):
         if len(b) >= 5760 + 256:
             y = np.frombuffer(b, '>f4', 64, 5760).astype(float)
             if np.isfinite(y).all() and (y[8:60] > 0).all():
@@ -208,7 +210,7 @@ def build_jaxa():
     for d, v in day.items():
         if len(v) < 100:
             continue
-        for k, part in enumerate(np.array_split(np.array(v), max(1, len(v) // 150))):
+        for k, part in enumerate(np.array_split(np.array(v), max(1, len(v) // 500))):
             y = np.median(part, 0)[2:60]
             items.append(dict(name='Itokawa (S-type asteroid)', info=f'Hayabusa NIRS, {d}, median of {len(part)} spectra ({k + 1})', x=x[2:60], y=y))
     print('jaxa_asteroids_vnir', L.save_spectra('jaxa_asteroids_vnir', 'Asteroids Ryugu and Itokawa (JAXA)', 'vnir', 'JAXA/ISAS DARTS and Astromaterials Science Research Group: Hayabusa2 returned samples '
