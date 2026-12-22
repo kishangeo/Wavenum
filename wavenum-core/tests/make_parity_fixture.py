@@ -136,6 +136,7 @@ for name, qd in queries.items():
                                                        likely=r['mixture']['likely']))
 out['match'] = mres
 out['libraries'] = libs
+out['library_technique'] = {l['id']: l['technique'] for l in L.list_libraries()}
 
 # --- PCA
 sp = [dict(x=g.tolist(), y=(qz * s + noise(len(g), 10 + i)).tolist()) for i, s in enumerate((1, 0.8, 1.2))]

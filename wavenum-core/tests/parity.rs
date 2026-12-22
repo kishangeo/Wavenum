@@ -127,6 +127,11 @@ fn library_matching() {
     let libs: Vec<String> = serde_json::from_value(f["libraries"].clone()).unwrap();
     for (name, case) in f["match"].as_object().unwrap() {
         let q = &case["query"];
+        // a fresh copy of the repository has only the open libraries: scores are comparable when all of a technique are there
+        if libs.iter().any(|l| f["library_technique"][l] == q["technique"] && s.load(l).is_err()) {
+            eprintln!("skip {name}: not every {} library is installed", q["technique"]);
+            continue;
+        }
         let (x, y) = (vecf(&q["x"]), vecf(&q["y"]));
         let w = vecf(&q["weights"]);
         let r = matching::run(&s, &matching::Query {
