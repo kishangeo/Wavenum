@@ -80,7 +80,7 @@ async function rgbPixels(png: Uint8Array): Promise<{ w: number; h: number; rgb: 
   const c = document.createElement('canvas')
   c.width = bmp.width
   c.height = bmp.height
-  const g = c.getContext('2d')!
+  const g = c.getContext('2d', { willReadFrequently: true })! as CanvasRenderingContext2D
   g.fillStyle = '#fff'
   g.fillRect(0, 0, c.width, c.height)
   g.drawImage(bmp, 0, 0)

@@ -24,17 +24,14 @@ const pick = async v => { const e = await until(() => [...document.querySelector
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('change', { bubbles: true })); await zz(2000) };
 const identify = async () => { await click('Mineral ID'); await click('Identify'); await until(() => btn('Identify') && document.querySelector('#mi-results li')); await zz(300);
   return document.querySelector('#mi-results li').innerText.replace(/\s+/g, ' ').slice(0, 40) };
-// which stage of reading a PDF stops, when it does
-const pdfStages = async () => { const out = [], url = re => performance.getEntriesByType('resource').map(e => e.name).find(n => re.test(n));
-  const step = async (name, p) => { const v = await Promise.race([Promise.resolve(p).then(v => ({ v }), e => ({ e: String(e) })), zz(6000).then(() => ({ e: 'no answer' }))]); out.push(name + ': ' + (v.e ?? 'ok')); if (v.e) throw 0; return v.v };
-  try { const lib = await step('library', import(url(/pdf-.*js$/))), w = url(/worker.*mjs$/); const r = await step('worker file', fetch(w)); out.push(r.status + ' ' + r.headers.get('content-type'));
-    const pdf = lib.getDocument ? lib : Object.values(lib).find(v => v?.getDocument); pdf.GlobalWorkerOptions.workerSrc = w;
-    const data = await (await fetch('/examples/hematite_raman_figure.pdf')).arrayBuffer();
-    const doc = await step('document', pdf.getDocument({ data: new Uint8Array(data), verbosity: 1 }).promise), page = await step('page', doc.getPage(1)), vp = page.getViewport({ scale: 1 });
-    await step('operators', page.getOperatorList({ intent: 'print' })); const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
-    await step('render', page.render({ canvasContext: c.getContext('2d'), viewport: vp, intent: 'print' }).promise);
-    const im = new Image(); const u = c.toDataURL(); out.push('data URL ' + u.slice(0, 24) + ' ' + u.length); im.src = u; await step('image', new Promise((a, b) => { im.onload = a; im.onerror = () => b('failed') })) } catch (e) { if (e) out.push(String(e)) }
-  return out.join('; ') };
+// what a user does: click the four axis points, type their values, click the curve, send it; returns the strongest band
+const digitize = async file => { await pick(file); const c = await until(() => document.querySelector('canvas'), 15000); await until(() => c.width > 1000);
+  const at = async (x, y) => { const b = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: b.left + x * b.width, clientY: b.top + y * b.height })); await zz(200) };
+  await at(0.165, 0.88); await at(0.959, 0.88); await at(0.12, 0.8727); await at(0.12, 0.0795); await at(271.5 / 1200, 119 / 675);
+  for (const [n, v] of [['Xmin', 200], ['Xmax', 1400], ['Ymin', 0], ['Ymax', 1200]]) { const e = document.querySelector(`[aria-label="${n} value"]`);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })) }
+  await zz(300); if (btn('Send to workspace').disabled) throw new Error(card(/Trace curve/)); await click('Send to workspace'); await zz(1500);
+  const t = document.querySelector('.js-plotly-plot').data.at(-1); let m = 0; t.y.forEach((v, i) => { if (v > t.y[m]) m = i }); return `${t.x.length} points, band at ${t.x[m].toFixed(1)}, height ${t.y[m].toFixed(0)}` };
 const card = re => [...document.querySelectorAll('.card')].find(c => re.test(c.innerText))?.innerText.replace(/\s+/g, ' ');
 '''
 
@@ -59,8 +56,8 @@ try:
     time.sleep(4)
     for name, code, want in (
         ('browser', 'return navigator.userAgent', 'WebKit'),
-        # the browser alone, without any Wavenum code: can it read a small canvas back? (drawn by the graphics card or by the processor)
-        ('canvas', 'const t = o => { try { const c = document.createElement("canvas"); c.width = c.height = 20; const g = c.getContext("2d", o); g.fillStyle = "#123456"; g.fillRect(0, 0, 20, 20); return [...g.getImageData(5, 5, 1, 1).data].join() + " " + c.toDataURL().slice(0, 15) } catch (e) { return String(e) } }; return "default: " + t() + "; processor: " + t({ willReadFrequently: true })', 'default: 18,52,86,255'),
+        # the browser alone, without any Wavenum code: can it read a small canvas back? (drawn by the graphics card, which virtual Macs lack, or by the processor)
+        ('canvas', 'const t = o => { try { const c = document.createElement("canvas"); c.width = c.height = 20; const g = c.getContext("2d", o); g.fillStyle = "#123456"; g.fillRect(0, 0, 20, 20); return [...g.getImageData(5, 5, 1, 1).data].join() + " " + c.toDataURL().slice(0, 15) } catch (e) { return String(e) } }; return "default: " + t() + "; processor: " + t({ willReadFrequently: true })', 'processor: 18,52,86,255'),
         ('raman', 'await pick("quartz_raman.csv"); return identify()', 'Quartz'),
         ('ftir', 'await pick("calcite_ftir_descending.jdx"); return identify()', 'Calcite'),
         ('xrd', 'await pick("alpha_quartz.cif"); return identify()', 'Quartz'),
@@ -69,8 +66,8 @@ try:
         ('fit', 'await click("Remove the continuum"); await zz(1000); await click("Find peaks"); await click("Fit 2"); await until(() => /R² 0\\.9/.test(document.body.innerText) || card(/Peak table/).includes("R²")); return card(/Peak table/)', 'R²'),
         ('excel', 'await click("Raman"); await pick("multi_minerals_raman.xlsx"); return card(/choose columns/)', 'choose columns'),
         ('map', 'await pick("map:raman_map_quartz_calcite.txt"); return [...document.querySelectorAll("p")].find(p => /pixels/.test(p.textContent)).textContent', '40 × 30'),
-        ('png', 'await pick("hematite_raman_figure.png"); const c = await until(() => document.querySelector("canvas"), 10000); await zz(500); return c.width + " px, colours " + new Set(c.getContext("2d").getImageData(0, 0, c.width, c.height).data).size', 'px'),
-        ('pdf', 'await pick("hematite_raman_figure.pdf"); let c; try { c = await until(() => document.querySelector("canvas"), 10000) } catch (e) { throw e + " | " + await pdfStages() } await until(() => c.width > 1000); await zz(500); return c.width + " px, colours " + new Set(c.getContext("2d").getImageData(0, 0, c.width, c.height).data).size', '1'),
+        ('png', 'return digitize("hematite_raman_figure.png")', 'band at 29'),  # hematite 292 cm-1
+        ('pdf', 'return digitize("hematite_raman_figure.pdf")', 'band at 29'),
         ('painted', 'return String(await Promise.race([new Promise(r => requestAnimationFrame(() => r(true))), zz(3000).then(() => false)]))', ''),  # is the window drawn at all? (screenshots)
     ):
         got = call('POST', S + '/execute/async', {'args': [], 'script':
