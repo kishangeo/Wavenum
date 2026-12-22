@@ -10,7 +10,7 @@ import Peaks from './Peaks'
 import Plot from './Plot'
 import Preprocess from './Preprocess'
 import Sidebar from './Sidebar'
-import { TECH, api, inTauri, isTyping, refocus, saveSessionFile, useStore, type Technique } from './store'
+import { MOD, TECH, api, inTauri, isTyping, refocus, saveSessionFile, useStore, type Technique } from './store'
 
 declare const __APP_VERSION__: string
 const TITLE = document.title
@@ -186,7 +186,7 @@ export default function App() {
         <div role="status" aria-live="polite"
           className="glass-bar fixed bottom-[4.5rem] left-1/2 z-50 flex max-w-[min(32rem,calc(100vw-1.5rem))] -translate-x-1/2 items-center gap-3 rounded-2xl py-2 pr-2 pl-3.5 text-xs shadow-xl ring-1 shadow-black/15 ring-black/10 xl:bottom-4 dark:ring-white/10">
           <span className="min-w-0 truncate">{st.replaced ? st.replaced.why : `Removed “${st.removed!.s.name}”`}</span>
-          <button type="button" className="btn btn-primary shrink-0" onClick={st.restore} title="Undo (Ctrl+Z)">Undo</button>
+          <button type="button" className="btn btn-primary shrink-0" onClick={st.restore} title={`Undo (${MOD}Z)`}>Undo</button>
         </div>
       )}
       {!inTauri && location.hostname.endsWith('vercel.app') && <Analytics />}

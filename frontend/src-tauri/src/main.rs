@@ -385,6 +385,17 @@ fn main() {
             let user = app.path().app_data_dir()?.join("library");
             std::fs::create_dir_all(&user)?;
             app.manage(AppState { store: Store::new(vec![bundled, user.clone()]), user_dir: user, build: Default::default() });
+            // the default window is larger than some laptop screens: fit it, or its edges (on a Mac the close button) are off-screen
+            if let Some(w) = app.get_webview_window("main") {
+                if let (Ok(Some(m)), Ok(size)) = (w.current_monitor(), w.outer_size()) {
+                    let area = m.work_area();
+                    if size.width > area.size.width || size.height > area.size.height {
+                        let bar = size.height.saturating_sub(w.inner_size().map(|s| s.height).unwrap_or(size.height));
+                        let _ = w.set_size(tauri::PhysicalSize::new(size.width.min(area.size.width), size.height.min(area.size.height) - bar));
+                        let _ = w.set_position(area.position);
+                    }
+                }
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

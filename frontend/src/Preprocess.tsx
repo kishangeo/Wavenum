@@ -1,7 +1,7 @@
 // Preprocess tab: live parameter editors, presets, batch apply. Author: Kishan Tiwari
 import { NumField } from './NumField'
 import type React from 'react'
-import { parseJson, readSteps, continuumOf, looksTransmittance, newStep, STEP_LABEL, download, useActive, useStore, type Step } from './store'
+import { MOD, parseJson, readSteps, continuumOf, looksTransmittance, newStep, STEP_LABEL, download, useActive, useStore, type Step } from './store'
 
 function Slider(p: { label: string; value: number; min: number; max: number; step: number; fmt?: (v: number) => string; on: (v: number) => void }) {
   return (
@@ -151,7 +151,7 @@ export default function Preprocess() {
         </div>
       ))}
       <div className="grid grid-cols-2 gap-1">
-        <button className="btn" disabled={!st.history.length} onClick={st.undo} title="Undo the last change (Ctrl+Z)">Undo</button>
+        <button className="btn" disabled={!st.history.length} onClick={st.undo} title={`Undo the last change (${MOD}Z)`}>Undo</button>
         <button className="btn" disabled={st.spectra.length < 2} onClick={st.applyToAll}>Batch apply to all</button>
         <button className="btn" onClick={() => download('wavenum_preset.json', JSON.stringify({ app: 'Wavenum', steps: a.pipeline.map(({ id, ...s }) => s) }, null, 2), 'application/json')}>Save preset</button>
         <label className="btn cursor-pointer">Load preset

@@ -55,6 +55,7 @@ try:
         ('excel', 'await click("Raman"); await pick("multi_minerals_raman.xlsx"); return card(/choose columns/)', 'choose columns'),
         ('map', 'await pick("map:raman_map_quartz_calcite.txt"); return [...document.querySelectorAll("p")].find(p => /pixels/.test(p.textContent)).textContent', '40 × 30'),
         ('pdf', 'await pick("hematite_raman_figure.pdf"); const c = await until(() => document.querySelector("canvas")); await until(() => c.width > 1000); return String(c.width)', '1'),
+        ('painted', 'return String(await Promise.race([new Promise(r => requestAnimationFrame(() => r(true))), zz(3000).then(() => false)]))', ''),  # is the window drawn at all? (screenshots)
     ):
         got = call('POST', S + '/execute/async', {'args': [], 'script':
               f'const done = arguments[arguments.length - 1]; (async () => {{ {HELP} {code} }})().then(done, e => done("ERROR " + e))'})

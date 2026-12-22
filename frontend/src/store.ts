@@ -398,6 +398,9 @@ export function looksTransmittance(s: Spectrum) {
 /** Is the processed spectrum shown as transmittance? */
 export const asTransmittance = (s: Spectrum) => looksTransmittance(s) || s.pipeline.filter(p => p.enabled && p.type === 'convert').pop()?.params.mode === 'a2t'
 
+/** The shortcut key as this computer's keyboard names it. */
+export const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
+
 /** Is this a field with its own text editing (and undo)? Checkboxes, sliders and colour pickers are not, so shortcuts still work after using them. */
 export const isTyping = (t: EventTarget | null) =>
   t instanceof Element && !!t.closest('textarea, [contenteditable="true"], input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=button])')

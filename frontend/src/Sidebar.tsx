@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { DownIcon, UpIcon, XIcon } from './icons'
 import { loadDigitizerFile } from './Digitizer'
 import { RestoreOffer } from './Plot'
-import { decimal, STEP_LABEL, TECH, api, csvHead, extent, num, parseJson, saveSessionFile, isTyping, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
+import { MOD, decimal, STEP_LABEL, TECH, api, csvHead, extent, num, parseJson, saveSessionFile, isTyping, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
 
 type Pending = { name: string; columns: string[]; data: number[][]; xi: number; yi: number }
 
@@ -316,7 +316,7 @@ export default function Sidebar() {
               <option value="">+ Add step…</option>
               {(Object.keys(STEP_LABEL) as StepType[]).map(t => <option key={t} value={t}>{STEP_LABEL[t]}</option>)}
             </select>
-            <button className="btn" disabled={!st.history.length} onClick={st.undo} title="Undo the last change (Ctrl+Z)">Undo</button>
+            <button className="btn" disabled={!st.history.length} onClick={st.undo} title={`Undo the last change (${MOD}Z)`}>Undo</button>
           </div>
         </details>
       )}

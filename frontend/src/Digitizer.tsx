@@ -24,7 +24,7 @@ async function pdfPage(f: File, page: number): Promise<string> {
   const c = document.createElement('canvas')
   c.width = Math.round(vp.width)
   c.height = Math.round(vp.height)
-  await p.render({ canvasContext: c.getContext('2d')!, viewport: vp }).promise
+  await p.render({ canvasContext: c.getContext('2d')!, viewport: vp, intent: 'print' }).promise  // 'print' does not wait for the page to be painted, so it also finishes in a background tab
   return c.toDataURL('image/png')
 }
 
