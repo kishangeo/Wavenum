@@ -47,7 +47,23 @@ export default function Sidebar() {
   }
 
   const upload = async (files: FileList | File[]) => {
-    for (const f of Array.from(files)) {
+    const all = Array.from(files)
+    // ENVI spectral library: a header and a data file, opened together
+    const hdr = all.find(f => /\.hdr$/i.test(f.name)), base = (n: string) => n.toLowerCase().replace(/\.hdr$/, '').replace(/\.[^.]+$/, '')
+    const data = hdr && all.find(f => f !== hdr && (base(f.name) === base(hdr.name) || all.length === 2))
+    if (hdr && !data) st.fail(`${hdr.name}: select the data file (.sli) together with its header (.hdr)`)
+    if (hdr && data) try {
+      const { enviHeader, readEnviLibrary } = await import('./envi')
+      const h = enviHeader(await hdr.text())
+      if (!/spectral library/i.test(h['file type'] ?? '')) throw new Error('This is an image cube: open both files in the Map tab')
+      const sp = await readEnviLibrary(h, data, useStore.getState().technique)
+      if (!sp.length) throw new Error('No spectra found in this library')
+      st.addSpectrum(sp[0].name, sp[0].x, sp[0].y)
+      if (sp.length > 1) setPicks(p => [...p, { file: data.name, spectra: sp.slice(1), sel: [] }])
+    } catch (e) { st.fail(`${data.name}: ${e instanceof Error ? e.message : e}`) }
+    for (const f of all) {
+      if (f === hdr || f === data) continue
+      if (/\.(sli|img|bsq|bil|bip)$/i.test(f.name)) { st.fail(`${f.name}: select its header (.hdr) together with it`); continue }
       setLoading(f.name)
       try {
         if (f.name.toLowerCase().endsWith('.wavenum.json')) { st.loadSession(parseJson(await f.text())); continue }
@@ -166,7 +182,7 @@ export default function Sidebar() {
         className={`flex cursor-pointer flex-col items-center gap-0.5 rounded-xl border border-dashed p-3 text-center text-xs transition-colors ${over ? 'border-teal-500 bg-teal-500/10' : 'border-slate-300 bg-white hover:border-teal-500 dark:border-slate-700 dark:bg-slate-900'}`}>
         <svg aria-hidden="true" viewBox="0 0 24 24" className="mb-1 size-7 text-teal-700 dark:text-teal-500" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15V4m-4 4 4-4 4 4M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /></svg>
         <span className="text-[13px] font-semibold"><span className="pointer-coarse:hidden">Drop spectra here or click to browse</span><span className="hidden pointer-coarse:inline">Tap to choose spectrum files</span></span>
-        <span className="text-slate-500">text · xlsx · JCAMP · SPC · SPA · OPUS · WDF · ASP · XRDML · RAS · UXD · CIF · specDB .mat</span>
+        <span className="text-slate-500">text · xlsx · JCAMP · SPC · SPA · OPUS · WDF · ASP · ASD · XRDML · RAS · UXD · CIF · specDB .mat</span>
         <span className="text-slate-500">loads as <b>{TECH[st.technique].label}</b> — switch technique first if needed</span>
         <input id="spectrum-file" type="file" multiple className="hidden" onChange={e => { if (e.target.files) upload(e.target.files); e.target.value = '' }} />
       </label>

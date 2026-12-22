@@ -32,6 +32,9 @@ function smoothed(x: number[], y: number[], half: number) {
 function band(x: number[], y: number[], lo: number, hi: number, s0: number, s1: number): Band | null {
   const idx = x.map((_, i) => i).filter(i => x[i] >= lo && x[i] <= hi)
   if (idx.length < 15 || x[idx[0]] > s0 || x[idx[idx.length - 1]] < s1) return null
+  // the deepest point beside a gap in the sampling (e.g. CRISM's detector join near 1.03 µm, where brightness jumps) is no band
+  const gaps = idx.slice(1).map((i, k) => x[i] - x[idx[k]]), usual = [...gaps].sort((a, b) => a - b)[gaps.length >> 1]
+  const beside = (i: number) => gaps.slice(Math.max(0, i - 2), i + 2).some(g => g > 3 * usual)
   const xs = idx.map(i => x[i]), ys = idx.map(i => y[i]), h = hull(xs, ys)
   let best: Band | null = null
   for (let k = 1; k < h.length; k++) {
@@ -42,7 +45,7 @@ function band(x: number[], y: number[], lo: number, hi: number, s0: number, s1: 
     let m = 0
     d.forEach((v, i) => { if (v > d[m]) m = i })
     const at = (i: number) => xs[a + i]
-    if (at(m) < s0 || at(m) > s1 || d[m] < 0.01 || (best && best.depth >= d[m])) continue
+    if (at(m) < s0 || at(m) > s1 || d[m] < 0.01 || beside(a + m) || (best && best.depth >= d[m])) continue
     // centre: vertex of a parabola through the deepest tenth of the band
     let l = m, r = m
     while (l > 0 && d[l - 1] >= 0.9 * d[m]) l--
@@ -71,7 +74,11 @@ function band(x: number[], y: number[], lo: number, hi: number, s0: number, s1: 
 /** Band I (near 1 µm) and band II (near 2 µm) of a reflectance spectrum; x ascending in µm. */
 export function maficBands(x: number[], y: number[]) {
   const s = smoothed(x, y, 0.012)
-  return { one: band(x, s, 0.6, 1.8, 0.85, 1.15), two: band(x, s, 1.2, 2.4501, 1.75, 2.25) }
+  // noise as the median jump between neighbours that a straight line does not explain; these bands are over 0.1 µm wide
+  const d = y.slice(1, -1).map((v, i) => Math.abs(v - (y[i] + y[i + 2]) / 2) / (Math.abs(v) || 1)).sort((p, q) => p - q)
+  const noise = 1.2 * (d[d.length >> 1] ?? 0)
+  const real = (b: Band | null) => (b && b.depth > 3 * noise && b.width > 0.1 ? b : null)
+  return { one: real(band(x, s, 0.6, 1.8, 0.85, 1.15)), two: real(band(x, s, 1.2, 2.4501, 1.75, 2.25)) }
 }
 
 /** Equilibrated ordinary chondrites, Dunn et al. (2010) Icarus 208, 789: olivine / (olivine + pyroxene), Fa and Fs (mol %).

@@ -697,6 +697,60 @@ pub fn read_xrdml(raw: &[u8]) -> Res<Table> {
     Ok(first_of(xy(x, y, "2theta", "Counts")?, n, ""))
 }
 
+fn is_asd(raw: &[u8]) -> bool {
+    raw.starts_with(b"ASD") || raw.starts_with(b"asd") || (raw.starts_with(b"as") && raw.get(2).is_some_and(|c| (b'2'..=b'8').contains(c)))
+}
+
+/// ASD (FieldSpec, TerraSpec) .asd: 484-byte header, the spectrum, then for file version 2 and later the white
+/// reference taken with it. Raw counts divided by that reference give reflectance.
+pub fn read_asd(raw: &[u8]) -> Res<Table> {
+    if !is_asd(raw) || raw.len() < 484 {
+        return Err("Not an ASD spectrometer file".into());
+    }
+    let f32le = |o: usize| f32::from_le_bytes(raw[o..o + 4].try_into().unwrap()) as f64;
+    let (x0, dx) = (f32le(191), f32le(195));
+    let (kind, n) = (raw[186], u16le(raw, 204)? as usize);
+    let size = match raw[199] {
+        0 | 1 => 4,
+        2 => 8,
+        _ => 0,
+    };
+    if size == 0 || dx <= 0.0 || dx.is_nan() {
+        return Err("Unknown data format in this ASD file".into());
+    }
+    let values = |o: usize| -> Option<Vec<f64>> {
+        Some(raw.get(o..o + n * size)?.chunks(size).map(|b| match raw[199] {
+            0 => f32::from_le_bytes(b.try_into().unwrap()) as f64,
+            1 => i32::from_le_bytes(b.try_into().unwrap()) as f64,
+            _ => f64::from_le_bytes(b.try_into().unwrap()),
+        }).collect())
+    };
+    let y = values(484).ok_or("file truncated")?;
+    let x: Vec<f64> = (0..n).map(|i| x0 + dx * i as f64).collect();
+    if kind <= 1 {
+        let o = 484 + n * size; // reference: flag (2 bytes), two times (8 + 8), description (length + text), values
+        if raw[2].is_ascii_digit() && u16le(raw, o).unwrap_or(0) != 0 {
+            if let Some(r) = u16le(raw, o + 18).ok().and_then(|l| values(o + 20 + l as usize)) {
+                if 2 * r.iter().filter(|v| **v > 0.0).count() > n {
+                    let q = y.iter().zip(&r).map(|(a, b)| if *b > 0.0 { a / b } else { f64::NAN }).collect();
+                    return xy(x, q, "Wavelength (nm)", "Reflectance");
+                }
+            }
+        }
+        if kind == 0 || y.iter().any(|v| *v > 10.0) {
+            let mut t = xy(x, y, "Wavelength (nm)", "Counts")?;
+            t.note = Some("This ASD file holds raw counts without a white reference, not reflectance.".into());
+            return Ok(t);
+        }
+    }
+    let name = match kind { 1 => "Reflectance", 2 | 4 => "Counts", 6 => "Transmittance", 8 => "Absorbance", _ => "Value" };
+    let mut t = xy(x, y, "Wavelength (nm)", name)?;
+    if kind == 2 || kind == 4 {
+        t.note = Some(format!("This ASD file is {} measurement (uncalibrated counts), not reflectance.", if kind == 2 { "a radiance" } else { "an irradiance" }));
+    }
+    Ok(t)
+}
+
 /// Rigaku .ras: 'x y attenuation' rows between *RAS_INT_START and *RAS_INT_END.
 pub fn read_ras(raw: &[u8]) -> Res<Table> {
     let text = String::from_utf8_lossy(raw);
@@ -805,10 +859,11 @@ pub fn parse_file(name: &str, raw: &[u8]) -> Res<Table> {
         "xrdml" => read_xrdml(raw),
         "ras" => read_ras(raw),
         "uxd" => read_uxd(raw),
+        "asd" => read_asd(raw),
         "mat" => read_specdb(raw),
         "xlsx" | "xls" | "xlsm" | "ods" => parse_excel(raw),
         "cif" => crate::crystal::cif_profile(&String::from_utf8_lossy(raw)).and_then(|(x, y)| xy(x, y, "2theta (Cu Ka, computed)", "Intensity")),
-        e if !e.is_empty() && e.chars().all(|c| c.is_ascii_digit()) => read_opus(raw),
+        e if !e.is_empty() && e.chars().all(|c| c.is_ascii_digit()) => if is_asd(raw) { read_asd(raw) } else { read_opus(raw) }, // older ASD files are numbered too
         // text tables: the message already says what is wrong, and the app puts the file name in front
         _ => return parse_text(&decode(raw)),
     };
@@ -835,6 +890,27 @@ mod tests {
         let r = read_ras(b"*RAS_INT_START\n10.0 5 1\n10.1 7 2\n10.2 6 1\n*RAS_INT_END\n").unwrap();
         assert_eq!(r.data[1], vec![5.0, 14.0, 6.0]);
         // several ranges / scans / blocks: the first one, with a note
+        let asd = |kind: u8, y: &[f64], r: Option<&[f64]>| {
+            let mut h = vec![0u8; 484];
+            h[..3].copy_from_slice(b"as7");
+            (h[186], h[199]) = (kind, 2);
+            h[191..195].copy_from_slice(&350f32.to_le_bytes());
+            h[195..199].copy_from_slice(&1f32.to_le_bytes());
+            h[204..206].copy_from_slice(&(y.len() as u16).to_le_bytes());
+            y.iter().for_each(|v| h.extend(v.to_le_bytes()));
+            h.extend(if r.is_some() { [255u8; 2] } else { [0; 2] });
+            h.extend([0u8; 16]);
+            h.extend(if r.is_some() { [3u8, 0] } else { [0; 2] });
+            if let Some(r) = r {
+                h.extend(b"ref");
+                r.iter().for_each(|v| h.extend(v.to_le_bytes()));
+            }
+            h
+        };
+        let m = parse_file("a.asd", &asd(1, &[10.0, 20.0, 30.0], Some(&[100.0, 100.0, 60.0]))).unwrap();
+        assert!(m.data == [[350.0, 351.0, 352.0], [0.1, 0.2, 0.5]] && m.columns[1] == "Reflectance" && m.note.is_none(), "{m:?}");
+        assert!(parse_file("a.000", &asd(0, &[10.0, 20.0, 30.0], None)).unwrap().note.unwrap().contains("raw counts"));
+        assert!(read_asd(&asd(2, &[1.0, 2.0, 3.0], None)).unwrap().note.unwrap().contains("radiance"));
         let two = |t: &Table| t.note.as_deref().is_some_and(|n| n.contains("2 spectra"));
         let m = read_uxd(b"_STEPSIZE=0.5\n_START=10\n_COUNTS\n1 2\n3 4\n_STEPSIZE=1\n_START=50\n_COUNTS\n9 9\n9 9\n").unwrap();
         assert!(m.data == [[10.0, 10.5, 11.0, 11.5], [1.0, 2.0, 3.0, 4.0]] && two(&m), "{m:?}");

@@ -8,6 +8,7 @@ export type SpecMap = {
   name: string; technique: Technique; nx: number; ny: number
   x: number[]; y: number[]           // pixel-centre coordinates along X (nx) and Y (ny), ascending
   axis: Float64Array | null          // spectral axis (ascending); null for value-only maps (element maps)
+  unit?: string                      // of x and y; µm if not given
   cube: Float32Array | null          // npix * nsig intensities, NaN where a pixel was not measured
 }
 export type Layer = { id: string; name: string; values: Float32Array; note: string }
@@ -217,8 +218,9 @@ export function decodeBinaryMap(buf: ArrayBuffer, technique: Technique): SpecMap
 
 // ---------------------------------------------------------------- map types (SpecXY Eqs. 1-7)
 
-export type MetricKind = 'intensity' | 'total' | 'area' | 'ratio' | 'logratio' | 'position' | 'fwhm' | 'quality'
+export type MetricKind = 'depth' | 'intensity' | 'total' | 'area' | 'ratio' | 'logratio' | 'position' | 'fwhm' | 'quality'
 export const METRICS: [MetricKind, string, string][] = [
+  ['depth', 'Band depth in x₁–x₂ (below a straight line)', 'Clark & Roush 1984'],
   ['intensity', 'Intensity at x₁', 'SpecXY Eq. 1'],
   ['area', 'Integrated area x₁–x₂ (linear baseline)', 'SpecXY Eq. 2'],
   ['ratio', 'Intensity ratio I(x₁)/I(x₂)', 'SpecXY Eq. 3'],
@@ -259,14 +261,19 @@ export function metricProblem(axis: ArrayLike<number>, kind: MetricKind, x1: num
   return Math.max(x1, x2) <= lo || Math.min(x1, x2) >= hi ? `x₁–x₂ is outside the map: ${range}` : ''
 }
 
+/** Band metrics use the height above a straight line through the window ends; for reflectance the depth below it, 1 − R/line. */
 export function metric(m: SpecMap, kind: MetricKind, x1: number, x2: number): Float32Array {
   const a = m.axis!, c = m.cube!, s = a.length, n = npix(m)
   const out = new Float32Array(n)
   const lo = Math.min(x1, x2), hi = Math.max(x1, x2)
   const i0 = idx(a, lo), i1 = Math.max(i0 + 1, Math.min(s - 1, idx(a, hi)))
+  const absorb = m.technique === 'vnir'
   for (let p = 0; p < n; p++) {
     const o = p * s
     if (Number.isNaN(c[o])) { out[p] = NaN; continue }
+    const ya = c[o + i0], yb = c[o + i1], xa = a[i0], xb = a[i1]
+    const line = (k: number) => ya + ((a[k] - xa) * (yb - ya)) / (xb - xa)
+    const net = (k: number) => (absorb ? 1 - c[o + k] / line(k) : c[o + k] - line(k))
     switch (kind) {
       case 'intensity': out[p] = at(a, c, o, x1); break
       case 'ratio': out[p] = at(a, c, o, x1) / at(a, c, o, x2); break
@@ -279,21 +286,15 @@ export function metric(m: SpecMap, kind: MetricKind, x1: number, x2: number): Fl
         break
       }
       case 'area': {
-        // subtract the straight line through the window ends, then integrate (trapezoids)
-        const ya = c[o + i0], yb = c[o + i1], xa = a[i0], xb = a[i1]
         let sum = 0
-        for (let k = i0; k < i1; k++) {
-          const b0 = ya + ((a[k] - xa) * (yb - ya)) / (xb - xa), b1 = ya + ((a[k + 1] - xa) * (yb - ya)) / (xb - xa)
-          sum += 0.5 * (c[o + k] - b0 + c[o + k + 1] - b1) * (a[k + 1] - a[k])
-        }
+        for (let k = i0; k < i1; k++) sum += 0.5 * (net(k) + net(k + 1)) * (a[k + 1] - a[k])
         out[p] = sum
         break
       }
-      case 'position': case 'fwhm': {
-        const ya = c[o + i0], yb = c[o + i1], xa = a[i0], xb = a[i1]
-        const net = (k: number) => c[o + k] - (ya + ((a[k] - xa) * (yb - ya)) / (xb - xa))
+      case 'position': case 'fwhm': case 'depth': {
         let km = i0
         for (let k = i0; k <= i1; k++) if (net(k) > net(km)) km = k
+        if (kind === 'depth') { out[p] = net(km); break }
         if (kind === 'position') {
           if (km > i0 && km < i1) {
             const y0 = net(km - 1), y1 = net(km), y2 = net(km + 1), den = y0 - 2 * y1 + y2

@@ -10,6 +10,8 @@ import { axisPos,
   MAP_KINDS, METRICS, calc, classify, metricProblem, decodeBinaryMap, makeMask, meanSpectrum, metric, nearestPixel, newLayer, normalize01,
   parseMapImage, parseMapText, pixelSpectrum, profile, rectPixels, type CalcOp, type Layer, type MapKind, type MetricKind, type SpecMap,
 } from './maps'
+import { maficBands } from './bands'
+import { enviHeader, isEnviData, readEnviCube } from './envi'
 import { ptToPx, touch } from './Plot'
 import Water from './Water'
 import { EXAMPLES, TECH, csvHead, decimal, download, extent, num, exampleFile, mapBinary, useStore } from './store'
@@ -73,9 +75,9 @@ function mapFigure(ms: MapState, dark: boolean, fig: ReturnType<typeof useStore.
     paper_bgcolor: bg, plot_bgcolor: bg, font: { family: fig.font, size: ptToPx(fig.size), color: fg }, modebar: { orientation: 'v', bgcolor: 'rgba(0,0,0,0)', color: fg + '80', activecolor: '#0071e3' }, margin: { l: 60, r: print || touch() ? 20 : 48, t: 30, b: 50 },
     title: { text: `${m.name}: ${layer.name}`, font: { size: ptToPx(fig.size) } },
     // a line or depth scan (one row) fills the plot instead of keeping equal X/Y scales
-    xaxis: { ...ax, title: { text: fig.xLabel || (m.ny === 1 ? 'Position along scan (µm)' : 'X (µm)') }, constrain: 'domain' },
+    xaxis: { ...ax, title: { text: fig.xLabel || (m.ny === 1 ? `Position along scan (${m.unit ?? 'µm'})` : `X (${m.unit ?? 'µm'})`) }, constrain: 'domain' },
     yaxis: m.ny === 1 ? { ...ax, title: { text: fig.yLabel }, showticklabels: false, ticks: '' }
-      : { ...ax, title: { text: fig.yLabel || 'Y (µm)' }, scaleanchor: 'x', constrain: 'domain' },
+      : { ...ax, title: { text: fig.yLabel || `Y (${m.unit ?? 'µm'})` }, scaleanchor: 'x', constrain: 'domain' },
     shapes, uirevision: m.name,
   }
   return { data, layout }
@@ -106,7 +108,7 @@ export function MapCanvas() {
     Plotly.react(pref.current, [{ x: p.x, y: p.y, mode: 'lines', line: { color: '#0a84ff', width: 1.3 } }], {
       paper_bgcolor: bg, plot_bgcolor: bg, font: { size: 11, color: fg }, margin: { l: 55, r: 15, t: 26, b: 38 }, title: { text: p.title, font: { size: 12 } },
       xaxis: { ...ax, title: { text: p.kind === 'profile' ? 'Distance along line' : tech.x }, autorange: p.kind === 'spectrum' && tech.reversed ? 'reversed' : true },
-      yaxis: { ...ax, title: { text: p.kind === 'profile' ? 'Value' : 'Intensity' } },
+      yaxis: { ...ax, title: { text: p.kind === 'profile' ? 'Value' : tech.y.replace(/ \(.*/, '') } },
     }, { responsive: true, displaylogo: false })
   }, [ms.preview, dark])
 
@@ -193,6 +195,8 @@ export function MapCanvas() {
   )
 }
 
+const maficBandsCover = (x: number[]) => x[0] <= 0.7 && x[x.length - 1] >= 1.8
+
 export default function MapPanel() {
   const st = useStore()
   const ms = useMap()
@@ -200,7 +204,8 @@ export default function MapPanel() {
   const [kind, setKind] = useState<MapKind>('auto')
   const [dims, setDims] = useState(['', ''])
   const [busy, setBusy] = useState('')
-  const [mk, setMk] = useState<MetricKind>('intensity')
+  const [mkRaw, setMk] = useState<MetricKind>('intensity')
+  const vnir = m?.technique === 'vnir', mk = mkRaw === 'depth' && !vnir ? 'intensity' : mkRaw
   const [x1, setX1] = useState('')
   const [x2, setX2] = useState('')
   const [cal, setCal] = useState('1')
@@ -231,16 +236,25 @@ export default function MapPanel() {
     }
     const a = nm.axis
     const lo = a[0], hi = a[a.length - 1]
-    const total = newLayer('Total intensity', metric(nm, 'total', lo, hi), `integral ${axisPos(lo, hi - lo)}–${axisPos(hi, hi - lo)}, no baseline`)
+    const sum = metric(nm, 'total', lo, hi), span = `${axisPos(lo, hi - lo)}–${axisPos(hi, hi - lo)}`
+    const total = nm.technique === 'vnir' ? newLayer('Mean reflectance', sum.map(v => v / (hi - lo)), `mean over ${span} µm`) : newLayer('Total intensity', sum, `integral ${span}, no baseline`)
     ms.set({ undo: cur && keepForUndo(`“${nm.name}” replaced “${cur.name}” and its map layers.`), map: nm, layers: [total], active: total.id, mask: null, preview: null, clicks: [] })
     setX1(axisPos(lo + (hi - lo) * 0.4, hi - lo))
     setX2(axisPos(lo + (hi - lo) * 0.6, hi - lo))
   }
 
-  const load = async (f: File) => {
+  const load = async (f: File, others: File[] = []) => {
     setBusy(`Reading ${f.name}…`)
     try {
       const t = st.technique, lower = f.name.toLowerCase()
+      const all = [f, ...others], hdr = all.find(q => /\.hdr$/i.test(q.name)), data = all.find(q => q !== hdr)
+      if (hdr || isEnviData(lower)) {
+        if (!hdr || !data) throw new Error(`An ENVI cube has two files: select the header (.hdr) and the data file together (${hdr ? 'the data file' : 'the .hdr file'} is missing)`)
+        const r = await readEnviCube(data.name.replace(/\.[^.]+$/, ''), enviHeader(await hdr.text()), data, t, q => setBusy(`Reading ${data.name}… ${Math.round(100 * q)} %`))
+        accept(r.map)
+        if (r.note) st.done(`${data.name}: ${r.note}.`)
+        return
+      }
       if (/\.(png|jpe?g|tiff?|bmp|gif|webp)$/.test(lower)) accept(await parseMapImage(f.name.replace(/\.[^.]+$/, ''), f, t))
       else if (lower.endsWith('.wdf')) accept(decodeBinaryMap(await mapBinary(f), t))
       else accept(parseMapText(f.name.replace(/\.[^.]+$/, ''), await f.text(), t, kind, +dims[0] || undefined, +dims[1] || undefined))
@@ -269,6 +283,31 @@ export default function MapPanel() {
     const label = mk === 'ratio' ? 'Ratio' : mk === 'logratio' ? 'Log ratio' : METRICS.find(q => q[0] === mk)![1].split(' ')[0]
     const where = mk === 'quality' ? '' : ['intensity'].includes(mk) ? `${a}` : ['ratio', 'logratio'].includes(mk) ? `${a}/${b}` : `${Math.min(a, b)}–${Math.max(a, b)}`
     addLayer(newLayer(`${label}${where && ' ' + where}${c !== 1 ? ` ×${c}` : ''}${norm ? ' (0–1)' : ''}`, v, METRICS.find(q => q[0] === mk)![2]))
+  }
+  // band I and II of every pixel; a few tenths of a millisecond each, so let the page breathe in between
+  const addMafic = async () => {
+    if (!m?.axis || !m.cube) return
+    const n = m.nx * m.ny, s = m.axis.length, axis = Array.from(m.axis)
+    if (!maficBandsCover(axis)) return st.fail('The map must cover at least 0.7–1.8 µm for band I, and up to 2.45 µm for band II')
+    const names = ['Band I centre (µm)', 'Band I depth', 'Band II centre (µm)', 'Band II depth', 'Band area ratio II/I']
+    const out = names.map(() => new Float32Array(n).fill(NaN))
+    try {
+      let t0 = performance.now()
+      for (let p = 0; p < n; p++) {
+        if (Number.isNaN(m.cube[p * s])) continue
+        const { one, two } = maficBands(axis, Array.from(m.cube.subarray(p * s, (p + 1) * s)))
+        if (one) { out[0][p] = one.center; out[1][p] = one.depth }
+        if (two) { out[2][p] = two.center; out[3][p] = two.depth }
+        if (one && two) out[4][p] = two.area / one.area
+        if (performance.now() - t0 > 80) { setBusy(`Measuring bands… ${Math.round((100 * p) / n)} %`); await new Promise(r => setTimeout(r)); t0 = performance.now() }
+      }
+      if (useMap.getState().map !== m) return
+      const found = names.map((q, i) => newLayer(q, out[i], 'straight-line continuum, band II to 2.45 µm')).filter(l => l.values.some(Number.isFinite))
+      if (!found.length) return st.fail('No band near 1 or 2 µm in any pixel')
+      ms.set({ layers: [...useMap.getState().layers, ...found], active: found[0].id })
+      const share = (v: Float32Array) => { let a = 0, b = 0; for (let p = 0; p < n; p++) if (!Number.isNaN(m.cube![p * s])) { b++; if (Number.isFinite(v[p])) a++ } return Math.round((100 * a) / b) }
+      st.done(`Added ${found.length} band maps (choose them under Maps). Band I was found in ${share(out[0])} % of the pixels, band II in ${share(out[2])} %.`)
+    } finally { setBusy('') }
   }
   const doCalc = () => {
     const A = ms.layers.find(l => l.id === calcA), B = ms.layers.find(l => l.id === calcB)
@@ -314,8 +353,8 @@ export default function MapPanel() {
           <select className="field !w-44" value={kind} onChange={e => setKind(e.target.value as MapKind)}>{MAP_KINDS.map(([v, l]) => <option key={v} value={v} title={l}>{l.split(':')[0]}</option>)}</select>
         </label>
         {kind === 'matrix' && <div className="flex gap-1">{field('nX', dims[0], v => setDims([v, dims[1]]), 'auto')}{field('nY', dims[1], v => setDims([dims[0], v]), 'auto')}</div>}
-        <label className="btn btn-primary w-full cursor-pointer">{busy || 'Open map file (text, .wdf, or image)'}
-          <input type="file" className="hidden" accept=".txt,.csv,.dat,.tsv,.xy,.wdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) load(f) }} />
+        <label className="btn btn-primary w-full cursor-pointer">{busy || 'Open map file (text, .wdf, ENVI, or image)'}
+          <input type="file" multiple className="hidden" accept=".hdr,.img,.bsq,.bil,.bip,.raw,.cub,.txt,.csv,.dat,.tsv,.xy,.wdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp" onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) load(f[0], f.slice(1)) }} />
         </label>
         {examples.length > 0 && (
           <select className="field" value="" onChange={e => e.target.value && loadExample(e.target.value)}>
@@ -333,10 +372,11 @@ export default function MapPanel() {
       {m?.axis && (
         <div className="card space-y-1.5">
           <div className="label">2 · Map type</div>
-          <select className="field" value={mk} onChange={e => setMk(e.target.value as MetricKind)}>{METRICS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          <select className="field" value={mk} onChange={e => setMk(e.target.value as MetricKind)}>{METRICS.filter(q => vnir || q[0] !== 'depth').map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           <div className="flex gap-1">{field('x₁', x1, setX1)}{mk !== 'intensity' && mk !== 'quality' && field('x₂', x2, setX2)}</div>
           <div className="flex gap-1">{field('Calibration ×C', cal, setCal)}<label className="flex items-center gap-1"><input type="checkbox" checked={norm} onChange={e => setNorm(e.target.checked)} /> 0–1</label></div>
           <button className="btn btn-primary w-full" onClick={addMetric}>Add map</button>
+          {vnir && <button className="btn w-full" disabled={!!busy} onClick={addMafic} title="Centre and depth of the 1 and 2 µm bands and their area ratio, for every pixel">Olivine and pyroxene band maps (1 and 2 µm)</button>}
           <p className="text-[11px] text-slate-500">{METRICS.find(q => q[0] === mk)?.[2]}. Click a pixel to see its spectrum and read off band positions.</p>
         </div>
       )}

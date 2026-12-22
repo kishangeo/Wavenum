@@ -114,7 +114,7 @@ On touch screens pinch to zoom, drag to pan and double-tap to reset the plot.</p
 <code>##KEY=value</code> lines) and uses the first numeric column as the x axis. If a file has several intensity columns
 a column picker appears: choose one, or add all of them as separate spectra. Excel workbooks (<code>.xlsx</code>) work the same way.</p>
 <h3>Instrument files</h3>
-<p>JCAMP-DX, Thermo SPC, Nicolet SPA, Bruker OPUS, Agilent ASP, PANalytical XRDML, Rigaku RAS, Bruker UXD and Renishaw WDF
+<p>JCAMP-DX, Thermo SPC, Nicolet SPA, Bruker OPUS, Agilent ASP, ASD, PANalytical XRDML, Rigaku RAS, Bruker UXD and Renishaw WDF
 files are read directly. A specDB FTIR database (<code>.mat</code>) opens a list of all its spectra to choose from; spot maps load as their mean spectrum. A <code>.cif</code> crystal structure is converted to a computed powder pattern (Cu Kα). Files that hold several
 spectra (maps, line and depth scans) load their first non-empty spectrum in the workspace; open them in the <span class="ui">Map</span> tab to use all of them. XRDML, RAS and UXD files with several scans, and JCAMP files with several blocks, open the first and say so. JCAMP infrared spectra recorded in µm are converted to cm⁻¹.</p>
 <h3>Which technique?</h3>
@@ -235,7 +235,13 @@ chondrites of the RELAB collection the results differ from those published by Ma
 band I and 0.011 ± 0.017 in the band area ratio (mean ± standard deviation).</p>
 <p>For equilibrated ordinary chondrites the card also gives olivine/(olivine + pyroxene), Fa and Fs after Dunn et al. (2010, Icarus 208, 789–797).
 <b>Do not use these values for other rocks</b>, and remember that space weathering, temperature, grain size and terrestrial weathering change the bands.</p>
-<p>Atmospheric correction and conversion of radiance to reflectance must be done before loading; image cubes are not read, but spectra extracted from them as text are.</p>
+<p><b>Image cubes.</b> The Map tab reads ENVI cubes (CRISM map-projected products, M³ level 2, most airborne data): choose the header (<code>.hdr</code>) and the data
+file together. They are read on your computer and never uploaded. Bands marked bad or empty are left out, single gaps are bridged, and cubes too large for memory are
+averaged over blocks of pixels; a message says what was done. <span class="ui">Band depth</span> maps the depth below a straight line between x₁ and x₂, and
+<span class="ui">Olivine and pyroxene band maps</span> measures the 1 and 2 µm bands of every pixel. Click a pixel, or average a region, and send its spectrum to the workspace to identify it.
+In Mars data mind the detector join near 1.03 µm (bands that end there are not reported) and remains of the CO₂ bands near 2.0 µm.</p>
+<p>Atmospheric correction and conversion of radiance to reflectance must be done before loading. ENVI spectral libraries (<code>.sli</code> with <code>.hdr</code>) open in the Data panel.
+ASD <code>.asd</code> files open as reflectance when they contain the white reference; otherwise as raw counts, with a note.</p>
 
 <h2 id="id">11. Mineral identification</h2>
 <ol>
@@ -370,13 +376,15 @@ apply to whichever layer is shown.</p>
   <tr><td>Nicolet OMNIC</td><td><code>.spa</code></td></tr>
   <tr><td>Bruker OPUS</td><td><code>.0 .1 …</code></td></tr>
   <tr><td>Agilent</td><td><code>.asp</code></td></tr>
+  <tr><td>ASD FieldSpec, TerraSpec</td><td><code>.asd</code></td></tr>
+  <tr><td>ENVI cubes (Map tab) and spectral libraries</td><td><code>.hdr</code> with <code>.img .bsq .bil .bip .sli</code></td></tr>
   <tr><td>PANalytical, Rigaku, Bruker/Siemens</td><td><code>.xrdml .ras .uxd</code></td></tr>
   <tr><td>Renishaw WiRE</td><td><code>.wdf</code> (single spectra, maps, line and depth scans)</td></tr>
   <tr><td>specDB (MATLAB)</td><td><code>.mat</code> (v7.3 FTIR database)</td></tr>
   <tr><td>Crystal structure</td><td><code>.cif</code> (computed powder pattern)</td></tr>
   <tr><td>Figures for the digitizer</td><td><code>.png .jpg .pdf</code></td></tr>
 </table>
-<p>Not supported: old-format SPC, Horiba, WITec, Bruker <code>.raw/.brml</code>, PerkinElmer <code>.sp</code>, ASD <code>.asd</code> and ENVI files. Export those to text or JCAMP-DX.</p>
+<p>Not supported: old-format SPC, Horiba, WITec, Bruker <code>.raw/.brml</code> and PerkinElmer <code>.sp</code>. Export those to text or JCAMP-DX.</p>
 
 <h2 id="desktop">18. Desktop app, web app and hosted site</h2>
 <table>

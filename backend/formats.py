@@ -4,7 +4,7 @@ Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
 Text tables (.txt .csv .xy .xye .dat .asc .dpt .prn, RRUFF .txt) and .xlsx are handled in processing.py.
 Here: JCAMP-DX (.jdx .dx .jcm), Galactic/Thermo SPC (.spc), Nicolet OMNIC (.spa), Bruker OPUS
-(.0 .1 ...), Renishaw WiRE (.wdf), Agilent (.asp), PANalytical (.xrdml), Rigaku (.ras),
+(.0 .1 ...), Renishaw WiRE (.wdf), Agilent (.asp), ASD (.asd), PANalytical (.xrdml), Rigaku (.ras),
 Bruker/Siemens (.uxd) and crystal structures (.cif -> computed powder pattern).
 Files holding several spectra (maps, multi-file SPC) yield the first one.
 """
@@ -113,7 +113,45 @@ def read_spa(raw):
     return _xy(np.linspace(first, last, n), np.frombuffer(raw, '<f4', n, data[0]), 'Wavenumber', 'Intensity')
 
 
+def is_asd(raw):
+    return re.match(rb'ASD|asd|as[2-8]', raw[:3]) is not None
+
+
+def read_asd(raw):
+    """ASD (FieldSpec, TerraSpec) .asd: 484-byte header, the spectrum, then for file version 2 and later the white
+    reference taken with it. Raw counts divided by that reference give reflectance."""
+    if not is_asd(raw) or len(raw) < 484:
+        raise ValueError('Not an ASD spectrometer file')
+    x0, dx = struct.unpack_from('<2f', raw, 191)
+    kind, n = raw[186], struct.unpack_from('<H', raw, 204)[0]
+    dt = {0: '<f4', 1: '<i4', 2: '<f8'}.get(raw[199])
+    if dt is None or not dx > 0:
+        raise ValueError('Unknown data format in this ASD file')
+    size = np.dtype(dt).itemsize
+    y, x = np.frombuffer(raw, dt, n, 484).astype(float), x0 + dx * np.arange(n)
+    names = {1: 'Reflectance', 2: 'Counts', 4: 'Counts', 6: 'Transmittance', 8: 'Absorbance'}
+    if kind in (0, 1):
+        o = 484 + n * size  # reference: flag (2 bytes), two times (8 + 8), description (length + text), values
+        if len(raw) >= o + 20 and raw[2:3].isdigit() and struct.unpack_from('<H', raw, o)[0]:
+            o += 20 + struct.unpack_from('<H', raw, o + 18)[0]
+            if len(raw) >= o + n * size:
+                ref = np.frombuffer(raw, dt, n, o).astype(float)
+                if (ref > 0).mean() > 0.5:
+                    return _xy(x, np.divide(y, ref, out=np.full(n, np.nan), where=ref > 0), 'Wavelength (nm)', 'Reflectance')
+        if kind == 0 or np.nanmax(y) > 10:
+            t = _xy(x, y, 'Wavelength (nm)', 'Counts')
+            t['note'] = 'This ASD file holds raw counts without a white reference, not reflectance.'
+            return t
+    t = _xy(x, y, 'Wavelength (nm)', names.get(kind, 'Value'))
+    if kind in (2, 4):
+        t['note'] = f"This ASD file is {'a radiance' if kind == 2 else 'an irradiance'} measurement (uncalibrated counts), not reflectance."
+    return t
+
+
 def read_opus(raw):
+    if is_asd(raw):  # older ASD files are numbered too (.000, .001 ...)
+        return read_asd(raw)
+
     def go(path):
         from brukeropus import read_opus as _read
         f = _read(path)
@@ -274,7 +312,7 @@ def read_specdb(raw):
 
 READERS = {'.jdx': read_jcamp, '.dx': read_jcamp, '.jcm': read_jcamp, '.jcamp': read_jcamp, '.spc': read_spc,
            '.spa': read_spa, '.wdf': read_wdf, '.asp': read_asp, '.xrdml': read_xrdml, '.ras': read_ras,
-           '.uxd': read_uxd, '.cif': read_cif, '.mat': read_specdb}
+           '.uxd': read_uxd, '.asd': read_asd, '.cif': read_cif, '.mat': read_specdb}
 
 
 def reader_for(name):
@@ -311,6 +349,17 @@ if __name__ == '__main__':  # self-check against the sample files, if present
     assert r['data'] == [[10, 10.5, 11, 11.5], [1, 2, 3, 4]] and '2 spectra' in r['note'], r
     r = read_uxd(b'_START=10\n_2THETACOUNTS\n10 5\n11 7\n12 6\n')
     assert r['data'] == [[10, 11, 12], [5, 7, 6]] and 'note' not in r, r
+
+    def asd(kind, y, ref=None):
+        h = bytearray(484)
+        h[:3], h[186], h[199] = b'as7', kind, 2
+        struct.pack_into('<2f', h, 191, 350.0, 1.0)
+        struct.pack_into('<H', h, 204, len(y))
+        tail = struct.pack('<H', 0) + bytes(18) if ref is None else struct.pack('<H', 0xFFFF) + bytes(16) + struct.pack('<H', 3) + b'ref' + np.array(ref, '<f8').tobytes()
+        return bytes(h) + np.array(y, '<f8').tobytes() + tail
+    r = read_asd(asd(1, [10, 20, 30], [100, 100, 60]))
+    assert r['data'] == [[350, 351, 352], [0.1, 0.2, 0.5]] and r['columns'][1] == 'Reflectance' and 'note' not in r, r
+    assert 'raw counts' in read_opus(asd(0, [10, 20, 30]))['note'] and 'radiance' in read_asd(asd(2, [1, 2, 3]))['note']
 
     def scan(a, b, y, att=b''):
         return (b'<scan><dataPoints><positions axis="2Theta"><startPosition>%d</startPosition><endPosition>%d</endPosition></positions>'

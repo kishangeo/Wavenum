@@ -83,6 +83,8 @@ saved as a JSON preset and batch-applied to all spectra.
 - Continuum removal by the upper convex hull, shown as band depth or as the ratio; nanometres are converted to µm.
 - The 1 and 2 µm bands of olivine and pyroxene: centre, depth, width, area and band area ratio, checked against published
   values for 63 ordinary chondrites (MacLennan et al. 2024); ordinary-chondrite mineralogy after Dunn et al. 2010.
+- ENVI image cubes (CRISM, M³, airborne) read on your own computer, with band-depth and 1/2 µm band maps; ENVI spectral
+  libraries; ASD FieldSpec files.
 - Identification by band depths against the minerals of the USGS Spectral Library 7 (1,266 spectra, 212 minerals, public domain).
 
 **Chemometrics** — PCA scores and loadings with optional k-means grouping.
