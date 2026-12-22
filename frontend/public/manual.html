@@ -232,7 +232,7 @@ fitting work as usual; the ratio R/Rc can be shown instead.</p>
 <p>The card <span class="ui">1 and 2 µm bands</span> in the Peaks tab measures the bands of olivine and pyroxene: centre, depth, FWHM, area and the band area ratio
 (area II / area I). Each band is divided by a straight line that touches the spectrum at both shoulders; band II ends at 2.45 µm. For 63 powdered ordinary
 chondrites of the RELAB collection the results differ from those published by MacLennan et al. (2024, doi:10.1111/maps.14150) by 0.003 ± 0.004 µm in the centre of
-band I and 0.011 ± 0.017 in the band area ratio (mean ± standard deviation).</p>
+band I and 0.011 ± 0.017 in the band area ratio (mean ± standard deviation). With several visible spectra, <span class="ui">All (CSV)</span> saves one row for each.</p>
 <p>For equilibrated ordinary chondrites the card also gives olivine/(olivine + pyroxene), Fa and Fs after Dunn et al. (2010, Icarus 208, 789–797).
 <b>Do not use these values for other rocks</b>, and remember that space weathering, temperature, grain size and terrestrial weathering change the bands.</p>
 <p><b>Image cubes.</b> The Map tab reads ENVI cubes (CRISM map-projected products, M³ level 2, most airborne data): choose the header (<code>.hdr</code>) and the data
@@ -256,7 +256,7 @@ ASD <code>.asd</code> files open as reflectance when they contain the white refe
 <span class="ui">Start from</span> (ordinary chondrite, basalt, iron foil) or <span class="ui">+ Add site</span>, correct the start values if needed, and click <span class="ui">Fit</span>. A note marks sites that are not found, whose area is within two standard errors of zero, or whose values stopped at the limit of the search (0.6 mm/s in δ, 8 T in field, and the natural line width); do not report those. In 150 simulated chondrite spectra (five sites, 10<sup>6</sup> counts per channel) the fit was unbiased and the standard errors matched the real scatter to within about a third.
 Each site is a singlet, a doublet or a sextet of Lorentzian lines; a sextet has the areas 3 : 2 : 1 of a powder and a small quadrupole shift 2ε. The result gives the
 isomer shift, quadrupole splitting, hyperfine field, line width and area of each site with standard errors, the reduced χ² when the data are raw counts, and a CSV. <span class="ui">Fix</span> keeps
-the values of a site, so that only its area is fitted; this helps with weak or overlapping sites.</p>
+the values of a site, so that only its area is fitted; this helps with weak or overlapping sites. Fit unsmoothed data: smoothing broadens the lines (by about 3 % with the default step) and χ² then means nothing. Sessions keep the fit with its sites.</p>
 <p>Areas are shares of the absorption. For shares of the iron, divide the areas of Fe³⁺ sites by the ratio of the recoil-free fractions (1.21 was used for the Mars rovers) and rescale to 100 %.
 For the example, the rock Adirondack measured by the Spirit rover, this gives olivine 47, pyroxene 31, ferric oxide 6 and magnetite 17 % of the iron; the published values are 47, 32, 7 and 13 %, each ± 2
 (R. V. Morris, NASA Planetary Data System). Olivine and pyroxene overlap, so check that their splittings stay near 2.9 and 2.1 mm/s.</p>

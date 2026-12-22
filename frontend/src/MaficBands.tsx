@@ -6,6 +6,7 @@ import { csvHead, download, num, reflectanceOf, useStore, type Spectrum } from '
 
 export default function Bands({ a }: { a: Spectrum }) {
   const fail = useStore(s => s.fail)
+  const vis = useStore(s => s.spectra).filter(s => s.technique === 'vnir' && s.visible)
   const [r, setR] = useState<{ one: Band | null; two: Band | null } | null>(null)
   useEffect(() => {
     let live = true
@@ -23,9 +24,22 @@ export default function Bands({ a }: { a: Spectrum }) {
   const csv = () => download(`${a.name}_bands.csv`, [csvHead(`1 and 2 µm bands of ${a.name}`), 'band,center (µm),depth,FWHM (µm),area (µm),left (µm),right (µm)',
     ...([['I', one], ['II', two]] as [string, Band | null][]).filter(b => b[1]).map(([n, b]) => [n, b!.center, b!.depth, b!.width, b!.area, b!.left, b!.right].map(v => (typeof v === 'number' ? num(v) : v)).join(',')),
     ...(bar !== null ? [`# band area ratio II/I ${num(bar)}`] : [])].join('\n'), 'text/csv')
+  // one row per visible spectrum
+  const all = async () => {
+    try {
+      const cells = (b: Band | null) => (b ? [b.center, b.depth, b.width, b.area].map(num) : ['', '', '', ''])
+      const rows: string[] = []
+      for (const s of vis) {
+        const d = await reflectanceOf(s), q = maficBands(d.x, d.y)
+        rows.push([s.name.replace(/,/g, ' '), ...cells(q.one), ...cells(q.two), q.one && q.two ? num(q.two.area / q.one.area) : ''].join(','))
+      }
+      download('wavenum_bands_all.csv', [csvHead(`1 and 2 µm bands of ${vis.length} spectra (empty: no band found)`),
+        'spectrum,band I center (µm),band I depth,band I FWHM (µm),band I area (µm),band II center (µm),band II depth,band II FWHM (µm),band II area (µm),band area ratio II/I', ...rows].join('\n'), 'text/csv')
+    } catch (e) { fail(e) }
+  }
   return (
     <div className="card space-y-1 text-xs">
-      <div className="flex items-center"><span className="label flex-1">1 and 2 µm bands (olivine, pyroxene)</span><button className="btn" disabled={!one && !two} onClick={csv}>CSV</button></div>
+      <div className="flex items-center"><span className="label flex-1">1 and 2 µm bands (olivine, pyroxene)</span><button className="btn" disabled={!one && !two} onClick={csv}>CSV</button>{vis.length > 1 && <button className="btn" title="One row for each visible spectrum" onClick={all}>All {vis.length} (CSV)</button>}</div>
       {!one && !two ? <p className="text-slate-500">{lo > 0.85 || hi < 1.6
         ? `The spectrum (${lo.toFixed(2)}–${hi.toFixed(2)} µm) does not cover these bands with their shoulders.` : 'No band near 1 or 2 µm.'}</p> : (<>
         <table className="w-full text-right tabular-nums">
@@ -45,7 +59,7 @@ export default function Bands({ a }: { a: Spectrum }) {
             </div>
           </details>
         )}
-        <p className="text-[11px] text-slate-500">Each band is divided by a straight line touching its shoulders; band II ends at 2.45 µm (MacLennan et al. 2024). Measured on the reflectance, whatever steps are shown.</p>
+        <p className="text-[11px] text-slate-500">Each band is divided by a straight line touching its shoulders; band II ends at 2.45 µm (MacLennan et al. 2024). Measured on the reflectance, whatever steps are shown. Iron oxides, sulfates and hydrated minerals also absorb near 0.9 and 1.9 µm: identify the mineral first.</p>
       </>)}
     </div>
   )

@@ -6,7 +6,7 @@ Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
 New:
 
-- Reflectance spectra (VNIR, 0.35–4 µm) for remote sensing and planetary data: continuum removal, 1 and 2 µm olivine and pyroxene bands with band area ratio, ordinary-chondrite mineralogy (Dunn et al. 2010), and identification by band depth.
+- Reflectance spectra (VNIR, 0.35–4 µm) for remote sensing and planetary data: continuum removal, 1 and 2 µm olivine and pyroxene bands with band area ratio, ordinary-chondrite mineralogy (Dunn et al. 2010), one CSV for all visible spectra, and identification by band depth.
 - Mössbauer spectra (⁵⁷Fe): fits of singlets, doublets and sextets with standard errors, start values for the usual minerals, a note on sites that are not found, not significant or stuck at a limit, and a search against 235 Mars rover spectra.
 - ENVI image cubes open as maps (CRISM, Moon Mineralogy Mapper, Chandrayaan-2 IIRS, airborne), with band depth and 1/2 µm band maps. ENVI spectral libraries and ASD spectrometer files open too.
 - Reference libraries: USGS Spectral Library 7 minerals (1,266), RELAB minerals, meteorites and lunar samples (5,223), CRISM type spectra (31), the Moon from orbit (242 spectra of 49 places) and Mars rover Mössbauer spectra (235).

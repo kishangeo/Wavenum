@@ -1,6 +1,7 @@
 // Wavenum state + API client. Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 import { create } from 'zustand'
 import exampleList from '../../samples/examples/examples.json'
+import type { SiteFit } from './moss'
 
 export type Technique = 'raman' | 'xrd' | 'ftir' | 'vnir' | 'moss'
 
@@ -19,7 +20,7 @@ export type StepType = 'crop' | 'despike' | 'baseline' | 'smooth' | 'normalize' 
 export type Step = { id: string; type: StepType; enabled: boolean; params: Record<string, any> }
 export type Peak = { x: number; y: number; fwhm?: number }
 export type FitRow = { center: number; height: number; fwhm: number; area: number; r2: number }
-export type Fit = { x: number[]; fit: number[]; residual: number[]; components: number[][]; table: FitRow[]; r2: number; profile: string; names?: string[] }
+export type Fit = { x: number[]; fit: number[]; residual: number[]; components: number[][]; table: FitRow[]; r2: number; profile: string; names?: string[]; moss?: { sites: SiteFit[]; chi2: number } }
 export type Proc = { x: number[]; y: number[]; baseline?: { x: number[]; y: number[]; input: number[] } }
 // X-ray tubes: name, K-alpha weighted average (the XRD library is computed for Cu K-alpha 1.54184 A; used for
 // matching) and K-alpha-1 (used for the d-spacings of the peak table)
@@ -348,7 +349,7 @@ export const useStore = create<State>((set, get) => {
       const nums = (a: any) => Array.isArray(a) && a.length > 1 && a.every(Number.isFinite)
       const spectra: Spectrum[] = o.spectra.map((s: any, i: number) => {
         if (!nums(s?.x) || !nums(s.y) || s.x.length !== s.y.length) throw new Error(`The session file is damaged (spectrum ${i + 1} has no usable data); nothing was changed`)
-        const fit = Array.isArray(s.fit?.table) && Array.isArray(s.fit.components) && nums(s.fit.x) ? s.fit : undefined
+        const fit = Array.isArray(s.fit?.table) && Array.isArray(s.fit.components) && nums(s.fit.x) ? { ...s.fit, moss: Array.isArray(s.fit.moss?.sites) ? s.fit.moss : undefined } : undefined
         return { ...s, id: uid(), name: String(s.name ?? `Spectrum ${i + 1}`), color: s.color ?? COLORS[i % COLORS.length], visible: s.visible !== false,
           technique: s.technique in TECH ? s.technique : 'raman', pipeline: readSteps(s.pipeline, s.x) ?? defaultPipeline(s.x, s.technique),
           peaks: Array.isArray(s.peaks) ? s.peaks : [], proc: undefined, fit }

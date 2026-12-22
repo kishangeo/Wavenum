@@ -1,7 +1,7 @@
 // Moessbauer spectra: list of sites with start values, the fit, and its table. Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { XIcon } from './icons'
-import { fitMoss, type MossFit, type Site, type SiteKind } from './moss'
+import { fitMoss, type Site, type SiteFit, type SiteKind } from './moss'
 import { NumField, useKept } from './NumField'
 import { csvHead, dataOf, download, num, useStore, type Spectrum } from './store'
 
@@ -15,21 +15,24 @@ const of = (...n: string[]) => n.map(q => PHASES.find(p => p.name.startsWith(q))
 const SETS: [string, Site[]][] = [['Ordinary chondrite', of('Olivine', 'Pyroxene', 'Troilite', 'Kamacite', 'Fe³⁺')],
   ['Basalt (Mars rovers)', of('Olivine', 'Pyroxene', 'Fe³⁺', 'Magnetite A', 'Magnetite B')], ['Metallic iron foil', [S('α-Fe', 'sextet', 0, 0, 33, 0.28)]]]
 
+const plain = (s: SiteFit[]): Site[] => s.map(({ area, err, note, ...q }) => q)
+
 export default function Moss({ a }: { a: Spectrum }) {
   const st = useStore()
-  const [sites, setSites] = useKept<Site[]>('moss sites', [])
-  const [res, setRes] = useKept<{ id: string; proc: Spectrum['proc']; r: MossFit } | null>('moss result', null)
+  const [kept, setSites] = useKept<Site[] | null>('moss sites', null)
+  // the result belongs to the spectrum, so sessions keep it; its sites are the start values after a session is reopened
+  const r = a.fit?.moss ? { ...a.fit.moss, r2: a.fit.r2 } : null
+  useEffect(() => { if (!kept && a.fit?.moss) setSites(plain(a.fit.moss.sites)) }, [kept, a.fit])
+  const sites = kept ?? []
   const [busy, setBusy] = useState(false)
-  const r = res?.id === a.id && res.proc === a.proc && a.fit ? res.r : null
   const set = (i: number, p: Partial<Site>) => setSites(sites.map((s, k) => (k === i ? { ...s, ...p } : s)))
   const run = () => {
     setBusy(true)
     setTimeout(() => {  // let the button show that it works
       try {
         const d = dataOf(a), f = fitMoss(d.x, d.y, sites)
-        setRes({ id: a.id, proc: a.proc, r: f })
-        setSites(f.sites.map(({ area, err, note, ...s }) => s))
-        st.patch(a.id, { peaks: [], fit: { x: f.x, fit: f.fit, residual: f.residual, components: f.components, names: f.sites.map(s => s.name), r2: f.r2, profile: 'Mössbauer sites',
+        setSites(plain(f.sites))
+        st.patch(a.id, { peaks: [], fit: { x: f.x, fit: f.fit, residual: f.residual, components: f.components, names: f.sites.map(s => s.name), r2: f.r2, profile: 'Mössbauer sites', moss: { sites: f.sites, chi2: f.chi2 },
           table: f.sites.map(s => ({ center: s.d, height: NaN, fwhm: s.w, area: s.area, r2: f.r2 })) } })
       } catch (e) { st.fail(e) } finally { setBusy(false) }
     }, 20)
@@ -70,6 +73,7 @@ export default function Moss({ a }: { a: Spectrum }) {
             </div>
           </div>
         ))}
+        {a.pipeline.some(s => s.enabled && s.type === 'smooth') && <p className="text-amber-700 dark:text-amber-400">Smoothing is on: the lines come out slightly too broad and the reduced χ² too low. Switch it off for the fit.</p>}
         <button className="btn btn-primary w-full" disabled={!sites.length || busy} onClick={run}>{busy ? 'Fitting…' : `Fit ${sites.length} site${sites.length === 1 ? '' : 's'}`}</button>
       </div>
       {r && (
