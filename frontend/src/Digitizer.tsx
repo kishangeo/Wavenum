@@ -7,15 +7,16 @@ import { create } from 'zustand'
 import { TECH, decimal, useStore } from './store'
 
 const NAMES = ['Xmin', 'Xmax', 'Ymin', 'Ymax'] as const
+// everything is drawn from a canvas: a PDF page is one already, a picture is copied onto one
 type D = {
-  img: HTMLImageElement | null; name: string; pts: [number, number][]; vals: string[]
+  img: HTMLCanvasElement | null; name: string; pts: [number, number][]; vals: string[]
   color: [number, number, number] | null; tol: number; curve: [number, number][]  // curve in pixel coords
   set: (p: Partial<D>) => void
 }
 const useDig = create<D>(set => ({ img: null, name: 'digitized', pts: [], vals: ['', '', '', ''], color: null, tol: 60, curve: [], set }))
 
-// Render one PDF page to a PNG data URL with pdf.js (loaded only when a PDF is opened).
-async function pdfPage(f: File, page: number): Promise<string> {
+// Render one PDF page to a canvas with pdf.js (loaded only when a PDF is opened).
+async function pdfPage(f: File, page: number): Promise<HTMLCanvasElement> {
   const pdfjs = await import('pdfjs-dist')
   pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise
@@ -25,19 +26,24 @@ async function pdfPage(f: File, page: number): Promise<string> {
   c.width = Math.round(vp.width)
   c.height = Math.round(vp.height)
   await p.render({ canvasContext: c.getContext('2d')!, viewport: vp, intent: 'print' }).promise  // 'print' does not wait for the page to be painted, so it also finishes in a background tab
-  return c.toDataURL('image/png')
+  return c
 }
 
-function pixels(img: HTMLImageElement) {
-  const c = document.createElement('canvas')
-  c.width = img.naturalWidth; c.height = img.naturalHeight
-  const g = c.getContext('2d')!
-  g.drawImage(img, 0, 0)
-  return g.getImageData(0, 0, c.width, c.height)
+async function picture(f: File): Promise<HTMLCanvasElement> {
+  const img = new Image(), url = URL.createObjectURL(f)
+  try {
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('Could not load that image')); img.src = url })
+    const c = document.createElement('canvas')
+    c.width = img.naturalWidth; c.height = img.naturalHeight
+    c.getContext('2d')!.drawImage(img, 0, 0)
+    return c
+  } finally { URL.revokeObjectURL(url) }
 }
+
+const pixels = (c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height)
 
 // For every pixel column between the X calibration points, the mean row of pixels close to the picked colour.
-function trace(img: HTMLImageElement, pts: [number, number][], color: [number, number, number], tol: number) {
+function trace(img: HTMLCanvasElement, pts: [number, number][], color: [number, number, number], tol: number) {
   const im = pixels(img)
   const x0 = Math.round(Math.min(pts[0][0], pts[1][0])), x1 = Math.round(Math.max(pts[0][0], pts[1][0]))
   const pad = Math.abs(pts[3][1] - pts[2][1]) * 0.05
@@ -62,7 +68,7 @@ export function DigitizerCanvas() {
   useEffect(() => {
     const c = ref.current
     if (!c || !d.img) return
-    c.width = d.img.naturalWidth; c.height = d.img.naturalHeight
+    c.width = d.img.width; c.height = d.img.height
     const g = c.getContext('2d')!
     g.drawImage(d.img, 0, 0)
     const r = Math.max(4, c.width / 250)
@@ -102,14 +108,10 @@ export function DigitizerCanvas() {
 
 /** Load an image or PDF page into the digitizer (also used by the Example files menu). */
 export async function loadDigitizerFile(f: File, page = 1) {
-  const fail = useStore.getState().fail
   try {
-    const src = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf') ? await pdfPage(f, page) : URL.createObjectURL(f)
-    const img = new Image()
-    img.onload = () => useDig.getState().set({ img, name: f.name.replace(/\.[^.]+$/, ''), pts: [], color: null, curve: [] })
-    img.onerror = () => fail('Could not load that image')
-    img.src = src
-  } catch (e) { fail(e) }
+    const img = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf') ? await pdfPage(f, page) : await picture(f)
+    useDig.getState().set({ img, name: f.name.replace(/\.[^.]+$/, ''), pts: [], color: null, curve: [] })
+  } catch (e) { useStore.getState().fail(e) }
 }
 
 export default function DigitizerPanel() {

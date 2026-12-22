@@ -33,7 +33,7 @@ const pdfStages = async () => { const out = [], url = re => performance.getEntri
     const doc = await step('document', pdf.getDocument({ data: new Uint8Array(data), verbosity: 1 }).promise), page = await step('page', doc.getPage(1)), vp = page.getViewport({ scale: 1 });
     await step('operators', page.getOperatorList({ intent: 'print' })); const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
     await step('render', page.render({ canvasContext: c.getContext('2d'), viewport: vp, intent: 'print' }).promise);
-    const im = new Image(); im.src = c.toDataURL(); await step('image', new Promise((a, b) => { im.onload = a; im.onerror = () => b('failed') })) } catch (e) { if (e) out.push(String(e)) }
+    const im = new Image(); const u = c.toDataURL(); out.push('data URL ' + u.slice(0, 24) + ' ' + u.length); im.src = u; await step('image', new Promise((a, b) => { im.onload = a; im.onerror = () => b('failed') })) } catch (e) { if (e) out.push(String(e)) }
   return out.join('; ') };
 const card = re => [...document.querySelectorAll('.card')].find(c => re.test(c.innerText))?.innerText.replace(/\s+/g, ' ');
 '''
@@ -67,7 +67,8 @@ try:
         ('fit', 'await click("Remove the continuum"); await zz(1000); await click("Find peaks"); await click("Fit 2"); await until(() => /R² 0\\.9/.test(document.body.innerText) || card(/Peak table/).includes("R²")); return card(/Peak table/)', 'R²'),
         ('excel', 'await click("Raman"); await pick("multi_minerals_raman.xlsx"); return card(/choose columns/)', 'choose columns'),
         ('map', 'await pick("map:raman_map_quartz_calcite.txt"); return [...document.querySelectorAll("p")].find(p => /pixels/.test(p.textContent)).textContent', '40 × 30'),
-        ('pdf', 'await pick("hematite_raman_figure.pdf"); let c; try { c = await until(() => document.querySelector("canvas"), 10000) } catch (e) { throw e + " | " + await pdfStages() } await until(() => c.width > 1000); return String(c.width)', '1'),
+        ('png', 'await pick("hematite_raman_figure.png"); const c = await until(() => document.querySelector("canvas"), 10000); await zz(500); return c.width + " px, colours " + new Set(c.getContext("2d").getImageData(0, 0, c.width, c.height).data).size', 'px'),
+        ('pdf', 'await pick("hematite_raman_figure.pdf"); let c; try { c = await until(() => document.querySelector("canvas"), 10000) } catch (e) { throw e + " | " + await pdfStages() } await until(() => c.width > 1000); await zz(500); return c.width + " px, colours " + new Set(c.getContext("2d").getImageData(0, 0, c.width, c.height).data).size', '1'),
         ('painted', 'return String(await Promise.race([new Promise(r => requestAnimationFrame(() => r(true))), zz(3000).then(() => false)]))', ''),  # is the window drawn at all? (screenshots)
     ):
         got = call('POST', S + '/execute/async', {'args': [], 'script':
