@@ -2,6 +2,32 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
+## 0.13.5 (2026-12-22)
+
+Corrected results (please repeat affected work done with 0.13.4 or earlier):
+
+- Decimal-comma files whose header contains a full stop (e.g. a date) were read as two columns (100,5 became 100 and 5).
+- Derivatives and peak widths are right on unevenly spaced x axes.
+- XRD d-spacings follow the selected radiation (Kα1 of Cu, Co, Mo, Fe or Cr); before, always Cu. The setting is shared with Mineral ID, named in the CSV and saved in sessions.
+- Mineral ID results and the mirror plot belong to the spectrum that was searched, with a note when its processing changed since.
+- FTIR spectra in transmittance are recognised and converted to absorbance with one click.
+- H₂O content: no value for normalized, derivative or transmittance spectra, or when the band is not covered.
+- Marked peaks follow the processing; PCA and Monte Carlo results are no longer shown for other data.
+- Fit region: decimal commas and high-to-low limits work, text is refused (before, everything was fitted). Map positions off the axis are refused. Resampling never runs past the data.
+
+Reading and saving files:
+
+- UTF-16 and quoted text, Excel data on a later sheet or with uneven columns, trailing separators, column names with spaces; a note when a file holds more sheets or spectra than were opened.
+- Ctrl+V loads copied columns as a spectrum. The all-spectra export and map layers open again in Wavenum.
+- Sessions keep peak fits; a damaged session file no longer wipes the open spectra; opening a session can be undone.
+- Exports write 10 significant digits and name the Wavenum version and source.
+
+Easier to use:
+
+- New shortcuts: Ctrl+S saves the session, Alt+Up/Down selects a spectrum, Alt+Shift+Up/Down moves it, Delete removes it, ? opens the manual.
+- Duplicate a spectrum, Alt+click to show only one, Remove all with Undo, Undo for replaced maps and layers.
+- Clearer messages throughout, with a green check for success.
+
 ## 0.13.4 (2026-12-18)
 
 - Desktop app: "Update" downloads the new installer inside the app and installs it, then restarts Wavenum (the Microsoft Store version still opens the Store).
