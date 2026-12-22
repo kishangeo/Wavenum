@@ -244,6 +244,10 @@ exposure are left out. In two strips compared with returned soils (Apollo 12 wit
 1.2 µm it differed by up to 28 % and the 1 µm band was much too weak. <b>Do not take 1 µm band positions, band area ratios or mineral names from IIRS spectra</b>, and compare several strips: one other
 strip showed false peaks and a steep rise. Beyond 2.5 µm heat from the surface may remain.
 In Mars data mind the detector join near 1.03 µm (bands that end there are not reported) and remains of the CO₂ bands near 2.0 µm.</p>
+<p><b>Moon from orbit.</b> For 49 landing sites, maria and craters, this library holds the ordinary soil (median over about 1.5 km) and the freshest rock within about 4 km (the 25 pixels with the strongest 1 µm band),
+from up to three passes of the Moon Mineralogy Mapper. At the six Apollo sites, soil spectra scaled at 1.5 µm differ from the returned soils by 1–6 % (median over 0.62–2.4 µm) and by 15 % at most; at Luna 24 by 8–14 %.
+<b>Use it to compare your spectrum with a known place, not to find the place:</b> lunar soils look alike, and another pass over the same place was the most similar soil spectrum in only 14 % of cases; mare was recognised in 60 of 61, highland in only 4 of 11.
+Type a place, such as <i>Apollo 12</i> or <i>Tycho</i>, under <span class="ui">Browse library</span> to overlay it.</p>
 <p>Atmospheric correction and conversion of radiance to reflectance must be done before loading. ENVI spectral libraries (<code>.sli</code> with <code>.hdr</code>) open in the Data panel.
 ASD <code>.asd</code> files open as reflectance when they contain the white reference; otherwise as raw counts, with a note.</p>
 
@@ -298,6 +302,7 @@ geological context. Matches against small libraries are limited to the phases th
   <tr><td>VNIR</td><td>RELAB minerals (reflectance, 202 names)</td><td>2,598</td><td rowspan="3">Public (NASA PDS); RELAB, Brown University: Pieters &amp; Hiroi (2004), Milliken et al. (2016)</td></tr>
   <tr><td>VNIR</td><td>RELAB meteorites (31 classes; off until ticked)</td><td>1,902</td></tr>
   <tr><td>VNIR</td><td>RELAB lunar samples (off until ticked)</td><td>723</td></tr>
+  <tr><td>VNIR</td><td>Moon from orbit: landing sites, maria and craters (off until ticked)</td><td>242</td><td>Public (NASA PDS); Moon Mineralogy Mapper on Chandrayaan-1, Green et al. (2011), <a href="https://doi.org/10.1029/2011JE003797">doi:10.1029/2011JE003797</a></td></tr>
   <tr><td>VNIR</td><td>CRISM type spectra, minerals seen from Mars orbit (off until ticked)</td><td>31</td><td>Public (NASA PDS); Viviano-Beck et al. (2014), <a href="https://doi.org/10.1002/2014JE004627">doi:10.1002/2014JE004627</a></td></tr>
   <tr><td>Mössbauer</td><td>Rocks and soils measured by the rovers Spirit and Opportunity, with published iron fractions</td><td>235</td><td>Public (NASA PDS); Morris et al. (2006, 2008)</td></tr>
   <tr><td>XRD</td><td>COD mineral structures (AMCSD-derived), powder patterns for Cu Kα</td><td>14,343 (4,107 minerals)</td><td>CC0</td></tr>

@@ -125,7 +125,7 @@ export default function MineralId() {
   const rival = st.matches.slice(1).find(m => !samePhase(st.matches[0].name, m.name))
   const close = rival && st.matches[0].peak > 0 && st.matches[0].score - rival.score < 2 ? rival : null
   // 410 Raman, 410 FTIR and 250 reflectance spectra searched without themselves: a best score under 80 was the right mineral in 19 % (22 of 115), otherwise in 68-84 %
-  const weak = ['raman', 'ftir', 'vnir'].includes(st.technique) && st.matches[0]?.peak > 0 && st.matches[0].score < 80
+  const weak = ['raman', 'ftir', 'vnir'].includes(st.technique) && st.matches[0]?.peak > 0 && st.matches[0].score < 80 && !tagOf(st.matches[0].library, libs ?? [])
   // has the user already baseline-corrected this spectrum?
   const corrected = !!a?.pipeline.some(s => s.enabled && (s.type === 'baseline' || s.type === 'derivative'))
   const techsWithData = (Object.keys(TECH) as Technique[]).filter(t => t !== 'moss' && st.spectra.some(s => s.technique === t))
@@ -254,7 +254,7 @@ export default function MineralId() {
 
       <div className="card space-y-1">
         <div className="label">Browse library</div>
-        <input className="field" type="search" aria-label="Search the library" placeholder="Name, formula or sample, e.g. troilite, Fe2O3, R040031" value={q} onChange={e => setQ(e.target.value)} />
+        <input className="field" type="search" aria-label="Search the library" placeholder="Name, formula or sample number" value={q} onChange={e => setQ(e.target.value)} />
         {hits.length > 0 && (
           <ul className="max-h-40 overflow-y-auto text-xs">
             {hits.map(h => (

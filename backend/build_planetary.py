@@ -2,7 +2,7 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
-Usage:  python backend/build_planetary.py [relab] [mars] [surfaces] [jaxa]      (raw files: databases/raw, see the functions)
+Usage:  python backend/build_planetary.py [relab] [mars] [surfaces] [moon] [jaxa]      (raw files: databases/raw, see the functions)
 """
 import html
 import json
@@ -187,6 +187,35 @@ def build_surfaces():
           'Viviano-Beck et al. (2014) JGR Planets 119, 1403, doi:10.1002/2014JE004627; NASA Planetary Data System (public).', items))
 
 
+def moon_spectra():
+    """Per M3 strip: the soil at the site (median of 1.5 km) and the 25 pixels within 4 km with the strongest 1 um band."""
+    from m3_moon import SITES
+    kinds = {n: k for n, _, _, k in SITES}
+    h = (RAW / 'm3' / 'rfl.hdr').read_text()
+    w = np.array([float(v) for v in re.search(r'(?im)^wavelength\s*=\s*\{([^}]*)\}', h)[1].split(',')]) / 1000
+    use = (w > .54) & (w < 2.55)  # noisy below; heat from the surface can remain above
+    at = lambda r, c: r[np.abs(w - c) < .03].mean(0)
+    for f in sorted((RAW / 'm3' / 'patches').glob('*.npz')):
+        site, strip = f.stem.rsplit('_', 1)
+        r = np.load(f)['r'].astype(float)
+        r[(r <= 0) | (r > 1)] = np.nan
+        soil = np.nanmedian(r[:, 25:36, 25:36].reshape(len(w), -1), axis=1)
+        depth = 1 - at(r, .95) / (at(r, .75) + (at(r, 1.55) - at(r, .75)) * .25)
+        depth[np.isnan(r[use]).any(0)] = -1
+        fresh = np.nanmedian(r[:, *np.unravel_index(np.argsort(depth, axis=None)[-25:], depth.shape)], axis=1)
+        # named by terrain: another pass over the same place was the best match in only 13 % of tests, so the place is a detail
+        for what, y in (('soil', soil), ('fresh rock', fresh)):
+            ok = use & np.isfinite(y)
+            if ok.sum() > 60:
+                yield dict(name=f'Lunar {kinds[site]} {what}, from orbit', x=w[ok], y=y[ok], info=f'{site}, {strip}')
+
+
+def build_moon():
+    print('m3_moon_vnir', L.save_spectra('m3_moon_vnir', 'Moon from orbit: landing sites, maria and craters (M3 on Chandrayaan-1)', 'vnir',
+          'Moon Mineralogy Mapper (NASA) on Chandrayaan-1 (ISRO), level 2 reflectance CH1-ORB-L-M3-4-L2-REFLECTANCE-V1.0, NASA Planetary Data System; '
+          'Green et al. 2011, J. Geophys. Res. 116, E00G19, doi 10.1029/2011JE003797', moon_spectra()))
+
+
 def build_jaxa():
     """Asteroids: Ryugu grains (Hayabusa2, MicrOmega) and Itokawa (Hayabusa, NIRS). Terms of reuse not confirmed: kept on this computer."""
     items = []
@@ -218,6 +247,6 @@ def build_jaxa():
 
 
 if __name__ == '__main__':
-    steps = dict(relab=build_relab, mars=build_mars_moss, surfaces=build_surfaces, jaxa=build_jaxa)
+    steps = dict(relab=build_relab, mars=build_mars_moss, surfaces=build_surfaces, moon=build_moon, jaxa=build_jaxa)
     for name in (sys.argv[1:] or list(steps)):
         steps[name]()

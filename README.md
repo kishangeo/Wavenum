@@ -86,7 +86,8 @@ saved as a JSON preset and batch-applied to all spectra.
 - ENVI image cubes (CRISM, M³, Chandrayaan-2 IIRS, airborne) read on your own computer, with band-depth and 1/2 µm band maps; ENVI spectral
   libraries; ASD FieldSpec files.
 - Identification by band depths against 3,864 mineral spectra (USGS Spectral Library 7 and RELAB), 1,902 spectra of meteorites in
-  31 classes, 723 lunar samples and 31 CRISM type spectra from Mars orbit.
+  31 classes, 723 lunar samples, 242 spectra of 49 places on the Moon from orbit (M³ on Chandrayaan-1) and 31 CRISM type spectra from
+  Mars orbit.
 
 **Mössbauer spectra** (⁵⁷Fe; meteorites, Mars rovers)
 - Least-squares fit of singlets, doublets and sextets with start values for the usual minerals; isomer shift, quadrupole splitting,
@@ -178,6 +179,7 @@ straight after installation:
 | FTIR | Starter minerals (synthetic profiles at RRUFF infrared band positions) | 38 | MIT (this project) |
 | VNIR | USGS Spectral Library 7, minerals (reflectance; Kokaly et al. 2017, [doi:10.3133/ds1035](https://doi.org/10.3133/ds1035)) | 1,266 | Public domain |
 | VNIR | RELAB minerals, meteorites and lunar samples (Brown University, NASA PDS) | 5,223 | Public |
+| VNIR | Moon from orbit, 49 landing sites, maria and craters (Moon Mineralogy Mapper on Chandrayaan-1; Green et al. 2011, NASA PDS) | 242 | Public |
 | VNIR | CRISM type spectra (Viviano-Beck et al. 2014, NASA PDS) | 31 | Public |
 | Mössbauer | Mars rovers Spirit and Opportunity (Morris et al. 2006, 2008, NASA PDS) | 235 | Public |
 | XRD | COD mineral structures 9000000–9017999 (AMCSD-derived), powder patterns computed for Cu Kα (1.54184 Å) | 14,343 (4,107 minerals) | CC0 |

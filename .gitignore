@@ -25,6 +25,8 @@ databases/library/*
 !databases/library/relab_*_vnir.json
 !databases/library/relab_*_vnir.npy
 !databases/library/crism_types_vnir.json
+!databases/library/m3_moon_vnir.json
+!databases/library/m3_moon_vnir.npy
 !databases/library/crism_types_vnir.npy
 !databases/library/mars_moessbauer.json
 !databases/library/mars_moessbauer.npy
