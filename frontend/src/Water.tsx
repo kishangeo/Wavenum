@@ -5,8 +5,7 @@
 //   A_tot: total integrated absorbance (cm^-2) = orientation factor x measured A; t: thickness (cm);
 //   rho: density (g/L); eps: integrated molar absorption coefficient (L mol^-1 cm^-2).
 // (The equation as printed in Gies et al. 2024 lost its division signs; this is the dimensionally consistent form.)
-import { NumField } from './NumField'
-import { useState } from 'react'
+import { NumField, useKept } from './NumField'
 import { metric, type SpecMap } from './maps'
 
 const M_H2O = 18.01528
@@ -57,12 +56,12 @@ type Props = {
 }
 
 export default function Water({ spectrum, fitAreas, problem, onFactor }: Props) {
-  const [cal, setCal] = useState('cpx')
-  const [eps, setEps] = useState(10000)
-  const [rho, setRho] = useState(3.3)
-  const [t, setT] = useState(100)
-  const [orient, setOrient] = useState(0)
-  const [win, setWin] = useState<[number, number]>([3000, 3800])
+  const [cal, setCal] = useKept('h2o cal', 'cpx')
+  const [eps, setEps] = useKept('h2o eps', 10000)
+  const [rho, setRho] = useKept('h2o rho', 3.3)
+  const [t, setT] = useKept('h2o t', 100)
+  const [orient, setOrient] = useKept('h2o orient', 0)
+  const [win, setWin] = useKept<[number, number]>('h2o win', [3000, 3800])
   const c = CALIBRATIONS.find(k => k.id === cal)!
   const pick = (id: string) => { const k = CALIBRATIONS.find(q => q.id === id)!; setCal(id); setRho(k.rho); if (id === 'user') setEps(k.eps) }
   // a band the spectrum does not reach would be integrated over the part that is there: no number then

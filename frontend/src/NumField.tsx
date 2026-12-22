@@ -1,6 +1,13 @@
 // Number input that lets the field be empty or half-typed while editing. Author: Kishan Tiwari
 import { useState, type InputHTMLAttributes } from 'react'
 
+const kept = new Map<string, unknown>()
+/** useState that outlives the tab: panels unmount when another tab is picked, their settings should not be lost. */
+export function useKept<T>(key: string, initial: T) {
+  const [v, setV] = useState<T>(kept.has(key) ? kept.get(key) as T : initial)
+  return [v, (n: T) => { kept.set(key, n); setV(n) }] as const
+}
+
 type P = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & { value: number | string; onValue: (v: number) => void }
 
 /** Reports only complete numbers; an empty field shows empty (not "0") until it loses focus, and on leaving, a value outside min/max is pulled into range. */

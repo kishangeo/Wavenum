@@ -31,6 +31,9 @@ def _first_of(t, n, more=''):
     return t
 
 
+MICRONS = ('MICROMETERS', 'MICROMETRES', 'MICROMETER', 'MICROMETRE', 'MICRONS', 'MICRON', 'UM')
+
+
 def _with_tempfile(raw, suffix, fn):
     """Some reader libraries only take a path."""
     fd, path = tempfile.mkstemp(suffix=suffix)
@@ -44,10 +47,20 @@ def _with_tempfile(raw, suffix, fn):
 
 def read_jcamp(raw):
     import jcamp
-    d = jcamp.read(raw.decode('latin-1').splitlines())
-    if 'x' not in d or 'y' not in d:
+    text = raw.decode('latin-1')
+    d = jcamp.read(text.splitlines())
+    # a compound (LINK) file holds its spectra as blocks
+    blocks = [b for b in [d, *d.get('children', [])] if len(b.get('x', ())) and len(b.get('y', ()))]
+    if not blocks:
         raise ValueError('JCAMP file has no XY data block')
-    return _xy(d['x'], d['y'], str(d.get('xunits', 'x')), str(d.get('yunits', 'y')))
+    d = blocks[0]
+    x, y, xu = np.asarray(d['x'], float), np.asarray(d['y'], float), str(d.get('xunits', 'x'))
+    if xu.strip().upper() in MICRONS:  # older infrared files, e.g. from the NIST WebBook
+        ok = x > 0
+        t = _xy(1e4 / x[ok], y[ok], '1/CM', str(d.get('yunits', 'y')))
+        t['note'] = 'The x axis was converted from µm to cm⁻¹.'
+        return t
+    return _first_of(_xy(x, y, xu, str(d.get('yunits', 'y'))), len(blocks))
 
 
 def read_spc(raw):
@@ -143,19 +156,31 @@ def read_xrdml(raw):
     root = ET.fromstring(raw)
     ns = re.match(r'\{.*\}', root.tag)
     ns = ns.group(0) if ns else ''
-    y_el = root.find(f'.//{ns}intensities')
-    if y_el is None:
-        y_el = root.find(f'.//{ns}counts')
-    y = np.array(y_el.text.split(), float)
-    for pos in root.iter(f'{ns}positions'):
-        if pos.get('axis') == '2Theta':
-            lst = pos.find(f'{ns}listPositions')
-            if lst is not None:
-                x = np.array(lst.text.split(), float)
-            else:
-                x = np.linspace(float(pos.find(f'{ns}startPosition').text), float(pos.find(f'{ns}endPosition').text), len(y))
-            return _xy(x, y, '2theta', 'Counts')
-    raise ValueError('No 2Theta axis in XRDML file')
+
+    def nums(el):
+        return np.array((el.text or '').split(), float)
+    found = []
+    for scan in root.iter(f'{ns}scan'):
+        pos = next((p for p in scan.iter(f'{ns}positions') if p.get('axis') == '2Theta'), None)
+        y_el = scan.find(f'.//{ns}intensities')
+        raw_counts = scan.find(f'.//{ns}counts') if y_el is None else None
+        if pos is not None and (y_el is not None or raw_counts is not None):
+            found.append((scan, pos, y_el, raw_counts))
+    if not found:
+        raise ValueError('No 2Theta scan with intensities in XRDML file')
+    scan, pos, y_el, raw_counts = found[0]
+    y = nums(y_el if y_el is not None else raw_counts)
+    att = scan.find(f'.//{ns}beamAttenuationFactors')
+    if raw_counts is not None and att is not None:  # <counts> are as detected, behind the attenuator
+        a = nums(att)
+        if len(a) == len(y):
+            y = y * a
+    lst = pos.find(f'{ns}listPositions')
+    if lst is not None:
+        x = nums(lst)
+    else:
+        x = np.linspace(float(pos.find(f'{ns}startPosition').text), float(pos.find(f'{ns}endPosition').text), len(y))
+    return _first_of(_xy(x, y, '2theta', 'Counts'), len(found))
 
 
 def read_ras(raw):
@@ -164,18 +189,34 @@ def read_ras(raw):
     if not m:
         raise ValueError('No intensity block in .ras file')
     a = np.array([ln.split()[:3] for ln in m.group(1).strip().splitlines()], float)
-    return _xy(a[:, 0], a[:, 1] * (a[:, 2] if a.shape[1] > 2 else 1), '2theta', 'Counts')
+    return _first_of(_xy(a[:, 0], a[:, 1] * (a[:, 2] if a.shape[1] > 2 else 1), '2theta', 'Counts'), raw.count(b'*RAS_INT_START'))
 
 
 def read_uxd(raw):
-    """Bruker/Siemens UXD: '_START', '_STEPSIZE' keywords then counts (or 2theta/count pairs)."""
-    text = raw.decode('latin-1')
-    kv = dict(re.findall(r'^_(\w+)\s*=\s*([-\d.eE+]+)', text, re.M))
-    rows = [ln.split() for ln in text.splitlines() if ln.strip() and ln.strip()[0] in '-.0123456789']
-    v = np.array([float(t) for r in rows for t in r])
-    if rows and len(rows[0]) == 2 and all(len(r) == 2 for r in rows):
-        return _xy(v[0::2], v[1::2], '2theta', 'Counts')
-    return _xy(float(kv['START']) + float(kv['STEPSIZE']) * np.arange(len(v)), v, '2theta', 'Counts')
+    """Bruker/Siemens UXD: '_START', '_STEPSIZE' keywords then counts (or 2theta/count pairs), once per range."""
+    kv, rows, ranges, last, inside = {}, [], 0, '', False
+    for ln in raw.decode('latin-1').splitlines():
+        ln = ln.strip()
+        if ln.startswith('_'):
+            inside = False
+            k, _, v = ln[1:].partition('=')
+            if not rows:  # keywords after the first range belong to the next one
+                last = k.strip().upper()
+                try:
+                    kv[last] = float(v)
+                except ValueError:
+                    pass
+        elif ln and ln[0] in '-.0123456789':
+            ranges += not inside
+            inside = True
+            if ranges == 1:
+                rows.append([float(t) for t in ln.split()])
+    v = np.array([t for r in rows for t in r])
+    if last not in ('COUNTS', 'CPS') and rows and all(len(r) == 2 for r in rows):
+        return _first_of(_xy(v[0::2], v[1::2], '2theta', 'Counts'), ranges)
+    if 'START' not in kv or 'STEPSIZE' not in kv:
+        raise ValueError('UXD file without _START and _STEPSIZE')
+    return _first_of(_xy(kv['START'] + kv['STEPSIZE'] * np.arange(len(v)), v, '2theta', 'Counts'), ranges)
 
 
 def read_cif(raw):
@@ -265,4 +306,22 @@ if __name__ == '__main__':  # self-check against the sample files, if present
     assert r['data'][1] == [5, 14, 6]
     r = read_uxd(b'_STEPSIZE = 0.5\n_START = 10\n_COUNTS\n1 2 3 4\n5 6\n')
     assert r['data'][0][-1] == 12.5 and r['data'][1][-1] == 6
+    # several ranges / scans / blocks: the first one, with a note
+    r = read_uxd(b'_STEPSIZE=0.5\n_START=10\n_COUNTS\n1 2\n3 4\n_STEPSIZE=1\n_START=50\n_COUNTS\n9 9\n9 9\n')
+    assert r['data'] == [[10, 10.5, 11, 11.5], [1, 2, 3, 4]] and '2 spectra' in r['note'], r
+    r = read_uxd(b'_START=10\n_2THETACOUNTS\n10 5\n11 7\n12 6\n')
+    assert r['data'] == [[10, 11, 12], [5, 7, 6]] and 'note' not in r, r
+
+    def scan(a, b, y, att=b''):
+        return (b'<scan><dataPoints><positions axis="2Theta"><startPosition>%d</startPosition><endPosition>%d</endPosition></positions>'
+                b'%s<counts>%s</counts></dataPoints></scan>' % (a, b, att, y))
+    r = read_xrdml(b'<m xmlns="http://x">' + scan(10, 12, b'1 3 1', b'<beamAttenuationFactors>1 100 1</beamAttenuationFactors>') + scan(50, 52, b'7 7 7') + b'</m>')
+    assert r['data'] == [[10, 11, 12], [1, 300, 1]] and '2 spectra' in r['note'], r
+
+    def jdx(unit, pts):
+        return f'##TITLE=t\n##JCAMP-DX=4.24\n##DATA TYPE=INFRARED SPECTRUM\n##XUNITS={unit}\n##YUNITS=ABSORBANCE\n##XYPOINTS=(XY..XY)\n' + '\n'.join(f'{a} {b}' for a, b in pts) + '\n##END=\n'
+    r = read_jcamp(jdx('MICROMETERS', [(2.5, 1), (5, 2), (10, 3)]).encode())
+    assert r['data'][0] == [4000, 2000, 1000] and 'µm' in r['note'], r
+    r = read_jcamp(('##TITLE=l\n##JCAMP-DX=4.24\n##DATA TYPE=LINK\n##BLOCKS=3\n' + jdx('1/CM', [(400, 1), (500, 2), (600, 3)]) + jdx('1/CM', [(700, 1), (800, 2), (900, 3)]) + '##END=\n').encode())
+    assert r['data'][0] == [400, 500, 600] and '2 spectra' in r['note'], r
     print('formats ok')

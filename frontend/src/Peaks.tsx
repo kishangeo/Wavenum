@@ -1,13 +1,14 @@
 // Peak Analyzer tab: auto/manual peaks, profile fitting, peak table. Author: Kishan Tiwari
 import type React from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import McFit from './McFit'
+import { useKept } from './NumField'
 import { ConfirmButton } from './Plot'
 import { TransmittanceHint } from './Preprocess'
 import Water from './Water'
 
 declare const __APP_VERSION__: string
-import { TECH, TUBES, api, asTransmittance, fitRange, dataOf, download, num, useActive, useStore, type Fit, type FitRow, type Peak } from './store'
+import { TECH, TUBES, api, asTransmittance, fitRange, dataOf, sameProc, download, num, useActive, useStore, type Fit, type FitRow, type Peak } from './store'
 
 // Carbonaceous-matter Raman parameters from fitted D and G bands, with published thermometers.
 // Equations checked against the papers:
@@ -90,20 +91,25 @@ export default function Peaks() {
   const st = useStore()
   const a = useActive()
   const xrd = st.technique === 'xrd'
-  const [prom, setProm] = useState(0.05)
+  const [prom, setProm] = useKept(`${st.technique} prominence`, 0.05)
   const [copied, setCopied] = useState<boolean | null>(null)
-  const [height, setHeight] = useState(0)
-  const [dist, setDist] = useState(xrd ? 0.3 : 10)
+  const [height, setHeight] = useKept(`${st.technique} height`, 0)
+  const [dist, setDist] = useKept(`${st.technique} distance`, xrd ? 0.3 : 10)
   const [auto, setAuto] = useState(false)
-  const [profile, setProfile] = useState('lorentzian')
-  const [range, setRange] = useState<[string, string]>(['', ''])
+  const [profile, setProfile] = useKept(`${st.technique} profile`, 'lorentzian')
+  const [range, setRange] = useKept<[string, string]>(`${st.technique} region`, ['', ''])
   const [busy, setBusy] = useState(false)
 
+  const lastFind = useRef(0)  // a slow older reply must not replace a newer one
   const find = async () => {
     if (!a) return
+    const n = ++lastFind.current
     try {
       const d = dataOf(a)
-      st.patch(a.id, { peaks: await api<Peak[]>('/peaks/find', { x: d.x, y: d.y, prominence: prom, height, distance: dist }), fit: undefined })
+      const peaks = await api<Peak[]>('/peaks/find', { x: d.x, y: d.y, prominence: prom, height, distance: dist })
+      if (n !== lastFind.current) return
+      if (sameProc(a)) st.patch(a.id, { peaks, fit: undefined })
+      else if (!auto) throw new Error('The processing changed during the search. Press Find peaks again.')
     } catch (e) { st.fail(e) }
   }
   // live preview while dragging sliders
@@ -123,6 +129,7 @@ export default function Peaks() {
         x: d.x, y: d.y, centers: peaks.map(p => p.x), profile,
         ...fitRange(range),
       })
+      if (!sameProc(a)) throw new Error('The processing changed during the fit, so its result was dropped. Fit again.')
       st.patch(a.id, { peaks, fit: r })
     } catch (e) { st.fail(e) } finally { setBusy(false) }
   }

@@ -1,6 +1,6 @@
 // Chemometrics tab: PCA scores / loadings and k-means grouping of the loaded spectra.
 // Author: Kishan Tiwari
-import { NumField } from './NumField'
+import { NumField, useKept } from './NumField'
 import Plotly from 'plotly.js-cartesian-dist-min'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
@@ -73,7 +73,7 @@ export default function PcaPanel() {
   const st = useStore()
   const { res: last, set } = usePca()
   const res = last?.technique === st.technique ? last : null
-  const [norm, setNorm] = useState('snv')
+  const [norm, setNorm] = useKept('pca norm', 'snv')
   const [k, setK] = useState(0)
   const [busy, setBusy] = useState(false)
   const vis = st.spectra.filter(s => s.technique === st.technique && s.visible)

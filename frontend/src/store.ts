@@ -357,6 +357,8 @@ export const useStore = create<State>((set, get) => {
 export const useActive = () => useStore(s => s.spectra.find(x => x.id === s.activeId && x.technique === s.technique))
 // What analysis (peaks, fitting, matching) operates on: the processed data once available.
 export const dataOf = (s: Spectrum) => s.proc ?? { x: s.x, y: s.y }
+/** Is the spectrum still processed as it was when `s` was read? A reply computed from older data must not be used. */
+export const sameProc = (s: Spectrum) => { const now = useStore.getState().spectra.find(x => x.id === s.id); return !!now && now.proc === s.proc && now.pipeline === s.pipeline }
 
 // Linear interpolation of (x, y) at xi; x ascending. Outside the range -> NaN.
 export function interp(x: number[], y: number[], xi: number[]): number[] {

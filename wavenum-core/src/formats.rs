@@ -349,6 +349,22 @@ fn jcamp_line(line: &str) -> (Vec<f64>, bool) {
 
 pub fn read_jcamp(raw: &[u8]) -> Res<Table> {
     let text = String::from_utf8_lossy(raw);
+    let mut t = jcamp_first(&text)?;
+    let unit = t.columns[0].trim().to_uppercase();
+    if ["MICROMETERS", "MICROMETRES", "MICROMETER", "MICROMETRE", "MICRONS", "MICRON", "UM"].contains(&unit.as_str()) {
+        // older infrared files, e.g. from the NIST WebBook
+        let mut p: Vec<(f64, f64)> = t.data[0].iter().zip(&t.data[1]).filter(|(x, _)| **x > 0.0).map(|(x, y)| (1e4 / x, *y)).collect();
+        p.sort_by(|a, b| a.0.total_cmp(&b.0));
+        t = xy(p.iter().map(|p| p.0).collect(), p.iter().map(|p| p.1).collect(), "1/CM", &t.columns[1])?;
+        t.note = Some("The x axis was converted from µm to cm⁻¹.".into());
+        return Ok(t);
+    }
+    // a compound (LINK) file holds its spectra as blocks
+    let n = text.lines().filter(|l| ["##XYDATA", "##XYPOINTS"].iter().any(|k| l.trim().to_uppercase().starts_with(k))).count();
+    Ok(first_of(t, n, ""))
+}
+
+fn jcamp_first(text: &str) -> Res<Table> {
     let mut ldr: HashMap<String, String> = HashMap::new();
     let mut mode: Option<String> = None;
     let (mut ys, mut pts): (Vec<f64>, Vec<(f64, f64)>) = (Vec::new(), Vec::new());
@@ -657,9 +673,19 @@ pub fn read_xrdml(raw: &[u8]) -> Res<Table> {
     let text = String::from_utf8_lossy(raw);
     let doc = roxmltree::Document::parse(&text).map_err(|e| format!("Bad XRDML: {e}"))?;
     let nums = |n: roxmltree::Node| -> Vec<f64> { n.text().unwrap_or("").split_whitespace().filter_map(|t| t.parse().ok()).collect() };
-    let y_el = doc.descendants().find(|n| n.has_tag_name("intensities")).or_else(|| doc.descendants().find(|n| n.has_tag_name("counts"))).ok_or("No intensities in XRDML file")?;
-    let y = nums(y_el);
-    let pos = doc.descendants().find(|n| n.has_tag_name("positions") && n.attribute("axis") == Some("2Theta")).ok_or("No 2Theta axis in XRDML file")?;
+    let mut found = doc.descendants().filter(|n| n.has_tag_name("scan")).filter_map(|scan| {
+        let get = |k: &str| scan.descendants().find(|n| n.has_tag_name(k));
+        let pos = scan.descendants().find(|n| n.has_tag_name("positions") && n.attribute("axis") == Some("2Theta"))?;
+        let counts = if get("intensities").is_none() { get("counts") } else { None };
+        Some((pos, get("intensities").or(counts)?, counts.and(get("beamAttenuationFactors"))))
+    });
+    let (pos, y_el, att) = found.next().ok_or("No 2Theta scan with intensities in XRDML file")?;
+    let n = 1 + found.count();
+    let mut y = nums(y_el);
+    // <counts> are as detected, behind the attenuator
+    if let Some(a) = att.map(nums).filter(|a| a.len() == y.len()) {
+        y.iter_mut().zip(a).for_each(|(v, a)| *v *= a);
+    }
     let child = |name: &str| pos.children().find(|c| c.has_tag_name(name));
     let x = if let Some(l) = child("listPositions") {
         nums(l)
@@ -668,7 +694,7 @@ pub fn read_xrdml(raw: &[u8]) -> Res<Table> {
         let e = child("endPosition").and_then(|c| c.text()?.trim().parse().ok()).ok_or("XRDML without end position")?;
         linspace(s, e, y.len())
     };
-    xy(x, y, "2theta", "Counts")
+    Ok(first_of(xy(x, y, "2theta", "Counts")?, n, ""))
 }
 
 /// Rigaku .ras: 'x y attenuation' rows between *RAS_INT_START and *RAS_INT_END.
@@ -684,7 +710,7 @@ pub fn read_ras(raw: &[u8]) -> Res<Table> {
             y.push(v[1] * v.get(2).copied().unwrap_or(1.0));
         }
     }
-    xy(x, y, "2theta", "Counts")
+    Ok(first_of(xy(x, y, "2theta", "Counts")?, text.matches("*RAS_INT_START").count(), ""))
 }
 
 /// Bruker/Siemens UXD: '_START', '_STEPSIZE' keywords then counts (or 2theta/count pairs).
@@ -692,24 +718,34 @@ pub fn read_uxd(raw: &[u8]) -> Res<Table> {
     let text = String::from_utf8_lossy(raw);
     let mut kv: HashMap<String, f64> = HashMap::new();
     let mut rows: Vec<Vec<f64>> = Vec::new();
+    let (mut ranges, mut inside, mut last) = (0, false, String::new());
     for line in text.lines() {
         let l = line.trim();
         if let Some(rest) = l.strip_prefix('_') {
-            if let Some((k, v)) = rest.split_once('=') {
+            inside = false;
+            if rows.is_empty() {
+                // keywords after the first range belong to the next one
+                let (k, v) = rest.split_once('=').unwrap_or((rest, ""));
+                last = k.trim().to_uppercase();
                 if let Ok(v) = v.trim().parse() {
-                    kv.insert(k.trim().to_uppercase(), v);
+                    kv.insert(last.clone(), v);
                 }
             }
         } else if l.starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '.') {
-            rows.push(l.split_whitespace().filter_map(|t| t.parse().ok()).collect());
+            ranges += usize::from(!inside);
+            inside = true;
+            if ranges == 1 {
+                rows.push(l.split_whitespace().filter_map(|t| t.parse().ok()).collect());
+            }
         }
     }
-    if !rows.is_empty() && rows.iter().all(|r| r.len() == 2) {
-        return xy(rows.iter().map(|r| r[0]).collect(), rows.iter().map(|r| r[1]).collect(), "2theta", "Counts");
+    if last != "COUNTS" && last != "CPS" && !rows.is_empty() && rows.iter().all(|r| r.len() == 2) {
+        let t = xy(rows.iter().map(|r| r[0]).collect(), rows.iter().map(|r| r[1]).collect(), "2theta", "Counts")?;
+        return Ok(first_of(t, ranges, ""));
     }
     let v: Vec<f64> = rows.concat();
     let (s, st) = (kv.get("START").copied().ok_or("UXD file without _START")?, kv.get("STEPSIZE").copied().ok_or("UXD file without _STEPSIZE")?);
-    xy((0..v.len()).map(|i| s + st * i as f64).collect(), v, "2theta", "Counts")
+    Ok(first_of(xy((0..v.len()).map(|i| s + st * i as f64).collect(), v, "2theta", "Counts")?, ranges, ""))
 }
 
 // ------------------------------------------------------------------ specDB (MATLAB v7.3 = HDF5)
@@ -798,6 +834,20 @@ mod tests {
     fn small_formats() {
         let r = read_ras(b"*RAS_INT_START\n10.0 5 1\n10.1 7 2\n10.2 6 1\n*RAS_INT_END\n").unwrap();
         assert_eq!(r.data[1], vec![5.0, 14.0, 6.0]);
+        // several ranges / scans / blocks: the first one, with a note
+        let two = |t: &Table| t.note.as_deref().is_some_and(|n| n.contains("2 spectra"));
+        let m = read_uxd(b"_STEPSIZE=0.5\n_START=10\n_COUNTS\n1 2\n3 4\n_STEPSIZE=1\n_START=50\n_COUNTS\n9 9\n9 9\n").unwrap();
+        assert!(m.data == [[10.0, 10.5, 11.0, 11.5], [1.0, 2.0, 3.0, 4.0]] && two(&m), "{m:?}");
+        let m = read_uxd(b"_START=10\n_2THETACOUNTS\n10 5\n11 7\n12 6\n").unwrap();
+        assert!(m.data == [[10.0, 11.0, 12.0], [5.0, 7.0, 6.0]] && m.note.is_none(), "{m:?}");
+        let scan = |a, b, y: &str, att: &str| format!(r#"<scan><dataPoints><positions axis="2Theta"><startPosition>{a}</startPosition><endPosition>{b}</endPosition></positions>{att}<counts>{y}</counts></dataPoints></scan>"#);
+        let m = read_xrdml(format!(r#"<m xmlns="http://x">{}{}</m>"#, scan(10, 12, "1 3 1", "<beamAttenuationFactors>1 100 1</beamAttenuationFactors>"), scan(50, 52, "7 7 7", "")).as_bytes()).unwrap();
+        assert!(m.data == [[10.0, 11.0, 12.0], [1.0, 300.0, 1.0]] && two(&m), "{m:?}");
+        let jdx = |unit: &str, pts: &str| format!("##TITLE=t\n##JCAMP-DX=4.24\n##DATA TYPE=INFRARED SPECTRUM\n##XUNITS={unit}\n##YUNITS=ABSORBANCE\n##XYPOINTS=(XY..XY)\n{pts}\n##END=\n");
+        let m = read_jcamp(jdx("MICROMETERS", "2.5 1\n5 2\n10 3").as_bytes()).unwrap();
+        assert!(m.data == [[1000.0, 2000.0, 4000.0], [3.0, 2.0, 1.0]] && m.note.is_some(), "{m:?}");
+        let m = read_jcamp(format!("##TITLE=l\n##JCAMP-DX=4.24\n##DATA TYPE=LINK\n##BLOCKS=3\n{}{}##END=\n", jdx("1/CM", "400 1\n500 2\n600 3"), jdx("1/CM", "700 1\n800 2\n900 3")).as_bytes()).unwrap();
+        assert!(m.data[0] == [400.0, 500.0, 600.0] && two(&m), "{m:?}");
         let u = read_uxd(b"_STEPSIZE = 0.5\n_START = 10\n_COUNTS\n1 2 3 4\n5 6\n").unwrap();
         assert_eq!(*u.data[0].last().unwrap(), 12.5);
         let x = read_xrdml(br#"<xrdMeasurements xmlns="http://www.xrdml.com/XRDMeasurement/1.5"><xrdMeasurement><scan><dataPoints><positions axis="2Theta" unit="deg"><startPosition>10</startPosition><endPosition>20</endPosition></positions><intensities unit="counts">1 2 3 9 3 2 1 1 1 1 1</intensities></dataPoints></scan></xrdMeasurement></xrdMeasurements>"#).unwrap();

@@ -1,10 +1,10 @@
 // Monte Carlo peak deconvolution (after SpecXY, Gies et al. 2024, doi:10.1016/j.cageo.2024.105626):
 // the fit is repeated from random starts and the spread of equally good solutions is shown.
 // Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
-import { NumField } from './NumField'
+import { NumField, useKept } from './NumField'
 import Plotly from 'plotly.js-cartesian-dist-min'
 import { useEffect, useRef, useState } from 'react'
-import { fitRange, api, csvHead, dataOf, download, num, inTauri, pressable, useStore, type Fit, type FitRow, type Spectrum } from './store'
+import { fitRange, api, csvHead, dataOf, sameProc, download, num, inTauri, pressable, useStore, type Fit, type FitRow, type Spectrum } from './store'
 
 type Mc = { best: Fit; runs: { r2: number; table: FitRow[] }[]; centers: number[]; max_shift: number }
 const PARAMS = [['center', 'Position'], ['fwhm', 'FWHM'], ['area', 'Area'], ['height', 'Height']] as const
@@ -23,14 +23,14 @@ const same = (v: number[]) => { const s = stats(v); return s.hi - s.lo <= Math.m
 
 export default function McFit({ a, profile, range }: { a: Spectrum; profile: string; range: [string, string] }) {
   const st = useStore()
-  const [runs, setRuns] = useState(100)
-  const [shift, setShift] = useState(st.technique === 'xrd' ? 0.2 : 5)
+  const [runs, setRuns] = useKept('mc runs', 100)
+  const [shift, setShift] = useKept(`${st.technique} mc shift`, st.technique === 'xrd' ? 0.2 : 5)
   const [tol, setTol] = useState(0.001) // keep runs with R² >= best − tol
   const [peak, setPeak] = useState(0)
   const [param, setParam] = useState<Param>('center')
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(0)
-  const [res, setRes] = useState<{ id: string; proc: Spectrum['proc']; mc: Mc } | null>(null)
+  const [res, setRes] = useKept<{ id: string; proc: Spectrum['proc']; mc: Mc } | null>('mc result', null)
   const ref = useRef<HTMLDivElement>(null)
   const mc = res?.id === a.id && res.proc === a.proc ? res.mc : null  // not after the processing changed
   const bestR2 = mc ? Math.max(...mc.runs.map(r => r.r2)) : 0
@@ -65,6 +65,7 @@ export default function McFit({ a, profile, range }: { a: Spectrum; profile: str
       await Promise.all(Array.from({ length: Math.min(3, Math.ceil(runs / batch)) }, worker))
       // request 0 comes first, so run 1 is always the default-start fit
       const r: Mc = { ...got[0], runs: got.flatMap(g => g.runs).slice(0, runs), best: got.reduce((p, g) => (g.best.r2 > p.best.r2 ? g : p)).best }
+      if (!sameProc(a)) throw new Error('The processing changed during the runs, so their result was dropped. Run them again.')
       setRes({ id: a.id, proc: a.proc, mc: r })
       setPeak(0)
       st.patch(a.id, { fit: r.best })

@@ -161,7 +161,7 @@ export default function App() {
           )}
           <div key={st.tab} className="fade-in min-h-0 flex-1 overflow-y-auto p-2">
             {st.tab === 'pre' && <Preprocess />}
-            {st.tab === 'peaks' && <Peaks />}
+            {st.tab === 'peaks' && <Peaks key={st.technique} />}
             {st.tab === 'id' && <MineralId />}
             {st.tab === 'pca' && <PcaPanel />}
             {st.tab === 'map' && <MapPanel />}

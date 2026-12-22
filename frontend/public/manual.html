@@ -116,7 +116,7 @@ a column picker appears: choose one, or add all of them as separate spectra. Exc
 <h3>Instrument files</h3>
 <p>JCAMP-DX, Thermo SPC, Nicolet SPA, Bruker OPUS, Agilent ASP, PANalytical XRDML, Rigaku RAS, Bruker UXD and Renishaw WDF
 files are read directly. A specDB FTIR database (<code>.mat</code>) opens a list of all its spectra to choose from; spot maps load as their mean spectrum. A <code>.cif</code> crystal structure is converted to a computed powder pattern (Cu Kα). Files that hold several
-spectra (maps, line and depth scans) load their first non-empty spectrum in the workspace; open them in the <span class="ui">Map</span> tab to use all of them.</p>
+spectra (maps, line and depth scans) load their first non-empty spectrum in the workspace; open them in the <span class="ui">Map</span> tab to use all of them. XRDML, RAS and UXD files with several scans, and JCAMP files with several blocks, open the first and say so. JCAMP infrared spectra recorded in µm are converted to cm⁻¹.</p>
 <h3>Which technique?</h3>
 <p>A file is loaded into the technique selected at that moment. Switch technique <em>before</em> loading. FTIR spectra are shown
 with the wavenumber axis reversed, as usual.</p>

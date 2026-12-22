@@ -1,7 +1,7 @@
 // Spatially resolved spectra (hyperspectral maps): reading, map types, masks, classes, regions, profiles.
 // Map types follow SpecXY (Gies et al. 2024, Computers & Geosciences 189, 105626, Eqs. 1-7).
 // Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
-import { extent, type Technique } from './store'
+import { extent, interp, type Technique } from './store'
 
 /** A gridded spectral map. Pixel p = iy * nx + ix, with iy = 0 the bottom row (smallest Y). */
 export type SpecMap = {
@@ -126,16 +126,17 @@ export function parseMapText(name: string, text: string, technique: Technique, k
       spectra.get(k)!.push([r[2], r[3]])
     }
     if (order.length < 2 || data.length / order.length < 5) return null
-    const firstPts = spectra.get(order[0])!.map(p => p[0]).sort((a, b) => a - b)
-    const axis = Float64Array.from(firstPts)
+    // the axis of the most complete pixel; the others are read at its positions, so a missing point shifts nothing
+    const fullest = order.reduce((b, k) => (spectra.get(k)!.length > spectra.get(b)!.length ? k : b))
+    const axis = Float64Array.from(spectra.get(fullest)!.map(p => p[0]).sort((a, b) => a - b))
     const s = axis.length
-    const cube = new Float32Array(order.length * s).fill(NaN)
+    const cube = new Float32Array(order.length * s)
     const px: number[] = [], py: number[] = []
     order.forEach((k, i) => {
       const [x, y] = k.split('|').map(Number)
       px.push(x); py.push(y)
       const pts = spectra.get(k)!.sort((a, b) => a[0] - b[0])
-      pts.forEach((p, j) => { if (j < s) cube[i * s + j] = p[1] })
+      cube.set(interp(pts.map(p => p[0]), pts.map(p => p[1]), Array.from(axis)), i * s)
     })
     return gridPixels(name, technique, px, py, axis, cube)
   }
@@ -403,7 +404,7 @@ export function classify(m: SpecMap, k: number, x1: number, x2: number, mask: Ui
   const i0 = idx(a, Math.min(x1, x2)), i1 = Math.max(i0 + 2, idx(a, Math.max(x1, x2)))
   const bins = Math.min(128, i1 - i0), per = (i1 - i0) / bins
   const use: number[] = []
-  for (let p = 0; p < n; p++) if (!Number.isNaN(c[p * s]) && (!mask || mask[p])) use.push(p)
+  for (let p = 0; p < n; p++) if (!Number.isNaN(c[p * s]) && Number.isFinite(c[p * s + i0]) && Number.isFinite(c[p * s + i1]) && (!mask || mask[p])) use.push(p)
   if (use.length < k) throw new Error('Fewer usable pixels than classes')
   const feat = use.map(p => {
     const f = new Float64Array(bins)
