@@ -1,7 +1,10 @@
 # Builds the desktop app on macOS and Linux, runs the tests, starts the app and keeps a screenshot. Started by hand:
-# Actions > Desktop builds > Run workflow. Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
+# Actions > Desktop builds > Run workflow, or by pushing to the branch desktop-test. Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 name: Desktop builds
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [desktop-test]
 permissions:
   contents: read
 jobs:
