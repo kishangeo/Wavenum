@@ -59,11 +59,16 @@ export async function readEnviLibrary(h: Record<string, string>, file: Blob, tec
   }).filter(s => s.x.length >= 3)
 }
 
+// Chandrayaan-2 IIRS: bands ISRO lists as invalid or at the joins of the order-sorting filter at every exposure (archive SIS,
+// Appendix H); its headers do not mark them. ponytail: bands saturated only at exposures e2-e4 (6 % of the files) stay in.
+const IIRS_BAD = [[1, 6], [29, 34], [69, 75], [162, 171], [252, 256]]
+
 /** ENVI image cube -> spectral map. `progress` gets 0-1. */
 export async function readEnviCube(name: string, h: Record<string, string>, file: Blob, technique: Technique, progress: (f: number) => void = () => {}): Promise<{ map: SpecMap; note: string }> {
   const { samples, lines, bands, kind, offset, le, value } = common(h, file, technique)
   const w = axisOf(h, bands, technique)
-  const bbl = list(h['bbl']).map(Number)
+  const iirs = bands === 256 && /\bIIRS\b/.test(h['description'] ?? '')
+  const bbl = iirs && !h['bbl'] ? w.map((_, i) => (IIRS_BAD.some(([a, b]) => i + 1 >= a && i + 1 <= b) ? 0 : 1)) : list(h['bbl']).map(Number)
   // good bands in ascending order of wavelength
   const use = w.map((_, i) => i).filter(i => bbl.length !== bands || bbl[i] !== 0).sort((a, b) => w[a] - w[b])
   if (use.length < 5) throw new Error('This cube has fewer than 5 usable bands')
@@ -122,7 +127,8 @@ export async function readEnviCube(name: string, h: Record<string, string>, file
     }
   }
   const dropped = bands - t
-  const note = [bin > 1 ? `averaged over ${bin} × ${bin} pixels to fit in memory` : '', dropped ? `${dropped} of ${bands} bands left out (marked bad or empty)` : ''].filter(Boolean).join('; ')
+  const note = [bin > 1 ? `averaged over ${bin} × ${bin} pixels to fit in memory` : '', dropped ? `${dropped} of ${bands} bands left out (marked bad or empty)` : '',
+    iirs ? 'IIRS: do not rely on the 1 µm band or on reflectance beyond 2.5 µm (see the manual)' : ''].filter(Boolean).join('; ')
   const c = (n: number) => Array.from({ length: n }, (_, i) => i * bin)
   return { map: { name, technique, nx, ny, x: c(nx), y: c(ny), axis: Float64Array.from(wg), cube: out, unit: 'pixels' }, note }
 }

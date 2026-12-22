@@ -239,6 +239,10 @@ band I and 0.011 ± 0.017 in the band area ratio (mean ± standard deviation).</
 file together. They are read on your computer and never uploaded. Bands marked bad or empty are left out, single gaps are bridged, and cubes too large for memory are
 averaged over blocks of pixels; a message says what was done. <span class="ui">Band depth</span> maps the depth below a straight line between x₁ and x₂, and
 <span class="ui">Olivine and pyroxene band maps</span> measures the 1 and 2 µm bands of every pixel. Click a pixel, or average a region, and send its spectrum to the workspace to identify it.
+<b>Chandrayaan-2 IIRS</b> (ISRO): use the derived product, the <code>_rfl_</code> <code>.hdr</code> and <code>.qub</code> files from the zip. The 34 bands that ISRO lists as invalid at every
+exposure are left out. In two strips compared with returned soils (Apollo 12 with 12070, Apollo 16 with 62231; both scaled at 1.5 µm) the shape agreed within about 7 % from 1.3 to 2.4 µm, but below
+1.2 µm it differed by up to 28 % and the 1 µm band was much too weak. <b>Do not take 1 µm band positions, band area ratios or mineral names from IIRS spectra</b>, and compare several strips: one other
+strip showed false peaks and a steep rise. Beyond 2.5 µm heat from the surface may remain.
 In Mars data mind the detector join near 1.03 µm (bands that end there are not reported) and remains of the CO₂ bands near 2.0 µm.</p>
 <p>Atmospheric correction and conversion of radiance to reflectance must be done before loading. ENVI spectral libraries (<code>.sli</code> with <code>.hdr</code>) open in the Data panel.
 ASD <code>.asd</code> files open as reflectance when they contain the white reference; otherwise as raw counts, with a note.</p>
@@ -397,7 +401,7 @@ apply to whichever layer is shown.</p>
   <tr><td>Bruker OPUS</td><td><code>.0 .1 …</code></td></tr>
   <tr><td>Agilent</td><td><code>.asp</code></td></tr>
   <tr><td>ASD FieldSpec, TerraSpec</td><td><code>.asd</code></td></tr>
-  <tr><td>ENVI cubes (Map tab) and spectral libraries</td><td><code>.hdr</code> with <code>.img .bsq .bil .bip .sli</code></td></tr>
+  <tr><td>ENVI cubes (Map tab) and spectral libraries</td><td><code>.hdr</code> with <code>.img .bsq .bil .bip .cub .qub .raw .sli</code></td></tr>
   <tr><td>PANalytical, Rigaku, Bruker/Siemens</td><td><code>.xrdml .ras .uxd</code></td></tr>
   <tr><td>Renishaw WiRE</td><td><code>.wdf</code> (single spectra, maps, line and depth scans)</td></tr>
   <tr><td>specDB (MATLAB)</td><td><code>.mat</code> (v7.3 FTIR database)</td></tr>
