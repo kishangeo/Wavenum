@@ -59,6 +59,8 @@ try:
     time.sleep(4)
     for name, code, want in (
         ('browser', 'return navigator.userAgent', 'WebKit'),
+        # the browser alone, without any Wavenum code: can it read a small canvas back? (drawn by the graphics card or by the processor)
+        ('canvas', 'const t = o => { try { const c = document.createElement("canvas"); c.width = c.height = 20; const g = c.getContext("2d", o); g.fillStyle = "#123456"; g.fillRect(0, 0, 20, 20); return [...g.getImageData(5, 5, 1, 1).data].join() + " " + c.toDataURL().slice(0, 15) } catch (e) { return String(e) } }; return "default: " + t() + "; processor: " + t({ willReadFrequently: true })', 'default: 18,52,86,255'),
         ('raman', 'await pick("quartz_raman.csv"); return identify()', 'Quartz'),
         ('ftir', 'await pick("calcite_ftir_descending.jdx"); return identify()', 'Calcite'),
         ('xrd', 'await pick("alpha_quartz.cif"); return identify()', 'Quartz'),

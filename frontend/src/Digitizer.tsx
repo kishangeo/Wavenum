@@ -25,9 +25,11 @@ async function pdfPage(f: File, page: number): Promise<HTMLCanvasElement> {
   const c = document.createElement('canvas')
   c.width = Math.round(vp.width)
   c.height = Math.round(vp.height)
-  await p.render({ canvasContext: c.getContext('2d')!, viewport: vp, intent: 'print' }).promise  // 'print' does not wait for the page to be painted, so it also finishes in a background tab
+  await p.render({ canvasContext: c.getContext('2d', CPU)!, viewport: vp, intent: 'print' }).promise  // 'print' does not wait for the page to be painted, so it also finishes in a background tab
   return c
 }
+
+const CPU = { willReadFrequently: true } as const // these canvases exist to read pixels from: keep them in ordinary memory
 
 async function picture(f: File): Promise<HTMLCanvasElement> {
   const img = new Image(), url = URL.createObjectURL(f)
@@ -35,12 +37,12 @@ async function picture(f: File): Promise<HTMLCanvasElement> {
     await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('Could not load that image')); img.src = url })
     const c = document.createElement('canvas')
     c.width = img.naturalWidth; c.height = img.naturalHeight
-    c.getContext('2d')!.drawImage(img, 0, 0)
+    c.getContext('2d', CPU)!.drawImage(img, 0, 0)
     return c
   } finally { URL.revokeObjectURL(url) }
 }
 
-const pixels = (c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height)
+const pixels = (c: HTMLCanvasElement) => c.getContext('2d', CPU)!.getImageData(0, 0, c.width, c.height)
 
 // For every pixel column between the X calibration points, the mean row of pixels close to the picked colour.
 function trace(img: HTMLCanvasElement, pts: [number, number][], color: [number, number, number], tol: number) {
