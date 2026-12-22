@@ -282,13 +282,16 @@ impl Store {
         if q.is_empty() {
             return vec![];
         }
-        let mut out: Vec<(bool, String, serde_json::Value)> = Vec::new();
+        let mut out: Vec<(u8, String, serde_json::Value)> = Vec::new();
         for info in self.list().into_iter().filter(|l| l.technique == technique) {
             let Ok(l) = self.load(&info.id) else { continue };
             for (k, e) in l.meta.entries.iter().enumerate() {
                 let name = e.name.to_lowercase();
-                if name.contains(&q) || e.formula.to_lowercase().replace(' ', "").contains(&q) {
-                    out.push((!name.starts_with(&q), name, serde_json::json!({
+                // names first, then formulas, then sample details (number, meteorite, place)
+                let rank = if name.starts_with(&q) { 0 } else if name.contains(&q) || e.formula.to_lowercase().replace(' ', "").contains(&q) { 1 }
+                    else if e.info.to_lowercase().contains(&q) { 2 } else { 3 };
+                if rank < 3 {
+                    out.push((rank, name, serde_json::json!({
                         "lib": info.id, "k": k, "name": e.name, "formula": e.formula, "system": e.system,
                         "info": e.info, "library": info.title })));
                 }

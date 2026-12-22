@@ -152,7 +152,7 @@ def stats():
 
 
 def search(q, technique, limit=60):
-    """Entries whose name or formula contains q (case-insensitive)."""
+    """Entries whose name or formula, or else sample details (number, meteorite, place), contain q (case-insensitive)."""
     q = q.strip().lower()
     out = []
     if not q:
@@ -162,11 +162,13 @@ def search(q, technique, limit=60):
             continue
         meta, _ = load(lib['id'])
         for k, e in enumerate(meta['entries']):
-            if q in e['name'].lower() or q in e['formula'].lower().replace(' ', ''):
+            n = e['name'].lower()
+            rank = 0 if n.startswith(q) else 1 if q in n or q in e['formula'].lower().replace(' ', '') else 2 if q in e['info'].lower() else 3
+            if rank < 3:
                 out.append(dict(lib=lib['id'], k=k, name=e['name'], formula=e['formula'], system=e['system'],
-                                info=e['info'], library=lib['title']))
-    out.sort(key=lambda r: (not r['name'].lower().startswith(q), r['name'].lower()))
-    return out[:limit]
+                                info=e['info'], library=lib['title'], rank=rank))
+    out.sort(key=lambda r: (r['rank'], r['name'].lower()))
+    return [{k: v for k, v in r.items() if k != 'rank'} for r in out[:limit]]
 
 
 def entry(lib_id, k):
