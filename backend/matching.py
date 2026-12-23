@@ -10,7 +10,7 @@ from scipy.ndimage import uniform_filter1d
 from scipy.signal import find_peaks
 
 import library as L
-from processing import background
+from processing import background, despike
 
 # Wavelength the XRD library was computed at: pymatgen's 'CuKa', the weighted K-alpha average.
 CU_KA = 1.54184
@@ -440,6 +440,8 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=
     x, y = np.asarray(x, float), np.asarray(y, float)
     o = np.argsort(x)
     x, y = x[o], y[o]
+    if technique == 'raman':
+        y = despike(x, y, {})[1]  # one cosmic ray would shrink every band
     if auto_baseline and len(y) > 20 and technique != 'vnir':  # search copy only; the workspace spectrum is untouched
         if technique == 'raman':
             y = np.clip(y - background(x, y), 0, None)  # cut, not lifted by its deepest dip: the square root would enlarge that
@@ -480,6 +482,9 @@ if __name__ == '__main__':
     c = np.genfromtxt(Path(__file__).parent.parent / 'samples/examples/graphite_cm_raman.csv', delimiter=',', skip_header=1)
     for m in match(c[:, 0], c[:, 1], 'raman', libs, 8, auto_baseline=True)['matches']:  # G band beyond the end of some references
         assert (m['outside'] > 0.5) == (m['ref']['x'][-1] < 1560), (m['name'], m['outside'], m['ref']['x'][-1])
+    hit = d[:, 1].copy()
+    hit[[90, 91, 700]] += np.array([4, 1, 7]) * hit.max()  # cosmic rays
+    assert match(d[:, 0], hit, 'raman', libs, 8, auto_baseline=True)['matches'][0]['name'].lower().startswith('quartz')
     assert elements_of('Mg1.8 Fe0.2 Si O4 H0.1') == {'Mg', 'Fe', 'Si'} and elements_of('CaMg(CO3)2') == {'Ca', 'Mg'}
     moved = match(d[:, 0] + 6, d[:, 1], 'raman', ['rruff_raman_excellent'], 8)['matches'][0]  # spectrometer 6 cm-1 off
     assert moved['name'].lower().startswith('quartz') and moved['shift'] in (4, 8), (moved['name'], moved['shift'])

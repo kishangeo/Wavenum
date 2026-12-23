@@ -54,41 +54,52 @@ pub fn crop(x: Vec<f64>, y: Vec<f64>, p: &Map<String, Value>) -> (Vec<f64>, Vec<
     (keep.iter().map(|&i| x[i]).collect(), keep.iter().map(|&i| y[i]).collect())
 }
 
-/// Cosmic-ray removal. A spike is an up-jump followed within `width` points by a down-jump, both outliers
-/// of the first difference (modified Z-score > threshold, Whitaker & Hayes 2018), and both much larger than
-/// the steps just outside it: real bands rise over several steps, cosmic rays in one. Spike points are
-/// replaced by a straight line between their neighbours. Same algorithm as backend/processing.py.
+/// Cosmic-ray removal. A spike is a run of up to `width` points that starts with an outlying up-jump
+/// (modified Z-score of the first difference > threshold, Whitaker & Hayes 2018) and stands on flat ground:
+/// the steps just outside it, and from one side to the other, are at most 5 % of its height plus noise.
+/// Real bands, however sharp, have wings. Of all widths the one with the flattest ground is taken, so that the
+/// part of a cosmic ray that spills into the next point goes too. A straight line replaces the points.
+/// Same algorithm as backend/processing.py.
 pub fn despike(y: &[f64], threshold: f64, width: usize) -> Vec<f64> {
     let n = y.len();
+    let mut out = y.to_vec();
     if n < 5 {
-        return y.to_vec();
+        return out;
     }
     let d = diff(y);
     let md = median(&d);
-    let mad = median(&d.iter().map(|v| (v - md).abs()).collect::<Vec<_>>());
-    if mad == 0.0 {
-        return y.to_vec();
+    let e: Vec<f64> = d.iter().map(|v| (v - md).abs()).collect();
+    let mut noise = median(&e);
+    let slack = 1.5 * noise / 0.6745;
+    if noise == 0.0 {
+        // coarse steps: most differences may be equal
+        let some: Vec<f64> = e.into_iter().filter(|&v| v > 0.0).collect();
+        if some.is_empty() {
+            return out;
+        }
+        noise = median(&some);
     }
-    let z: Vec<f64> = d.iter().map(|v| 0.6745 * (v - md) / mad).collect();
-    let sharp = 0.25;
-    let mut out = y.to_vec();
+    noise /= 0.6745;
     let mut i = 1;
     while i < n - 1 {
-        if z[i - 1] > threshold {
-            for k in i..(i + width).min(n - 1) {
-                if z[k] < -threshold {
-                    let before = if i >= 2 { d[i - 2].abs() } else { 0.0 };
-                    let after = if k + 1 < n - 1 { d[k + 1].abs() } else { 0.0 };
-                    if before < sharp * d[i - 1].abs() && after < sharp * d[k].abs() {
-                        let (a, b) = (i - 1, k + 1);
-                        for j in a + 1..b {
-                            out[j] = y[a] + (y[b] - y[a]) * (j - a) as f64 / (b - a) as f64;
-                        }
-                        i = k;
-                    }
-                    break;
+        let (mut end, mut flattest) = (0, f64::INFINITY);
+        if out[i] - out[i - 1] > threshold * noise {
+            for b in i + 1..=(i + width).min(n - 1) {
+                let h = min_max(&out[i..b]).1 - out[i - 1].max(out[b]);
+                let before = if i > 1 { (out[i - 1] - out[i - 2]).abs() } else { 0.0 };
+                let after = if b < n - 1 { (out[b + 1] - out[b]).abs() } else { 0.0 };
+                let step = before.max(after).max((out[b] - out[i - 1]).abs());
+                if h > threshold * noise && step < 0.05 * h + slack && step / h < flattest {
+                    (end, flattest) = (b, step / h);
                 }
             }
+        }
+        if end > 0 {
+            let (p, q) = (out[i - 1], out[end]);
+            for j in i..end {
+                out[j] = p + (q - p) * (j - i + 1) as f64 / (end - i + 1) as f64;
+            }
+            i = end;
         }
         i += 1;
     }
@@ -446,6 +457,9 @@ mod tests {
         // a sharp real peak must survive despiking
         let sharp: Vec<f64> = xs.iter().map(|x| 100.0 / (1.0 + ((x - 464.0) / 6.0).powi(2))).collect();
         assert_eq!(despike(&sharp, 7.0, 3), sharp);
+        let mut calcite = vec![0.0; 50]; // as sharp as real bands get
+        calcite[20..31].copy_from_slice(&[2.0, 3.0, 5.0, 11.0, 68.0, 100.0, 20.0, 5.0, 3.0, 2.0, 1.0]);
+        assert_eq!(despike(&calcite, 7.0, 3), calcite);
     }
 
     #[test]

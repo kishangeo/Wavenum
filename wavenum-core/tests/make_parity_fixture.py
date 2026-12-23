@@ -105,6 +105,7 @@ queries = {
     'quartz': dict(x=g, y=qz + 0.5 * noise(len(g), 3), technique='raman', mixture=True),
     'fo_cal': dict(x=g, y=fo + 0.7 * cc + 0.5 * noise(len(g), 4), technique='raman', mixture=True),
     'three': dict(x=g, y=qz + 0.7 * cc + 0.6 * fo + 0.5 * noise(len(g), 7), technique='raman', mixture=True),
+    'spikes': dict(x=g, y=qz + 0.5 * noise(len(g), 9) + 500 * (g == 612) + 150 * (g == 613) + 300 * (g == 1400), technique='raman', auto_baseline=True),
     'moved': dict(x=g + 6, y=qz + 0.5 * noise(len(g), 8), technique='raman'),
     'elements': dict(x=g, y=fo + 0.7 * cc + 0.5 * noise(len(g), 4), technique='raman', mixture=True, elements=['Ca', 'Mg', 'Si', 'Fe']),
     'quartz_peaks': dict(x=g, y=qz + 0.5 * noise(len(g), 3), technique='raman', weights=[0.0, 0.0, 1.0]),

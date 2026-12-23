@@ -136,34 +136,36 @@ def crop(x, y, p):
 
 
 def despike(x, y, p):
-    """Cosmic-ray removal. A spike is an up-jump followed within `width` points by a down-jump, both
-    outliers of the first difference (modified Z-score > threshold, Whitaker & Hayes 2018), and both
-    much larger than the steps just outside it: real bands rise over several steps, cosmic rays in one.
-    Spike points are replaced by a straight line between their neighbours."""
-    thr, width, sharp = float(p.get('threshold', 7)), int(p.get('width', 3)), 0.25
+    """Cosmic-ray removal. A spike is a run of up to `width` points that starts with an outlying up-jump
+    (modified Z-score of the first difference > threshold, Whitaker & Hayes 2018) and stands on flat ground:
+    the steps just outside it, and from one side to the other, are at most 5 % of its height plus noise.
+    Real bands, however sharp, have wings. Of all widths the one with the flattest ground is taken, so that
+    the part of a cosmic ray that spills into the next point goes too. A straight line replaces the points."""
+    thr, width = float(p.get('threshold', 7)), int(p.get('width', 3))
     y = np.asarray(y, float)
     n = len(y)
     if n < 5:
         return x, y
     d = np.diff(y)
-    med = np.median(d)
-    mad = np.median(np.abs(d - med))
-    if mad == 0:
+    e = np.abs(d - np.median(d))
+    if not e.any():
         return x, y
-    z = 0.6745 * (d - med) / mad
+    slack = 1.5 * np.median(e) / 0.6745
+    noise = (np.median(e) or np.median(e[e > 0])) / 0.6745  # coarse steps: most differences may be equal
     out = y.copy()
     i = 1
     while i < n - 1:
-        if z[i - 1] > thr:
-            for k in range(i, min(i + width, n - 1)):
-                if z[k] < -thr:
-                    before = abs(d[i - 2]) if i >= 2 else 0.0
-                    after = abs(d[k + 1]) if k + 1 < n - 1 else 0.0
-                    if before < sharp * abs(d[i - 1]) and after < sharp * abs(d[k]):
-                        a, b = i - 1, k + 1
-                        out[a + 1:b] = y[a] + (y[b] - y[a]) * (np.arange(a + 1, b) - a) / (b - a)
-                        i = k
-                    break
+        end, flattest = 0, np.inf
+        if out[i] - out[i - 1] > thr * noise:
+            for b in range(i + 1, min(i + width, n - 1) + 1):
+                h = out[i:b].max() - max(out[i - 1], out[b])
+                step = max(abs(out[i - 1] - out[i - 2]) if i > 1 else 0.0,
+                           abs(out[b + 1] - out[b]) if b < n - 1 else 0.0, abs(out[b] - out[i - 1]))
+                if h > thr * noise and step < 0.05 * h + slack and step / h < flattest:
+                    end, flattest = b, step / h
+        if end:
+            out[i:end] = out[i - 1] + (out[end] - out[i - 1]) * np.arange(1, end - i + 1) / (end - i + 1)
+            i = end
         i += 1
     return x, out
 
@@ -378,6 +380,11 @@ if __name__ == '__main__':  # self-check
     assert ry[np.abs(rx - 800).argmin()] < 0.05, 'spike or baseline survived'
     sharp = 100 / (1 + ((xs - 464) / 6) ** 2) + np.random.default_rng(0).normal(0, 0.5, xs.size)
     assert np.allclose(despike(xs, sharp, {})[1][350:380], sharp[350:380]), 'despike damaged a real peak'
+    calcite = np.r_[np.zeros(20), 2, 3, 5, 11, 68, 100, 20, 5, 3, 2, 1, np.zeros(20)]  # as sharp as real bands get
+    assert (despike(None, calcite, {})[1] == calcite).all(), 'despike damaged a sharp band'
+    spill = sharp.copy()
+    spill[500:502] += 300, 60  # a cosmic ray that spills into the next point
+    assert np.abs(despike(xs, spill, {})[1] - sharp).max() < 5, 'part of a spike left'
     for m in ('airpls', 'curved', 'poly', 'rubberband'):
         b = run_pipeline(xs, peak + 0.02 * xs + 50, [dict(type='baseline', params=dict(method=m))])
         assert abs(np.array(b['x'])[np.argmax(b['y'])] - 464) < 2, m

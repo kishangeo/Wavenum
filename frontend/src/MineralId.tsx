@@ -129,7 +129,7 @@ export default function MineralId() {
   const own = !!a && st.matchOf?.id === a.id
   const searched = own ? null : st.spectra.find(s => s.id === st.matchOf?.id)
   const rival = st.matches.slice(1).find(m => !samePhase(st.matches[0].name, m.name))
-  const close = rival && st.matches[0].peak > 0 && st.matches[0].score - rival.score < 2 ? rival : null
+  const close = rival && st.matches[0].peak > 0 && st.matches[0].score - rival.score < (st.technique === 'raman' ? 3 : 2) ? rival : null
   // 410 Raman, 410 FTIR and 250 reflectance spectra searched without themselves: a best score under 80 was the right mineral in 19 % (22 of 115), otherwise in 68-84 %
   // 400 calculated XRD patterns (zero shift, noise, width) searched without themselves: under 65 right in 21 % (6 of 29), otherwise in 81 %
   const weakBelow = st.technique === 'xrd' ? 65 : st.technique === 'raman' ? 70 : 80

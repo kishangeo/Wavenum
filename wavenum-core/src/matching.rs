@@ -3,7 +3,7 @@
 
 use crate::library::{band_depth, grid, grid_spec, to_grid, Store};
 use crate::peaks::find_peaks;
-use crate::processing::{asls, background};
+use crate::processing::{asls, background, despike};
 use crate::util::{min_max, round_half_even, searchsorted, sort_xy, uniform_filter_nearest, Res};
 use rayon::prelude::*;
 use serde::Serialize;
@@ -709,6 +709,9 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
     }
     if qr.technique == "vnir" {
         return match_vnir(store, &x, &y, qr.libraries, qr.tolerance, qr.weights, qr.peaks, qr.n);
+    }
+    if qr.technique == "raman" {
+        y = despike(&y, 7.0, 3); // one cosmic ray would shrink every band
     }
     if qr.auto_baseline && y.len() > 20 {
         // search copy only; the workspace spectrum is untouched
