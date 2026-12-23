@@ -38,10 +38,9 @@ const digitize = async file => { await pick(file); const c = await until(() => d
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })) }
   await zz(300); if (btn('Send to workspace').disabled) throw new Error(card(/Trace curve/)); await click('Send to workspace'); await zz(1500);
   const t = document.querySelector('.js-plotly-plot').data.at(-1); let m = 0; t.y.forEach((v, i) => { if (v > t.y[m]) m = i }); return `${t.x.length} points, band at ${t.x[m].toFixed(1)}, height ${t.y[m].toFixed(0)}` };
-// exports the figure as PDF without a Save dialog and returns the text written into it
-const pdfText = async () => { const I = window.__TAURI_INTERNALS__; const file = new Promise(done => {
-    if (I) { const old = I.invoke; I.invoke = (c, a, o) => c === 'save_file' ? (done(a), Promise.resolve('')) : old(c, a, o); if (I.invoke === old) throw new Error('cannot catch the file') }
-    else { URL.createObjectURL = b => { b.arrayBuffer().then(done); return '#' }; HTMLAnchorElement.prototype.click = () => {} } });
+// exports the figure as PDF and returns the text written into it; the file is caught as it is made, so no Save dialog opens
+const pdfText = async () => { const Real = Blob; const file = new Promise(done => { window.Blob = class extends Real {
+    constructor(p, o) { super(p, o); if (o?.type === 'application/pdf') { window.Blob = Real; done(super.arrayBuffer()); this.arrayBuffer = () => new Promise(() => {}) } } } });
   await click('Figure export'); await pick('pdf'); await click('Export PDF');
   const t = new TextDecoder('latin1').decode(await Promise.race([file, zz(20000).then(() => { throw new Error('no PDF: ' + [...__seen]) })]));
   return [...t.matchAll(/\((.*?)\) Tj/g)].map(m => m[1]).join('|') };
