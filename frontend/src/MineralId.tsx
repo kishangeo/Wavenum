@@ -43,7 +43,7 @@ function BuildLibraries({ onDone }: { onDone: () => void }) {
 // the tab unmounts when another tab is picked; keep the list so coming back shows it at once
 let libCache: Lib[] | null = null
 // matching settings outlive the tab too, so the results on screen keep matching the settings shown
-const keep = { off: new Set<string>(), seen: new Set<string>(), tol: {} as Partial<Record<Technique, number>>, w: [0.4, 0.2, 0.4], mixture: false, autoBase: true, usePeaks: false, ran: '' }
+const keep = { off: new Set<string>(), seen: new Set<string>(), tol: {} as Partial<Record<Technique, number>>, w: {} as Partial<Record<Technique, number[]>>, mixture: false, autoBase: true, usePeaks: false, ran: '' }
 // non-mineral reference sets: off until chosen, and their matches carry a tag
 const OTHER: Record<string, string> = {
   chsos_raman_pigments: 'pigment', ucl_raman_pigments: 'pigment', archaeometrielabor: 'artwork material',
@@ -78,12 +78,14 @@ export default function MineralId() {
   const tolMin = st.technique === 'xrd' ? 0.01 : vnir ? 0.005 : moss ? 0.02 : 0.5
   const tolMax = +(tech.tol * 2).toFixed(2) // beyond ~2x the default window wrong phases overtake the right one (quartz example at 24 cm-1)
   const tolOk = tol >= tolMin && tol <= tolMax
-  const [w, setW] = useState(keep.w)
+  const [ws, setWs] = useState(keep.w)
+  const wOf = (t: Technique) => ws[t] ?? (t === 'raman' ? [0.4, 0.4, 0.2] : [0.4, 0.2, 0.4]) // Raman: best in tests with RRUFF and ROD spectra
+  const w = wOf(st.technique), setW = (v: number[]) => setWs({ ...ws, [st.technique]: v })
   const [mixture, setMixture] = useState(keep.mixture)
   const [autoBase, setAutoBase] = useState(keep.autoBase)
   const [usePeaks, setUsePeaks] = useState(keep.usePeaks)
   const wl = st.wl, setWl = (wl: number) => st.set({ wl })
-  useEffect(() => { Object.assign(keep, { off, w, mixture, autoBase, usePeaks }) }, [off, w, mixture, autoBase, usePeaks])
+  useEffect(() => { Object.assign(keep, { off, w: ws, mixture, autoBase, usePeaks }) }, [off, ws, mixture, autoBase, usePeaks])
   const settings = JSON.stringify([st.technique, tol, w, [...off].sort(), mixture, autoBase, usePeaks, wl])
   const [folder, setFolder] = useState('')
   const [busy, setBusy] = useState('')
@@ -127,7 +129,7 @@ export default function MineralId() {
   const close = rival && st.matches[0].peak > 0 && st.matches[0].score - rival.score < 2 ? rival : null
   // 410 Raman, 410 FTIR and 250 reflectance spectra searched without themselves: a best score under 80 was the right mineral in 19 % (22 of 115), otherwise in 68-84 %
   // 400 calculated XRD patterns (zero shift, noise, width) searched without themselves: under 65 right in 21 % (6 of 29), otherwise in 81 %
-  const weakBelow = st.technique === 'xrd' ? 65 : 80
+  const weakBelow = st.technique === 'xrd' ? 65 : st.technique === 'raman' ? 70 : 80
   const weak = st.technique !== 'moss' && st.matches[0]?.peak > 0 && st.matches[0].score < weakBelow && !tagOf(st.matches[0].library, libs ?? [])
   // has the user already baseline-corrected this spectrum?
   const corrected = !!a?.pipeline.some(s => s.enabled && (s.type === 'baseline' || s.type === 'derivative'))
@@ -135,7 +137,7 @@ export default function MineralId() {
 
   const body = (t: Technique, d: { x: number[]; y: number[] }, extra: object) => ({
     x: d.x, y: d.y, technique: t, libraries: (libs ?? []).filter(l => l.technique === t && !off.has(l.id)).map(l => l.id),
-    tolerance: t === st.technique ? tol : TECH[t].tol, weights: w, wavelength: wl, ...extra,
+    tolerance: t === st.technique ? tol : TECH[t].tol, weights: wOf(t), wavelength: wl, ...extra,
   })
   const search = async () => {
     if (!a) return
@@ -146,7 +148,7 @@ export default function MineralId() {
         peaks: usePeaks && a.peaks.length ? a.peaks.map(p => [p.x, p.y]) : null,
       }))
       keep.ran = settings
-      st.set({ matchOf: { id: a.id, proc: a.proc }, sample: r.sample, matches: niceNames(r.matches), mixture: r.mixture && { ...r.mixture, components: niceNames(r.mixture.components) }, selMatch: r.matches.length ? 0 : null })
+      st.set({ matchOf: { id: a.id, proc: a.proc }, sample: r.sample, matches: niceNames(r.matches), mixture: r.mixture && { ...r.mixture, components: niceNames(r.mixture.components), others: r.mixture.others.map(p => ({ ...p, components: niceNames(p.components) })) }, selMatch: r.matches.length ? 0 : null })
       requestAnimationFrame(() => document.getElementById('mi-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     } catch (e) { st.fail(e) } finally { setBusy('') }
   }
@@ -231,7 +233,7 @@ export default function MineralId() {
         )}
         <details open={!w.some(x => x > 0)}>
           <summary className="label cursor-pointer">Score weights</summary>
-          <div className="mt-1 space-y-1.5">{weight(0, 'Cosine similarity')}{weight(1, 'Pearson correlation')}{weight(2, 'Peak matching')}</div>
+          <div className="mt-1 space-y-1.5">{weight(0, 'Cosine similarity')}{weight(1, st.technique === 'raman' ? 'Correlation of slopes' : 'Pearson correlation')}{weight(2, 'Peak matching')}</div>
         </details>
         {moss && <p className="text-[11px] text-slate-500">Finds the Mars rocks and soils whose spectrum looks most like yours, with their published mineral shares. To identify minerals, fit the sites in the Peaks tab.</p>}
         {!vnir && !moss && <label className="flex items-center gap-2 text-xs" title="Removes the background from a copy of the spectrum for the search only; for Raman it also follows strong fluorescence">
@@ -239,7 +241,7 @@ export default function MineralId() {
           Auto-baseline for the search {corrected && <span className="text-slate-500">(already corrected)</span>}
         </label>}
         {vnir && <p className="text-[11px] text-slate-500">Reflectance is compared as band depths after continuum removal, so brightness and slope do not count. Minerals without bands here (quartz, feldspar, opaque phases) are found poorly. For a rock or meteorite, tick the meteorite library above and untick the minerals.</p>}
-        {st.technique !== 'xrd' && !vnir && !moss && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Check for a 2-component mixture (NNLS)</label>}
+        {st.technique !== 'xrd' && !vnir && !moss && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Check for a mixture of two minerals</label>}
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={usePeaks} onChange={e => setUsePeaks(e.target.checked)} /> Use my Peak Analyzer peaks ({a?.peaks.length ?? 0})</label>
         {st.technique === 'ftir' && mine.some(l => l.id === 'rruff_ftir') && <p className="text-[11px] text-slate-500">The RRUFF infrared references are ATR spectra. In transmission (KBr) spectra strong bands lie higher, e.g. calcite 1420 instead of 1394 cm⁻¹{mine.some(l => l.id === 'kimmel_ftir') ? '; for those also tick the Kimmel Center library, which has KBr spectra.' : '.'}</p>}
         {mine.length > 0 && !picked && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Tick at least one library to search.</p>}
@@ -294,9 +296,14 @@ export default function MineralId() {
 
       {own && st.mixture && (
         <div className={`card text-xs ${st.mixture.likely ? '!border-amber-500' : ''}`}>
-          <div className="label">{st.mixture.likely ? 'Possible mixture' : 'Mixture check: single phase fits as well'}</div>
+          <div className="label">{st.mixture.likely ? 'Possible mixture' : 'Mixture check: one mineral fits about as well'}</div>
           {st.mixture.components.map(c => <div key={c.name} className="flex justify-between"><span>{c.name}</span><span className="tabular-nums">{(c.fraction * 100).toFixed(0)}%</span></div>)}
           <div className="text-slate-500">R² {st.mixture.r2.toFixed(3)} vs {st.mixture.single_r2.toFixed(3)} for the best single phase. Fractions are spectral weights, not modal abundances.</div>
+          {st.mixture.others.length > 0 && <details open={st.mixture.likely} className="mt-1">
+            <summary className="cursor-pointer text-slate-500">Other pairs that fit</summary>
+            {st.mixture.others.map(p => <div key={p.components.map(c => c.name).join()} className="flex justify-between gap-2"><span>{p.components.map(c => `${c.name} ${(c.fraction * 100).toFixed(0)}%`).join(' + ')}</span><span className="tabular-nums text-slate-500">{p.score.toFixed(1)}%</span></div>)}
+          </details>}
+          {st.mixture.likely && <p className="text-slate-500">Match of the pair shown first: {st.mixture.score.toFixed(1)}%. In tests with mixtures of two minerals, both were named by the first pair in about 4 of 10 cases and by one of the five pairs in about 6 of 10; at least one was right in 9 of 10. Check the bands of each.</p>}
         </div>
       )}
 
@@ -311,7 +318,7 @@ export default function MineralId() {
               const name = (a?.name ?? 'spectrum').replace(/[^\w.-]+/g, '_')
               download(`${name}_mineral_id.csv`, [`# Wavenum ${__APP_VERSION__} Mineral ID, ${TECH[st.technique].label}, spectrum ${a?.name ?? ''}`, head, ...rows].join('\n'), 'text/csv')
             }}>Save .csv</button></div>
-          Match score: how closely the spectrum resembles each reference, not a probability. It combines cos (cosine similarity), r (Pearson correlation) and peaks (share of peaks matched).
+          Match score: how closely the spectrum resembles each reference, not a probability. It combines cos (cosine similarity), r ({st.technique === 'raman' ? 'correlation of the slopes' : 'Pearson correlation'}) and peaks (share of peaks matched).
           {(keep.ran && keep.ran !== settings || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}
           {st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
           {weak && <p className="text-amber-700 dark:text-amber-400">Weak match: in tests, a best score under {weakBelow} % was the right mineral only about 1 time in 5. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture or need a better baseline'}.</p>}

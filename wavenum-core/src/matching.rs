@@ -12,9 +12,10 @@ use std::collections::HashSet;
 pub const CU_KA: f64 = 1.54184;
 const PREFILTER: usize = 300; // peak scoring only for the best N by first-pass score
 // mixture check: phases of the sample, phases of each residual, phases subtracted
-const POOL: usize = 12;
-const SECOND: usize = 5;
-const FIRST: usize = 3;
+const POOL: usize = 30;
+const SECOND: usize = 8;
+const FIRST: usize = 8;
+const PAIRS: usize = 5; // reported
 
 #[derive(Serialize, Debug, Clone)]
 pub struct RefCurve {
@@ -54,13 +55,21 @@ pub struct Component {
 }
 
 #[derive(Serialize, Debug, Clone)]
+pub struct Pair {
+    pub score: f64,
+    pub r2: f64,
+    pub components: Vec<Component>,
+}
+
+#[derive(Serialize, Debug, Clone)]
 pub struct Mixture {
     pub r2: f64,
     pub single_r2: f64,
     pub gain: f64,
     pub likely: bool,
-    pub second_peak: f64,
+    pub score: f64,
     pub components: Vec<Component>,
+    pub others: Vec<Pair>,
 }
 
 #[derive(Serialize, Debug)]
@@ -139,8 +148,14 @@ fn match_spectra(store: &Store, x: &[f64], y: &[f64], technique: &str, libs: &[S
     };
     // blur sample and references over about the tolerance window so correlation survives calibration drift
     let blur = blur_size(tol, technique, 2.0);
+    let raman = technique == "raman";
+    if raman {
+        q.iter_mut().for_each(|v| *v = v.sqrt()); // square root: weak bands count too, one strong band does not decide alone
+    }
     let qb = uniform_filter_nearest(&q[i0..i1], blur);
     q[i0..i1].copy_from_slice(&qb);
+    let dq = gradient(&qb);
+    let dc = cum_sq(&dq);
     let mut c1 = vec![0.0; q.len() + 1];
     let mut c2 = vec![0.0; q.len() + 1];
     for i in 0..q.len() {
@@ -162,7 +177,7 @@ fn match_spectra(store: &Store, x: &[f64], y: &[f64], technique: &str, libs: &[S
             if n < need {
                 continue;
             }
-            let raw: Vec<f64> = m.row(k)[i0..i1].iter().map(|&v| v as f64 / 255.0).collect();
+            let raw: Vec<f64> = m.row(k)[i0..i1].iter().map(|&v| if raman { (v as f64 / 255.0).sqrt() } else { v as f64 / 255.0 }).collect();
             let mf = uniform_filter_nearest(&raw, blur);
             let (mut sm, mut smm, mut smq) = (0.0, 0.0, 0.0);
             // reference sums over the same overlap as the sample sums, or the blur leaks reference
@@ -176,7 +191,7 @@ fn match_spectra(store: &Store, x: &[f64], y: &[f64], technique: &str, libs: &[S
             let (sq, sqq) = (c1[b] - c1[a], c2[b] - c2[a]);
             // a very wide blur flattens rows and the Pearson denominator cancels: keep both in [-1, 1]
             let cos = (smq / (smm * sqq).sqrt()).clamp(-1.0, 1.0);
-            let pear = ((n * smq - sm * sq) / ((n * smm - sm * sm) * (n * sqq - sq * sq)).sqrt()).clamp(-1.0, 1.0);
+            let pear = if raman { slopes(&gradient(&mf), &dq, &dc, a - i0, b - i0) } else { (n * smq - sm * sq) / ((n * smm - sm * sm) * (n * sqq - sq * sq)).sqrt() }.clamp(-1.0, 1.0);
             if cos.is_finite() && pear.is_finite() {
                 cands.push((cos, pear, lid.clone(), k));
             }
@@ -219,132 +234,168 @@ fn distinct(mut res: Vec<Match>, n: usize) -> Vec<Match> {
     top
 }
 
-fn col(store: &Store, t: &Match, range: (usize, usize), blur: usize) -> Res<Vec<f64>> {
-    let l = store.load(&t.lib)?;
-    let m = l.matrix.as_ref().ok_or("library without spectra")?;
-    let row: Vec<f64> = m.row(t.k)[range.0..range.1].iter().map(|&v| v as f64 / 255.0).collect();
-    Ok(uniform_filter_nearest(&row, blur))
+/// Slope at every point, like numpy.gradient.
+fn gradient(y: &[f64]) -> Vec<f64> {
+    let n = y.len();
+    if n < 2 {
+        return vec![0.0; n];
+    }
+    (0..n).map(|i| if i == 0 { y[1] - y[0] } else if i == n - 1 { y[i] - y[i - 1] } else { (y[i + 1] - y[i - 1]) / 2.0 }).collect()
+}
+
+fn cum_sq(y: &[f64]) -> Vec<f64> {
+    let mut c = vec![0.0; y.len() + 1];
+    for (i, v) in y.iter().enumerate() {
+        c[i + 1] = c[i] + v * v;
+    }
+    c
+}
+
+/// Correlation of the slopes of a (blurred) reference with those of the sample over their overlap [a, b); dc = cum_sq(dq).
+/// Slopes ignore what is left of the background. The step at the end of a reference is not a band.
+fn slopes(d: &[f64], dq: &[f64], dc: &[f64], a: usize, b: usize) -> f64 {
+    let (p, r) = if a > 0 || b < d.len() { (a + 1, b.saturating_sub(1)) } else { (a, b) };
+    if p >= r {
+        return f64::NAN;
+    }
+    dot(&d[p..r], &dq[p..r]) / (dot(&d[p..r], &d[p..r]) * (dc[b] - dc[a])).sqrt()
 }
 
 fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(p, q)| p * q).sum()
 }
 
-/// Non-negative least squares for one column: (coefficient, residual norm).
-fn nnls1(c: &[f64], b: &[f64]) -> (f64, f64) {
-    let cc = dot(c, c);
-    let k = if cc > 0.0 { (dot(c, b) / cc).max(0.0) } else { 0.0 };
-    (k, b.iter().zip(c).map(|(p, q)| (p - k * q).powi(2)).sum::<f64>().sqrt())
-}
-
-/// Exact non-negative least squares for two columns: ([k1, k2], residual norm).
-fn nnls2(c1: &[f64], c2: &[f64], b: &[f64]) -> ([f64; 2], f64) {
-    let res = |k1: f64, k2: f64| b.iter().zip(c1).zip(c2).map(|((p, a), c)| (p - k1 * a - k2 * c).powi(2)).sum::<f64>().sqrt();
-    let (a11, a12, a22) = (dot(c1, c1), dot(c1, c2), dot(c2, c2));
-    let (r1, r2) = (dot(c1, b), dot(c2, b));
-    let det = a11 * a22 - a12 * a12;
-    let mut best: Option<([f64; 2], f64)> = None;
-    let mut consider = |k: [f64; 2]| {
-        let r = res(k[0], k[1]);
-        if best.map_or(true, |(_, br)| r < br) {
-            best = Some((k, r));
-        }
-    };
-    if det.abs() > 1e-12 {
-        let k1 = (r1 * a22 - r2 * a12) / det;
-        let k2 = (a11 * r2 - a12 * r1) / det;
-        if k1 > 0.0 && k2 > 0.0 {
-            return ([k1, k2], res(k1, k2));
-        }
-    }
-    consider([nnls1(c1, b).0, 0.0]);
-    consider([0.0, nnls1(c2, b).0]);
-    best.unwrap()
-}
-
-fn pearson(a: &[f64], b: &[f64]) -> f64 {
-    let n = a.len() as f64;
-    let (ma, mb) = (a.iter().sum::<f64>() / n, b.iter().sum::<f64>() / n);
-    let (mut sab, mut saa, mut sbb) = (0.0, 0.0, 0.0);
-    for (p, q) in a.iter().zip(b) {
-        sab += (p - ma) * (q - mb);
-        saa += (p - ma) * (p - ma);
-        sbb += (q - mb) * (q - mb);
-    }
-    if saa > 0.0 && sbb > 0.0 { sab / (saa * sbb).sqrt() } else { 0.0 }
-}
-
-/// Two-phase check. Candidates: the best phases of the sample plus the best phases of what each of the
-/// three best single phases leaves unexplained. Every pair is fitted by non-negative least squares and
-/// scored like a single reference (cosine, Pearson, peaks) with the fitted sum as the reference; the best
-/// pair is compared with the best single phase.
+/// Two-phase check. Candidates: the best phases of the sample plus the best phases of what each of the best
+/// single phases leaves unexplained, taking out all of that phase and only 60 % of it. Every pair is fitted by
+/// least squares and scored like a single reference (cosine of the square roots and correlation of the slopes);
+/// the best pair is compared with the best single phase.
 #[allow(clippy::too_many_arguments)]
-fn mixture(store: &Store, res: Vec<Match>, g: &[f64], range: (usize, usize), x: &[f64], y: &[f64], technique: &str, libs: &[String], tol: f64, w: &[f64]) -> Res<Option<Mixture>> {
+fn mixture(store: &Store, res: Vec<Match>, g: &[f64], range: (usize, usize), x: &[f64], y: &[f64], technique: &str, libs: &[String], tol: f64) -> Res<Option<Mixture>> {
     let (i0, i1) = range;
-    let gg = &g[i0..i1];
-    // blurred over twice the tolerance so a small shift does not leave a fake residual
-    let blur = blur_size(tol, technique, 1.0);
+    let n = i1 - i0;
+    let blur = blur_size(tol, technique, 2.0);
+    let smooth = |v: &[f64]| uniform_filter_nearest(v, blur);
+    let root = |v: &[f64]| smooth(&v.iter().map(|a| a.sqrt()).collect::<Vec<_>>());
     let row = to_grid(x, y, technique).ok_or("Spectrum does not overlap the library range")?.0;
-    let qraw: Vec<f64> = row[i0..i1].iter().map(|&v| v as f64 / 255.0).collect();
-    let b = uniform_filter_nearest(&qraw, blur);
-    let ss = { let s = dot(&b, &b); if s != 0.0 { s } else { 1.0 } };
-    let sp = sample_peaks(gg, &qraw, 15);
-    let (glo, ghi) = (gg[0], gg[gg.len() - 1]);
-    let rpk = |t: &Match, k: f64| -> Vec<[f64; 2]> { t.ref_peaks.iter().filter(|p| glo <= p[0] && p[0] <= ghi).map(|p| [p[0], p[1] * k]).collect() };
-    let score = |fit: &[f64], rp: &[[f64; 2]]| -> f64 {
-        let nf = (dot(fit, fit) * dot(&b, &b)).sqrt();
-        let cos = if nf != 0.0 { dot(fit, &b) / nf } else { 0.0 };
-        combine(cos, pearson(fit, &b), peak_score(&sp, rp, tol).0, w)
+    let yq: Vec<f64> = row[i0..i1].iter().map(|&v| v as f64 / 255.0).collect();
+    let get = |lid: &str, k: usize| -> Res<Vec<f64>> {
+        let l = store.load(lid)?;
+        let m = l.matrix.as_ref().ok_or("Library without spectra")?;
+        Ok(m.row(k)[i0..i1].iter().map(|&v| v as f64 / 255.0).collect())
     };
-    let bmax = min_max(&b).1;
-    let mut pool = distinct(res, POOL);
-    let mut names: HashSet<String> = pool.iter().map(|t| t.name.to_lowercase()).collect();
-    let (mut single_r2, mut single) = (0.0f64, 0.0f64);
-    for i in 0..pool.len().min(FIRST) {
-        let c = col(store, &pool[i], range, blur)?;
-        let (k, r) = nnls1(&c, &b);
-        single_r2 = single_r2.max(1.0 - r * r / ss);
-        single = single.max(score(&c, &rpk(&pool[i], 1.0)));
-        let left: Vec<f64> = b.iter().zip(&c).map(|(p, q)| (p - k * q).max(0.0)).collect();
-        if min_max(&left).1 > 0.15 * bmax {
-            let Ok(s2) = match_spectra(store, gg, &left, technique, libs, tol, w, None) else { continue };
-            for t2 in distinct(s2.out, SECOND) {
-                if names.insert(t2.name.to_lowercase()) {
-                    pool.push(t2);
+    // without the peaks: those of the other phase would count against a candidate
+    let pool = distinct(res.into_iter().filter(|t| t.outside <= 0.2).map(|mut t| { t.score = t.cosine + t.pearson; t }).collect(), POOL);
+    if pool.is_empty() {
+        return Ok(None);
+    }
+    let b = smooth(&yq);
+    let mut left: Vec<(Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>)> = Vec::new(); // blurred root, its sums, slopes, their sums
+    for t in pool.iter().take(FIRST) {
+        let c = get(&t.lib, t.k)?;
+        let cs = smooth(&c);
+        let k = dot(&cs, &b) / dot(&cs, &cs).max(f64::MIN_POSITIVE);
+        for f in [1.0, 0.6] {
+            let v: Vec<f64> = yq.iter().zip(&c).map(|(p, q)| (p - f * k * q).max(0.0)).collect();
+            if min_max(&v).1 > 0.05 {
+                let q = root(&v);
+                let d = gradient(&q);
+                left.push((cum_sq(&q), cum_sq(&d), q, d));
+            }
+        }
+    }
+    let mut items: Vec<(String, String, usize)> = pool.iter().map(|t| (t.name.clone(), t.lib.clone(), t.k)).collect();
+    if !left.is_empty() {
+        let s2 = cum_sq(&yq);
+        let mut found: Vec<Vec<(f64, usize, usize)>> = vec![Vec::new(); left.len()];
+        for (li, lid) in libs.iter().enumerate() {
+            let Ok(l) = store.load(lid) else { continue };
+            if l.meta.kind != "spectra" || l.meta.technique != technique {
+                continue;
+            }
+            let Some(m) = &l.matrix else { continue };
+            for (k, e) in l.meta.entries.iter().enumerate() {
+                let lo = searchsorted(g, e.lo.unwrap_or(g[0])).clamp(i0, i1) - i0;
+                let hi = ((searchsorted(g, e.hi.unwrap_or(g[g.len() - 1])) + 1).clamp(i0, i1) - i0).max(lo);
+                if (s2[hi] - s2[lo]) / s2[n].max(f64::MIN_POSITIVE) < 0.8 {
+                    continue; // the phase has to cover the signal
+                }
+                let mf = root(&m.row(k)[i0..i1].iter().map(|&v| v as f64 / 255.0).collect::<Vec<_>>());
+                let (d, mm) = (gradient(&mf), dot(&mf, &mf));
+                for ((q2, d2, q, dq), f) in left.iter().zip(&mut found) {
+                    let v = dot(&mf, q) / (mm * (q2[hi] - q2[lo])).sqrt() + slopes(&d, dq, d2, lo, hi);
+                    if v.is_finite() && v > 0.0 {
+                        f.push((v, li, k));
+                    }
+                }
+            }
+        }
+        for mut f in found {
+            f.sort_by(|p, r| r.0.total_cmp(&p.0));
+            let mut seen = HashSet::new();
+            for (_, li, k) in f {
+                if seen.len() == SECOND {
+                    break;
+                }
+                let name = store.load(&libs[li])?.meta.entries[k].name.clone();
+                if seen.insert(name.to_lowercase()) {
+                    items.push((name, libs[li].clone(), k));
                 }
             }
         }
     }
-    let cols: Vec<Vec<f64>> = pool.iter().map(|t| col(store, t, range, blur)).collect::<Res<_>>()?;
-    let mut best: Option<(f64, usize, usize, [f64; 2], f64)> = None;
-    for i in 0..pool.len() {
-        for j in i + 1..pool.len() {
-            let (k, r) = nnls2(&cols[i], &cols[j], &b);
-            if k[0].min(k[1]) <= 0.0 {
+    let mut seen = HashSet::new();
+    items.retain(|t| seen.insert(t.clone()));
+    let c: Vec<Vec<f64>> = items.iter().map(|t| get(&t.1, t.2)).collect::<Res<_>>()?;
+    let cs: Vec<Vec<f64>> = c.iter().map(|v| smooth(v)).collect();
+    let qs = root(&yq);
+    let qd = gradient(&qs);
+    let (ns, nd) = (dot(&qs, &qs).sqrt(), dot(&qd, &qd).sqrt());
+    let score = |fit: &[f64]| -> f64 {
+        let f = root(fit);
+        let d = gradient(&f);
+        let v = (dot(&f, &qs) / (dot(&f, &f).sqrt() * ns) + dot(&d, &qd) / (dot(&d, &d).sqrt() * nd)) / 2.0;
+        if v.is_finite() { v } else { 0.0 }
+    };
+    let ss = dot(&b, &b).max(f64::MIN_POSITIVE);
+    let names: Vec<String> = items.iter().map(|t| t.0.to_lowercase()).collect();
+    let r: Vec<f64> = cs.iter().map(|v| dot(v, &b)).collect();
+    let mut pairs: Vec<(f64, usize, usize, f64, f64)> = Vec::new();
+    for i in 0..items.len() {
+        let gii = dot(&cs[i], &cs[i]);
+        for j in i + 1..items.len() {
+            let (gjj, gij) = (dot(&cs[j], &cs[j]), dot(&cs[i], &cs[j]));
+            let det = gii * gjj - gij * gij;
+            let (k1, k2) = ((r[i] * gjj - r[j] * gij) / det, (r[j] * gii - r[i] * gij) / det);
+            if det <= 1e-9 * gii * gjj || k1 <= 0.0 || k2 <= 0.0 || names[i] == names[j] {
                 continue;
             }
-            let fit: Vec<f64> = cols[i].iter().zip(&cols[j]).map(|(p, q)| k[0] * p + k[1] * q).collect();
-            let mut rp = rpk(&pool[i], k[0]);
-            rp.extend(rpk(&pool[j], k[1]));
-            let v = score(&fit, &rp);
-            if best.map_or(true, |m| v > m.0) {
-                best = Some((v, i, j, k, 1.0 - r * r / ss));
-            }
+            let fit: Vec<f64> = c[i].iter().zip(&c[j]).map(|(p, q)| k1 * p + k2 * q).collect();
+            pairs.push((score(&fit), i, j, k1, k2));
         }
     }
-    let Some((v, i, j, k, r2)) = best else { return Ok(None) };
-    // the peaks of each phase must be present in what the other phase leaves unexplained
-    let mut ev = f64::INFINITY;
-    for (a, o, ko) in [(i, j, k[1]), (j, i, k[0])] {
-        let left: Vec<f64> = b.iter().zip(&cols[o]).map(|(p, q)| (p - ko * q).max(0.0)).collect();
-        ev = ev.min(peak_score(&sample_peaks(gg, &left, 15), &rpk(&pool[a], 1.0), tol).0);
+    pairs.sort_by(|p, q| q.0.total_cmp(&p.0));
+    let mut seen = HashSet::new();
+    let mut best: Vec<Pair> = Vec::new();
+    for (v, i, j, k1, k2) in pairs {
+        let key = if names[i] < names[j] { (&names[i], &names[j]) } else { (&names[j], &names[i]) };
+        if best.len() == PAIRS {
+            break;
+        }
+        if seen.insert(key) {
+            let f = k1 / (k1 + k2);
+            best.push(Pair { score: 100.0 * v, r2: (k1 * r[i] + k2 * r[j]) / ss,
+                components: vec![Component { name: items[i].0.clone(), fraction: f }, Component { name: items[j].0.clone(), fraction: 1.0 - f }] });
+        }
     }
-    let s = k[0] + k[1];
-    let gain = (v - single) / 100.0;
-    Ok(Some(Mixture {
-        r2, single_r2, gain, second_peak: ev, likely: gain > 0.04 && k[0].min(k[1]) / s > 0.1 && ev >= 0.6,
-        components: vec![Component { name: pool[i].name.clone(), fraction: k[0] / s }, Component { name: pool[j].name.clone(), fraction: k[1] / s }],
-    }))
+    if best.is_empty() {
+        return Ok(None);
+    }
+    let top = best.remove(0);
+    let gain = top.score / 100.0 - c.iter().map(|v| score(v)).fold(0.0, f64::max);
+    let single_r2 = cs.iter().zip(&r).map(|(v, r)| r * r / dot(v, v).max(1e-12)).fold(0.0, f64::max) / ss;
+    let small = top.components[0].fraction.min(top.components[1].fraction);
+    // on 100 pure spectra from other laboratories a gain of 0.08 is exceeded by 10 %, by about 80 % of mixtures
+    Ok(Some(Mixture { score: top.score, r2: top.r2, single_r2, gain, likely: gain > 0.08 && small > 0.1, components: top.components, others: best }))
 }
 
 fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: &[f64], peaks: Option<&[[f64; 2]]>, wavelength: f64) -> Vec<Match> {
@@ -501,8 +552,9 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
     }
     if qr.auto_baseline && y.len() > 20 {
         // search copy only; the workspace spectrum is untouched
-        let b = if qr.technique == "raman" { background(&x, &y, 50.0) } else { asls(&y, 1e6, 0.01) };
-        y = y.iter().zip(&b).map(|(a, c)| a - c).collect();
+        // Raman: cut, not lifted by its deepest dip, which the square root would enlarge
+        let (b, floor) = if qr.technique == "raman" { (background(&x, &y, 50.0), 0.0) } else { (asls(&y, 1e6, 0.01), f64::NEG_INFINITY) };
+        y = y.iter().zip(&b).map(|(a, c)| (a - c).max(floor)).collect();
     }
     if qr.technique == "moss" {
         // transmission: absorption points down, the references point up
@@ -521,7 +573,7 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
     }
     let s = match_spectra(store, &x, &y, qr.technique, qr.libraries, qr.tolerance, qr.weights, qr.peaks)?;
     let mix = if qr.mixture && !s.out.is_empty() {
-        mixture(store, s.out.clone(), &s.g, s.range, &x, &y, qr.technique, qr.libraries, qr.tolerance, qr.weights)?
+        mixture(store, s.out.clone(), &s.g, s.range, &x, &y, qr.technique, qr.libraries, qr.tolerance)?
     } else {
         None
     };
@@ -546,16 +598,14 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
 mod tests {
     use super::*;
     #[test]
-    fn peak_score_and_nnls() {
+    fn peak_score_and_slopes() {
         let (s, pairs) = peak_score(&[[464.0, 1.0], [206.0, 0.3]], &[[466.0, 100.0], [128.0, 25.0]], 8.0);
         assert!((s - 2.0 * 0.8 * (1.0 / 1.3) / (0.8 + 1.0 / 1.3)).abs() < 1e-12);
         assert_eq!(pairs, vec![[464.0, 466.0]]);
-        let c1 = [1.0, 0.0, 1.0];
-        let c2 = [0.0, 1.0, 1.0];
-        let b = [2.0, 3.0, 5.0];
-        let (k, r) = nnls2(&c1, &c2, &b);
-        assert!((k[0] - 2.0).abs() < 1e-12 && (k[1] - 3.0).abs() < 1e-12 && r < 1e-12);
-        let (k, _) = nnls2(&c1, &c2, &[-1.0, 3.0, 2.0]);
-        assert_eq!(k[0], 0.0);
+        let y = [0.0, 1.0, 4.0, 1.0, 0.0, 2.0];
+        let d = gradient(&y);
+        assert_eq!(d, vec![1.0, 2.0, 0.0, -2.0, 0.5, 2.0]);
+        assert!((slopes(&d, &d, &cum_sq(&d), 0, 6) - 1.0).abs() < 1e-12); // a constant background changes nothing
+        assert!(slopes(&d, &d, &cum_sq(&d), 2, 3).is_nan());
     }
 }

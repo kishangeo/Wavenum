@@ -275,7 +275,7 @@ For the example, the rock Adirondack measured by the Spirit rover, this gives ol
 <h2 id="id">11. Mineral identification</h2>
 <ol>
   <li>Select the libraries to search (the mineral libraries are ticked by default; pigments, polymers, organics and other materials are not).</li>
-  <li>Adjust the score weights if needed: cosine similarity (overall shape), Pearson correlation and peak matching with a shift
+  <li>Adjust the score weights if needed: cosine similarity (overall shape), Pearson correlation (for Raman: correlation of the slopes, which ignores what is left of the background) and peak matching with a shift
   tolerance (default 8 cm⁻¹ for Raman and FTIR).</li>
   <li><b>FTIR: transmittance.</b> Libraries, peak fitting and H₂O need absorbance. When a spectrum looks like transmittance (bands point down), Wavenum says so and offers <span class="ui">Convert to absorbance</span>.</li>
   <li><b>FTIR: ATR or transmission.</b> The RRUFF infrared references are ATR spectra. Strong bands lie higher in transmission (KBr) spectra, e.g. calcite 1420 instead of 1394 cm⁻¹, so a KBr spectrum of calcite can match dolomite better. For transmission spectra also tick the Kimmel Center library, which has KBr spectra, and compare the weaker bands.</li>
@@ -286,9 +286,10 @@ For the example, the rock Adirondack measured by the Spirit rover, this gives ol
   <li><b>Mössbauer.</b> The search lists the Mars rocks and soils with the most similar spectrum and their published mineral shares.</li>
   <li>Click a match to show the mirror plot (sample above, reference below) and its source and citation.</li>
 </ol>
-<p><span class="ui">Mixture check</span> fits the spectrum as a non-negative combination of two candidate phases, taken from the best matches of the
-spectrum and of what each of the three best single phases leaves unexplained. It reports a possible mixture only when the pair scores
-clearly better than the best single phase and each phase has its own peaks in the spectrum; treat the two names as candidates to check.
+<p><span class="ui">Check for a mixture of two minerals</span> fits the spectrum as a sum of two candidate minerals, taken from the best matches of the
+spectrum and of what each of the eight best single minerals leaves unexplained. It reports a possible mixture only when the pair scores
+clearly better than the best single mineral, and lists up to four other pairs that fit. In tests with mixtures of two Raman spectra (30 to 70 % each), the first
+pair named both minerals in about 4 of 10 cases for spectra from other laboratories; for the 100 pure spectra tested, a mixture was reported in 8 %. Treat the names as candidates and check the bands of each.
 The fractions are spectral weights, not modal abundances. <span class="ui">Supported by several techniques</span> lists phases supported by spectra of more than one
 technique loaded for the same sample. <span class="ui">Browse library</span> finds a reference by mineral name, formula or sample (RRUFF number, meteorite, landing site) and overlays it.
 For XRD choose the X-ray tube (Cu, Co, Mo, Fe, Cr) so 2θ positions are converted correctly.</p>

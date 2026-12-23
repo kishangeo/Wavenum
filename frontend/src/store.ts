@@ -38,7 +38,8 @@ export type Match = {
   pairs: [number, number][]; ref_peaks: [number, number][]; ref: { x: number[]; y: number[] }
   outside?: number // part of the sample's signal beyond the ends of the reference, which was not compared
 }
-export type Mixture = { r2: number; single_r2: number; gain: number; likely: boolean; components: { name: string; fraction: number }[] }
+export type Pair = { score: number; r2: number; components: { name: string; fraction: number }[] }
+export type Mixture = Pair & { single_r2: number; gain: number; likely: boolean; others: Pair[] }
 
 // RRUFF glues the species suffix onto the name ("AllaniteCe"): show it the IMA way, "Allanite-(Ce)".
 const EL = 'He|Li|Be|Ne|Na|Mg|Al|Si|Cl|Ar|Ca|Sc|Ti|Cr|Mn|Fe|Co|Ni|Cu|Zn|Ga|Ge|As|Se|Br|Kr|Rb|Sr|Zr|Nb|Mo|Tc|Ru|Rh|Pd|Ag|Cd|In|Sn|Sb|Te|Xe|Cs|Ba|La|Ce|Pr|Nd|Pm|Sm|Eu|Gd|Tb|Dy|Ho|Er|Tm|Yb|Lu|Hf|Ta|Re|Os|Ir|Pt|Au|Hg|Tl|Pb|Bi|Po|At|Rn|Fr|Ra|Ac|Th|Pa|OH|H|B|C|N|O|F|P|S|K|V|Y|I|W|U'

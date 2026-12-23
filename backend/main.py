@@ -136,7 +136,7 @@ class MatchReq(BaseModel):
     technique: str
     libraries: list[str]
     tolerance: float = 8.0
-    weights: list[float] = [0.4, 0.2, 0.4]
+    weights: list[float] | None = None
     mixture: bool = False
     peaks: Optional[list[list[float]]] = None
     wavelength: float = matching.CU_KA
