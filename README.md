@@ -51,7 +51,7 @@ saved as a JSON preset and batch-applied to all spectra.
 **Peaks**
 - Automatic peak finding (prominence, height, distance) plus click-to-add/remove.
 - Gaussian, Lorentzian and Voigt fitting with components, residuals and a table of centre, height,
-  FWHM, area and R²; XRD d-spacings.
+  FWHM, area (with standard errors) and R²; XRD d-spacings; one CSV for all visible spectra.
 - **Monte Carlo deconvolution** (after SpecXY, Gies et al. 2024): the fit is repeated up to 1,000 times from
   random starting positions, widths and heights, with each peak limited to a maximum shift. It reports mean ± sd
   of position, FWHM, area and height over the runs within a chosen R² of the best, a histogram per peak and
