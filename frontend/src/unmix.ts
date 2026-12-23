@@ -36,10 +36,42 @@ export function overHull(x: ArrayLike<number>, y: ArrayLike<number>, reflectance
 /** Smooth background by asymmetrically reweighted penalised least squares (arPLS; Baek et al. 2015, Analyst 140, 250):
  *  it follows curved fluorescence but not bands narrower than about 6 x `len` (units of x). */
 export function background(x: ArrayLike<number>, y: ArrayLike<number>, len: number) {
-  // one pass is too stiff at the ends of a strongly curved background; two more on the remainder correct that
-  let rest = Float64Array.from(y)
+  // strong fluorescence first by a polynomial: the ends of a steep curve would otherwise pass for bands
+  const p = polynomial(y, Math.min(20, Math.floor(Math.abs(x[y.length - 1] - x[0]) / (3.2 * len))))
+  let rest = Float64Array.from(y, (v, i) => v - p[i])
+  // one pass is too stiff at the ends of a curved background; two more on the remainder correct that
   for (let pass = 0; pass < 3; pass++) { const z = smooth(x, rest, len); rest = rest.map((v, i) => v - z[i]) }
   return rest.map((v, i) => y[i] - v)
+}
+
+const bases = new Map<string, Float64Array[]>()
+/** Polynomial along the lower edge of y (equidistant points): least squares, points above it cut down to it, repeated. */
+function polynomial(y: ArrayLike<number>, degree: number) {
+  const n = y.length, m = Math.min(200, n), key = `${m} ${degree}`
+  let B = bases.get(key)
+  if (!B) {
+    B = []
+    for (let d = 0; d <= degree; d++) {
+      let v = Float64Array.from({ length: m }, (_, i) => ((2 * i) / (m - 1) - 1) ** d)
+      for (let r = 0; r < 2; r++) for (const b of B) { const c = dot(v, b); v = v.map((q, i) => q - c * b[i]) }
+      const size = Math.sqrt(dot(v, v))
+      B.push(v.map(q => q / size))
+    }
+    bases.set(key, B)
+  }
+  // on means of neighbouring points, for speed; between them in straight lines
+  const t = new Float64Array(m), w = new Float64Array(m), z = new Float64Array(m)
+  for (let i = 0; i < n; i++) { const b = Math.floor((i * m) / n); t[b] += y[i]; w[b]++ }
+  for (let i = 0; i < m; i++) t[i] /= w[i]
+  for (let it = 0; it < 30; it++) {
+    z.fill(0)
+    for (const b of B) { const c = dot(t, b); for (let i = 0; i < m; i++) z[i] += c * b[i] }
+    for (let i = 0; i < m; i++) t[i] = Math.min(t[i], z[i])
+  }
+  return Float64Array.from({ length: n }, (_, i) => {
+    const q = ((i + 0.5) * m) / n - 0.5, a = Math.max(0, Math.min(m - 2, Math.floor(q)))
+    return z[a] + (q - a) * (z[a + 1] - z[a])
+  })
 }
 function smooth(x: ArrayLike<number>, y: ArrayLike<number>, len: number) {
   const n = y.length, lam = (len / (Math.abs(x[n - 1] - x[0]) / (n - 1))) ** 4

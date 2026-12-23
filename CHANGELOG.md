@@ -14,6 +14,7 @@ Improved:
 - Peak fits start from three sets of widths and keep the best. In 730 simulated spectra with up to 8 overlapping peaks, the fit missed the best solution in 3 % of the cases instead of 16 %. Fits of such spectra can therefore differ from those of earlier versions.
 - On the website, peak fits are about 20 times faster.
 - Map classes use the whole spectrum unless a range is given. Before, they used the range x₁–x₂ of the band maps, which by default covers only a fifth of the spectrum.
+- Map classes of Raman maps follow the minerals also when there is fluorescence: the background is removed first. In simulated maps with fluorescence as strong as the bands, all pixels now get the right class instead of 39 %. Classes of Raman maps can therefore differ from those of earlier versions.
 
 Fixed:
 

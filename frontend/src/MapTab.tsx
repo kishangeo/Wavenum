@@ -324,6 +324,19 @@ export default function MapPanel() {
     const mask = ms.mask?.on ? ms.layers.find(l => l.id === ms.mask!.layer) : null
     return mask ? makeMask(mask.values, ms.mask!.lo, ms.mask!.hi) : null
   }
+  // height above the background under the bands (reflectance: band depth)
+  const flat = (x: ArrayLike<number>, y: Float32Array) => {
+    if (!(raman && curved)) return overHull(x, y, vnir)
+    const z = background(x, y, 50)
+    return z.map((v, i) => y[i] - v)
+  }
+  const progress = (what: string) => {
+    let t0 = performance.now()
+    return async (f: number) => {
+      if (performance.now() - t0 < 80) return
+      setBusy(`${what} ${Math.round(100 * f)} %`); await new Promise(q => setTimeout(q)); t0 = performance.now()
+    }
+  }
   const doUnmix = async () => {
     if (!m?.axis || !m.cube) return
     try {
@@ -336,17 +349,8 @@ export default function MapPanel() {
       if (x.length < 10) return st.fail('Unmixing needs at least 10 points in the range')
       const px: number[] = []
       for (let p = 0; p < m.nx * m.ny; p++) if ((!keep || keep[p]) && cube.subarray(p * s + i0, p * s + i1).every(Number.isFinite)) px.push(p)
-      let t0 = performance.now()
       setBusy('Unmixing…')
-      const r = await unmix(x, p => {
-        const y = cube.subarray(p * s + i0, p * s + i1)
-        if (!(raman && curved)) return overHull(x, y, vnir)
-        const z = background(x, y, 50)
-        return z.map((v, i) => y[i] - v)
-      }, px, m.nx * m.ny, k, async f => {
-        if (performance.now() - t0 < 80) return
-        setBusy(`Unmixing… ${Math.round(100 * f)} %`); await new Promise(q => setTimeout(q)); t0 = performance.now()
-      })
+      const r = await unmix(x, p => flat(x, cube.subarray(p * s + i0, p * s + i1)), px, m.nx * m.ny, k, progress('Unmixing…'))
       if (useMap.getState().map !== m) return
       const note = `non-negative matrix factorisation, ${k} components, ${axisPos(lo, hi - lo)}–${axisPos(hi, hi - lo)}`
       const add = [...r.share.map((v, i) => newLayer(`Component ${i + 1} of ${k} (%)`, v, `share of the signal; ${note}`)), newLayer(`Misfit of ${k} components (× noise)`, r.misfit, `near 1 where the components suffice; ${note}`)]
@@ -361,14 +365,16 @@ export default function MapPanel() {
       st.done(`${k} components added; their spectra are in the ${TECH[m.technique].label} workspace. ${bad ? `In ${bad} % of the pixels the misfit is over 1.5 × the noise${bad > 5 ? ': try more components' : ''}.` : 'They describe practically every pixel within the noise.'}${raman && broad.length ? ` Component ${broad.join(', ')} is very broad, so it is probably background${curved ? '' : ': try the curved background'}.` : ''}${empty ? ` ${empty} % of the pixels have no signal above the noise and stay empty.` : ''}${r.alike.map(([i, j]) => ` Components ${i + 1} and ${j + 1} have similar spectra: they may be one mineral, so also try fewer components.`).join('')}`)
     } catch (e) { st.fail(e) } finally { setBusy('') }
   }
-  const doClassify = () => {
+  const doClassify = async () => {
     if (!m?.axis) return
     try {
       const keep = kept()
       const a = from.trim() === '' ? m.axis[0] : decimal(from), b = to.trim() === '' ? m.axis[m.axis.length - 1] : decimal(to)
       const problem = metricProblem(m.axis, 'area', a, b)
       if (problem) return st.fail(problem)
-      const r = classify(m, k, a, b, keep)
+      setBusy('Classifying…')
+      const r = await classify(m, k, a, b, keep, raman ? flat : undefined, progress('Classifying…'))
+      if (useMap.getState().map !== m) return
       addLayer(newLayer(`Classes (k=${k})`, r.labels, `k-means on ${Math.min(a, b)}–${Math.max(a, b)}`))
       r.means.forEach((mean, i) => {
         if (!mean.n) return
@@ -376,7 +382,7 @@ export default function MapPanel() {
         st.patch(useStore.getState().activeId!, { color: CLASS_COLORS[i % CLASS_COLORS.length] }) // as on the map
       })
       st.done(`${k} classes added; their mean spectra are in the ${TECH[m.technique].label} workspace.`)
-    } catch (e) { st.fail(e) }
+    } catch (e) { st.fail(e) } finally { setBusy('') }
   }
   const setMask = (p: Partial<NonNullable<MapState['mask']>>) => {
     const cur = ms.mask ?? (() => { const l = ms.layers[0]; const [lo, hi] = rangeOf(l.values, false); return { layer: l.id, lo, hi, on: false } })()
@@ -494,9 +500,9 @@ export default function MapPanel() {
           <div className="label">Classes and components</div>
           <label className="flex items-center justify-between gap-2">Number<NumField min={2} max={10} className="field !w-16" value={k} onValue={v => setK(Math.max(2, Math.min(10, v || 2)))} /></label>
           <div className="flex gap-1">{field('From', from, setFrom, 'start')}{field('to', to, setTo, 'end')}</div>
-          <button className="btn w-full" onClick={doClassify}>Classify pixels</button>
-          <p className="text-[11px] text-slate-500">Groups pixels by spectral shape (area-normalised); each class mean goes to the workspace for identification.</p>
-          {raman && <label className="flex items-center justify-between gap-2">Background for unmixing
+          <button className="btn w-full" disabled={!!busy} onClick={doClassify}>Classify pixels</button>
+          <p className="text-[11px] text-slate-500">Groups pixels by spectral shape ; each class mean goes to the workspace for identification.</p>
+          {raman && <label className="flex items-center justify-between gap-2">Background
             <select className="field !w-40" value={curved ? 'curved' : 'straight'} onChange={e => setCurved(e.target.value === 'curved')} title="Curved removes fluorescence, but also part of bands wider than about 100 cm⁻¹, such as the carbon D band">
               <option value="curved">Curved (fluorescence)</option><option value="straight">Straight lines</option></select></label>}
           <button className="btn w-full" disabled={!!busy} onClick={doUnmix}>{busy.startsWith('Unmix') ? busy : 'Unmix into components'}</button>

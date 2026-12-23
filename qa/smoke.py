@@ -126,6 +126,7 @@ try:
         ('excel', 'await click("Raman"); await pick("multi_minerals_raman.xlsx"); return card(/choose columns/)', 'choose columns'),
         ('map', 'await pick("map:raman_map_quartz_calcite.txt"); return [...document.querySelectorAll("p")].find(p => /pixels/.test(p.textContent)).textContent', '40 × 30'),
         ('unmix', 'await click("Unmix into"); await until(() => /components added/.test(document.body.innerText)); return document.body.innerText.match(/.*components added.*/)[0]', '3 components added'),
+        ('classes', 'await click("Classify pixels"); await until(() => /classes added/.test(document.body.innerText)); return document.body.innerText.match(/.*classes added.*/)[0]', 'classes added'),
         ('png', 'return digitize("hematite_raman_figure.png")', 'band at 29'),  # hematite 292 cm-1
         ('pdf', 'return digitize("hematite_raman_figure.pdf")', 'band at 29'),
         ('pdf labels', 'await click("XRD"); await click("Preprocess"); return pdfText()', '2|q| '),  # 2 theta: q in the Symbol font

@@ -403,20 +403,27 @@ export function profile(m: SpecMap, v: Float32Array, xa: number, ya: number, xb:
 
 /** k-means classes of the spectra (SpecXY ClassificationModule), on area-normalised spectra
  *  restricted to [x1, x2] and binned to at most 128 values. Masked-out pixels get NaN. */
-export function classify(m: SpecMap, k: number, x1: number, x2: number, mask: Uint8Array | null): { labels: Float32Array; means: { x: number[]; y: number[]; n: number }[] } {
+/** `flat` removes the background of one spectrum; without it, only its lowest value is subtracted. */
+export async function classify(m: SpecMap, k: number, x1: number, x2: number, mask: Uint8Array | null, flat?: (x: Float64Array, y: Float32Array) => Float64Array, tick: (done: number) => Promise<void> = async () => {}): Promise<{ labels: Float32Array; means: { x: number[]; y: number[]; n: number }[] }> {
   const a = m.axis!, c = m.cube!, s = a.length, n = npix(m)
   const i0 = idx(a, Math.min(x1, x2)), i1 = Math.max(i0 + 2, idx(a, Math.max(x1, x2)))
   const bins = Math.min(128, i1 - i0), per = (i1 - i0) / bins
   const use: number[] = []
   for (let p = 0; p < n; p++) if (!Number.isNaN(c[p * s]) && Number.isFinite(c[p * s + i0]) && Number.isFinite(c[p * s + i1]) && (!mask || mask[p])) use.push(p)
   if (use.length < k) throw new Error('Fewer usable pixels than classes')
-  const feat = use.map(p => {
-    const f = new Float64Array(bins)
+  const ax = a.slice(i0, i1), shape = (p: number) => {
+    const f = new Float64Array(bins), y = flat ? flat(ax, c.subarray(p * s + i0, p * s + i1)) : c.subarray(p * s + i0, p * s + i1)
     for (let b = 0; b < bins; b++) {
       const from = i0 + Math.floor(b * per), to = Math.max(from + 1, i0 + Math.floor((b + 1) * per))
       let v = 0
-      for (let j = from; j < to; j++) v += c[p * s + j]
+      for (let j = from; j < to; j++) v += y[j - i0]
       f[b] = v / (to - from)
+    }
+    if (flat) {
+      // same length for every spectrum, but pixels of mere noise stay short and so form a class of their own
+      const step = Array.from(f.subarray(1), (v, b) => Math.abs(v - f[b])).sort((p, q) => p - q), noise = step[step.length >> 1] / 0.954
+      const size = Math.sqrt(f.reduce((t, v) => t + v * v, 9 * bins * noise ** 2))
+      return size > 0 ? f.map(v => v / size) : f
     }
     let lo = Infinity
     for (const v of f) lo = Math.min(lo, v)
@@ -424,7 +431,8 @@ export function classify(m: SpecMap, k: number, x1: number, x2: number, mask: Ui
     for (let b = 0; b < bins; b++) { f[b] -= lo; area += f[b] }
     if (area > 0) for (let b = 0; b < bins; b++) f[b] /= area
     return f
-  })
+  }, feat: Float64Array[] = []
+  for (const p of use) { feat.push(shape(p)); if (feat.length % 100 === 0) await tick(feat.length / use.length) }
   const d2 = (u: Float64Array, v: Float64Array) => { let t = 0; for (let i = 0; i < u.length; i++) t += (u[i] - v[i]) ** 2; return t }
   // k-means++ seeding with a fixed pseudo-random sequence, so results are repeatable
   let seed = 12345
