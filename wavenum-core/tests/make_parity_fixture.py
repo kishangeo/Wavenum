@@ -104,6 +104,9 @@ fo = lor(g, 824, 85, 10) + lor(g, 856, 100, 10) + lor(g, 920, 15, 10) + lor(g, 9
 queries = {
     'quartz': dict(x=g, y=qz + 0.5 * noise(len(g), 3), technique='raman', mixture=True),
     'fo_cal': dict(x=g, y=fo + 0.7 * cc + 0.5 * noise(len(g), 4), technique='raman', mixture=True),
+    'three': dict(x=g, y=qz + 0.7 * cc + 0.6 * fo + 0.5 * noise(len(g), 7), technique='raman', mixture=True),
+    'moved': dict(x=g + 6, y=qz + 0.5 * noise(len(g), 8), technique='raman'),
+    'elements': dict(x=g, y=fo + 0.7 * cc + 0.5 * noise(len(g), 4), technique='raman', mixture=True, elements=['Ca', 'Mg', 'Si', 'Fe']),
     'quartz_peaks': dict(x=g, y=qz + 0.5 * noise(len(g), 3), technique='raman', weights=[0.0, 0.0, 1.0]),
     'quartz_bg': dict(x=g, y=qz + 200 + 0.1 * g + 0.5 * noise(len(g), 5), technique='raman', auto_baseline=True),
     'quartz_fluorescent': dict(x=g, y=qz + 30 * np.max(qz) * np.exp(-((g - 900) / 700) ** 2) + 0.5 * noise(len(g), 6), technique='raman', auto_baseline=True),
@@ -129,12 +132,13 @@ for k, e in enumerate(meta['entries']):
 mres = {}
 for name, qd in queries.items():
     kw = dict(tol=qd.get('tolerance', 8.0), mixture=qd.get('mixture', False), auto_baseline=qd.get('auto_baseline', False),
-              weights=qd.get('weights', [0.4, 0.2, 0.4]))
+              weights=qd.get('weights', [0.4, 0.2, 0.4]), elements=qd.get('elements'))
     r = matching.match(qd['x'], qd['y'], qd['technique'], libs, **kw)
     mres[name] = dict(
         query=dict(x=np.asarray(qd['x']).tolist(), y=np.asarray(qd['y']).tolist(), technique=qd['technique'], **kw),
         top=[dict(name=t['name'], score=t['score']) for t in r['matches'][:5]],
         mixture=None if r['mixture'] is None else dict(names=[c['name'] for c in r['mixture']['components']],
+                                                       alternatives=[c['alternatives'] for c in r['mixture']['components']],
                                                        likely=r['mixture']['likely']))
 out['match'] = mres
 out['libraries'] = libs

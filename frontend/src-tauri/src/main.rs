@@ -337,6 +337,7 @@ struct MatchReq {
     n: usize,
     #[serde(default)]
     auto_baseline: bool,
+    elements: Option<Vec<String>>,
 }
 fn d_tol() -> f64 {
     8.0
@@ -356,7 +357,7 @@ async fn match_spectrum(state: State<'_, AppState>, req: MatchReq) -> Out<matchi
     matching::run(&state.store, &matching::Query {
         x: &req.x, y: &req.y, technique: &req.technique, libraries: &req.libraries, tolerance: req.tolerance,
         weights: &req.weights, mixture: req.mixture, peaks: req.peaks.as_deref(), wavelength: req.wavelength,
-        n: req.n, auto_baseline: req.auto_baseline,
+        n: req.n, auto_baseline: req.auto_baseline, elements: req.elements.as_deref().unwrap_or(&[]),
     })
 }
 

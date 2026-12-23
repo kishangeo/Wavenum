@@ -137,6 +137,7 @@ class MatchReq(BaseModel):
     libraries: list[str]
     tolerance: float = 8.0
     weights: list[float] | None = None
+    elements: list[str] | None = None
     mixture: bool = False
     peaks: Optional[list[list[float]]] = None
     wavelength: float = matching.CU_KA
@@ -147,7 +148,7 @@ class MatchReq(BaseModel):
 @app.post('/api/match')
 def match(r: MatchReq):
     return _guard(matching.match, r.x, r.y, r.technique, r.libraries, r.tolerance, r.weights, r.mixture,
-                  r.peaks, r.wavelength, r.n, r.auto_baseline)
+                  r.peaks, r.wavelength, r.n, r.auto_baseline, r.elements)
 
 
 @app.get('/api/libraries/search')

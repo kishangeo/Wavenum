@@ -138,10 +138,11 @@ fn library_matching() {
         }
         let (x, y) = (vecf(&q["x"]), vecf(&q["y"]));
         let w = vecf(&q["weights"]);
+        let elements: Vec<String> = q["elements"].as_array().map_or(Vec::new(), |a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect());
         let r = matching::run(&s, &matching::Query {
             x: &x, y: &y, technique: q["technique"].as_str().unwrap(), libraries: &libs, tolerance: q["tol"].as_f64().unwrap(),
             weights: &w, mixture: q["mixture"].as_bool().unwrap(), peaks: None, wavelength: matching::CU_KA, n: 10,
-            auto_baseline: q["auto_baseline"].as_bool().unwrap(),
+            auto_baseline: q["auto_baseline"].as_bool().unwrap(), elements: &elements,
         }).unwrap();
         let want = case["top"].as_array().unwrap();
         let got: Vec<(&str, f64)> = r.matches.iter().take(5).map(|m| (m.name.as_str(), m.score)).collect();

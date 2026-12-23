@@ -36,13 +36,15 @@ export type Match = {
   name: string; formula: string; system: string; info: string; library: string
   score: number; cosine: number; pearson: number; peak: number
   pairs: [number, number][]; ref_peaks: [number, number][]; ref: { x: number[]; y: number[] }
+  shift?: number // cm-1 by which the bands of the sample lie above those of the reference
   outside?: number // part of the sample's signal beyond the ends of the reference, which was not compared
 }
-export type Pair = { score: number; r2: number; components: { name: string; fraction: number }[] }
-export type Mixture = Pair & { single_r2: number; gain: number; likely: boolean; others: Pair[] }
+export type Combination = { score: number; r2: number; components: { name: string; fraction: number; alternatives?: string[] }[] }
+export type Mixture = Combination & { single_r2: number; gain: number; likely: boolean; others: Combination[] }
 
 // RRUFF glues the species suffix onto the name ("AllaniteCe"): show it the IMA way, "Allanite-(Ce)".
 const EL = 'He|Li|Be|Ne|Na|Mg|Al|Si|Cl|Ar|Ca|Sc|Ti|Cr|Mn|Fe|Co|Ni|Cu|Zn|Ga|Ge|As|Se|Br|Kr|Rb|Sr|Zr|Nb|Mo|Tc|Ru|Rh|Pd|Ag|Cd|In|Sn|Sb|Te|Xe|Cs|Ba|La|Ce|Pr|Nd|Pm|Sm|Eu|Gd|Tb|Dy|Ho|Er|Tm|Yb|Lu|Hf|Ta|Re|Os|Ir|Pt|Au|Hg|Tl|Pb|Bi|Po|At|Rn|Fr|Ra|Ac|Th|Pa|OH|H|B|C|N|O|F|P|S|K|V|Y|I|W|U'
+export const isElement = (s: string) => new RegExp(`^(?:${EL})$`).test(s)
 const SUFFIX = new RegExp(`^([A-Z][a-z]{3,})((?:${EL})+)$`)
 // a clickable row that the keyboard can reach too (Tab, then Enter or Space)
 export const pressable = (fn: () => void) => ({

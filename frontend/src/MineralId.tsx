@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { XIcon } from './icons'
 import { NumField } from './NumField'
 import { TransmittanceHint } from './Preprocess'
-import { TECH, TUBES, api, appConfig, inTauri, dataOf, reflectanceOf, download, useActive, useStore, niceNames, pressable, type Lib, type Match, type Mixture, type Technique } from './store'
+import { TECH, TUBES, api, appConfig, inTauri, dataOf, reflectanceOf, download, useActive, useStore, niceNames, isElement, pressable, type Lib, type Match, type Mixture, type Technique } from './store'
 declare const __APP_VERSION__: string
 
 type Hit = { lib: string; k: number; name: string; formula: string; system: string; info: string; library: string }
@@ -43,7 +43,7 @@ function BuildLibraries({ onDone }: { onDone: () => void }) {
 // the tab unmounts when another tab is picked; keep the list so coming back shows it at once
 let libCache: Lib[] | null = null
 // matching settings outlive the tab too, so the results on screen keep matching the settings shown
-const keep = { off: new Set<string>(), seen: new Set<string>(), tol: {} as Partial<Record<Technique, number>>, w: {} as Partial<Record<Technique, number[]>>, mixture: false, autoBase: true, usePeaks: false, ran: '' }
+const keep = { off: new Set<string>(), seen: new Set<string>(), tol: {} as Partial<Record<Technique, number>>, w: {} as Partial<Record<Technique, number[]>>, mixture: false, elements: '', autoBase: true, usePeaks: false, ran: '' }
 // non-mineral reference sets: off until chosen, and their matches carry a tag
 const OTHER: Record<string, string> = {
   chsos_raman_pigments: 'pigment', ucl_raman_pigments: 'pigment', archaeometrielabor: 'artwork material',
@@ -84,9 +84,12 @@ export default function MineralId() {
   const [mixture, setMixture] = useState(keep.mixture)
   const [autoBase, setAutoBase] = useState(keep.autoBase)
   const [usePeaks, setUsePeaks] = useState(keep.usePeaks)
+  const [elText, setElText] = useState(keep.elements)
+  const elWords = elText.split(/[^A-Za-z]+/).filter(Boolean).map(e => e[0].toUpperCase() + e.slice(1).toLowerCase())
+  const elWrong = elWords.filter(e => !isElement(e))
   const wl = st.wl, setWl = (wl: number) => st.set({ wl })
-  useEffect(() => { Object.assign(keep, { off, w: ws, mixture, autoBase, usePeaks }) }, [off, ws, mixture, autoBase, usePeaks])
-  const settings = JSON.stringify([st.technique, tol, w, [...off].sort(), mixture, autoBase, usePeaks, wl])
+  useEffect(() => { Object.assign(keep, { off, w: ws, mixture, autoBase, usePeaks, elements: elText }) }, [off, ws, mixture, autoBase, usePeaks, elText])
+  const settings = JSON.stringify([st.technique, tol, w, [...off].sort(), mixture, autoBase, usePeaks, wl, elWords.join()])
   const [folder, setFolder] = useState('')
   const [busy, setBusy] = useState('')
   const [q, setQ] = useState('')
@@ -137,7 +140,7 @@ export default function MineralId() {
 
   const body = (t: Technique, d: { x: number[]; y: number[] }, extra: object) => ({
     x: d.x, y: d.y, technique: t, libraries: (libs ?? []).filter(l => l.technique === t && !off.has(l.id)).map(l => l.id),
-    tolerance: t === st.technique ? tol : TECH[t].tol, weights: wOf(t), wavelength: wl, ...extra,
+    tolerance: t === st.technique ? tol : TECH[t].tol, weights: wOf(t), wavelength: wl, elements: t === 'vnir' || t === 'moss' ? null : elWords, ...extra,
   })
   const search = async () => {
     if (!a) return
@@ -148,7 +151,7 @@ export default function MineralId() {
         peaks: usePeaks && a.peaks.length ? a.peaks.map(p => [p.x, p.y]) : null,
       }))
       keep.ran = settings
-      st.set({ matchOf: { id: a.id, proc: a.proc }, sample: r.sample, matches: niceNames(r.matches), mixture: r.mixture && { ...r.mixture, components: niceNames(r.mixture.components), others: r.mixture.others.map(p => ({ ...p, components: niceNames(p.components) })) }, selMatch: r.matches.length ? 0 : null })
+      st.set({ matchOf: { id: a.id, proc: a.proc }, sample: r.sample, matches: niceNames(r.matches), mixture: r.mixture && { ...r.mixture, components: niceNames(r.mixture.components.map(c => ({ ...c, alternatives: niceNames((c.alternatives ?? []).map(name => ({ name }))).map(a => a.name) }))), others: r.mixture.others.map(p => ({ ...p, components: niceNames(p.components) })) }, selMatch: r.matches.length ? 0 : null })
       requestAnimationFrame(() => document.getElementById('mi-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     } catch (e) { st.fail(e) } finally { setBusy('') }
   }
@@ -241,14 +244,18 @@ export default function MineralId() {
           Auto-baseline for the search {corrected && <span className="text-slate-500">(already corrected)</span>}
         </label>}
         {vnir && <p className="text-[11px] text-slate-500">Reflectance is compared as band depths after continuum removal, so brightness and slope do not count. Minerals without bands here (quartz, feldspar, opaque phases) are found poorly. For a rock or meteorite, tick the meteorite library above and untick the minerals.</p>}
-        {st.technique !== 'xrd' && !vnir && !moss && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Check for a mixture of two minerals</label>}
+        {st.technique !== 'xrd' && !vnir && !moss && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Look for a mixture (up to 4 minerals)</label>}
+        {!vnir && !moss && <label className="flex items-center justify-between gap-2 text-xs" title="From EDS or EPMA, for example. Only references made of these elements are compared; H, He, Li, Be, B, C, N, O and F are always allowed, and references without a formula stay in">Elements in the sample
+          <input className="field !w-40" value={elText} onChange={e => setElText(e.target.value)} placeholder="any, or e.g. Mg Fe Si" aria-invalid={elWrong.length > 0} />
+        </label>}
+        {!vnir && !moss && elWrong.length > 0 && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Not an element symbol: {elWrong.join(', ')}</p>}
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={usePeaks} onChange={e => setUsePeaks(e.target.checked)} /> Use my Peak Analyzer peaks ({a?.peaks.length ?? 0})</label>
         {st.technique === 'ftir' && mine.some(l => l.id === 'rruff_ftir') && <p className="text-[11px] text-slate-500">The RRUFF infrared references are ATR spectra. In transmission (KBr) spectra strong bands lie higher, e.g. calcite 1420 instead of 1394 cm⁻¹{mine.some(l => l.id === 'kimmel_ftir') ? '; for those also tick the Kimmel Center library, which has KBr spectra.' : '.'}</p>}
         {mine.length > 0 && !picked && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Tick at least one library to search.</p>}
         {!w.some(x => x > 0) && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Set at least one weight above 0.</p>}
         {!tolOk && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Peak tolerance must be between {tolMin} and {tolMax} {tech.unit}.</p>}
         <TransmittanceHint />
-        <button className="btn btn-primary mt-2 w-full" disabled={!a || !!busy || !picked || !tolOk || !w.some(x => x > 0)} onClick={search}>{busy || 'Identify'}</button>
+        <button className="btn btn-primary mt-2 w-full" disabled={!a || !!busy || !picked || !tolOk || !w.some(x => x > 0) || (!vnir && !moss && elWrong.length > 0)} onClick={search}>{busy || 'Identify'}</button>
         {!a && <p className="text-center text-[11px] text-slate-500">Load a spectrum first: drop a file or open an example in the Data panel.</p>}
         {techsWithData.length > 1 && (
           <button className="btn w-full" disabled={!!busy} onClick={crossId} title="Matches one spectrum per technique and keeps phases found by more than one">
@@ -295,15 +302,18 @@ export default function MineralId() {
       )}
 
       {own && st.mixture && (
-        <div className={`card text-xs ${st.mixture.likely ? '!border-amber-500' : ''}`}>
-          <div className="label">{st.mixture.likely ? 'Possible mixture' : 'Mixture check: one mineral fits about as well'}</div>
-          {st.mixture.components.map(c => <div key={c.name} className="flex justify-between"><span>{c.name}</span><span className="tabular-nums">{(c.fraction * 100).toFixed(0)}%</span></div>)}
+        <div id="mi-mixture" className={`card text-xs ${st.mixture.likely ? '!border-amber-500' : ''}`}>
+          <div className="label">{st.mixture.likely ? `Possible mixture of ${st.mixture.components.length} minerals` : 'Mixture search: one mineral fits about as well'}</div>
+          {st.mixture.components.map(c => <div key={c.name}>
+            <div className="flex justify-between"><span>{c.name}</span><span className="tabular-nums">{(c.fraction * 100).toFixed(0)}%</span></div>
+            {st.mixture!.likely && !!c.alternatives?.length && <div className="ml-3 text-slate-500">or {c.alternatives.join(', ')}</div>}
+          </div>)}
           <div className="text-slate-500">R² {st.mixture.r2.toFixed(3)} vs {st.mixture.single_r2.toFixed(3)} for the best single phase. Fractions are spectral weights, not modal abundances.</div>
-          {st.mixture.others.length > 0 && <details open={st.mixture.likely} className="mt-1">
-            <summary className="cursor-pointer text-slate-500">Other pairs that fit</summary>
+          {st.mixture.others.length > 0 && <details className="mt-1">
+            <summary className="cursor-pointer text-slate-500">Other combinations that fit</summary>
             {st.mixture.others.map(p => <div key={p.components.map(c => c.name).join()} className="flex justify-between gap-2"><span>{p.components.map(c => `${c.name} ${(c.fraction * 100).toFixed(0)}%`).join(' + ')}</span><span className="tabular-nums text-slate-500">{p.score.toFixed(1)}%</span></div>)}
           </details>}
-          {st.mixture.likely && <p className="text-slate-500">Match of the pair shown first: {st.mixture.score.toFixed(1)}%. In tests with mixtures of two minerals, both were named by the first pair in about 4 of 10 cases and by one of the five pairs in about 6 of 10; at least one was right in 9 of 10. Check the bands of each.</p>}
+          {st.mixture.likely && <p className="text-slate-500">Match of this combination: {st.mixture.score.toFixed(1)}%. In tests with one to four minerals, about 6 to 7 of 10 minerals named were present. Check the bands of each; entering the elements of the sample makes the result more reliable.</p>}
         </div>
       )}
 
@@ -321,7 +331,7 @@ export default function MineralId() {
           Match score: how closely the spectrum resembles each reference, not a probability. It combines cos (cosine similarity), r ({st.technique === 'raman' ? 'correlation of the slopes' : 'Pearson correlation'}) and peaks (share of peaks matched).
           {(keep.ran && keep.ran !== settings || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}
           {st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
-          {weak && <p className="text-amber-700 dark:text-amber-400">Weak match: in tests, a best score under {weakBelow} % was the right mineral only about 1 time in 5. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture or need a better baseline'}.</p>}
+          {weak && <p className="text-amber-700 dark:text-amber-400">Weak match: in tests, a best score under {weakBelow} % was the right mineral only about 1 time in 5. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture (tick the mixture search above) or need a better baseline'}.</p>}
           {(st.matches[st.selMatch ?? 0]?.outside ?? 0) > 0.2 && <p className="text-amber-700 dark:text-amber-400">{st.matches[st.selMatch ?? 0].name}: this reference covers only {st.matches[st.selMatch ?? 0].ref.x[0]}–{st.matches[st.selMatch ?? 0].ref.x.at(-1)} cm⁻¹, so bands of your spectrum beyond that were not compared. Check them against the other candidates.</p>}
           {st.matches.filter(m => m.score >= 99.95).length > 2 && <p className="text-amber-700 dark:text-amber-400">Several candidates tie at 100%: lower the peak tolerance or give cosine or Pearson some weight.</p>}
         </div>
@@ -336,7 +346,7 @@ export default function MineralId() {
                 <span className="tabular-nums font-semibold text-teal-600 dark:text-teal-400" title="Match score">{m.score.toFixed(1)}%</span>
               </div>
               <div className="ml-6 break-words text-slate-500">{[m.formula, m.system].filter(Boolean).join(' · ') || '—'}</div>
-              <div className="ml-6 break-words text-[11px] text-slate-500">cos {m.cosine.toFixed(2)} · r {m.pearson.toFixed(2)} · peaks {(m.peak * 100).toFixed(0)}% · {m.library} {m.info}</div>
+              <div className="ml-6 break-words text-[11px] text-slate-500">cos {m.cosine.toFixed(2)} · r {m.pearson.toFixed(2)} · peaks {(m.peak * 100).toFixed(0)}%{m.shift ? ` · bands ${m.shift > 0 ? '+' : '−'}${Math.abs(m.shift)} cm⁻¹ from the reference` : ''} · {m.library} {m.info}</div>
               {i === 0 && close && <div className="ml-6 text-[11px] text-amber-700 dark:text-amber-400">Close call:{' '}
                 <button type="button" className="font-medium underline" onClick={e => { e.stopPropagation(); st.set({ selMatch: st.matches.indexOf(close) }) }}>{close.name}</button>{' '}
                 scores within {(m.score - close.score).toFixed(1)} points. Select it to see its mirror plot and compare the main bands.

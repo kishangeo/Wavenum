@@ -2,6 +2,8 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 """
+import re
+
 import numpy as np
 from pybaselines import Baseline
 from scipy.ndimage import uniform_filter1d
@@ -13,8 +15,46 @@ from processing import background
 # Wavelength the XRD library was computed at: pymatgen's 'CuKa', the weighted K-alpha average.
 CU_KA = 1.54184
 PREFILTER = 300  # ponytail: peak scoring only for the best N by first-pass score; raise if recall matters
-# mixture check: phases of the sample, phases of each residual, phases subtracted, pairs reported
-POOL, SECOND, FIRST, PAIRS = 30, 8, 8, 5
+# mixture search: most phases, phases of the sample, phases of each residual, combinations taken further and
+# subtracted at each step, combinations reported
+MOST, POOL, SECOND, BEAM, FIRST, REPORT = 4, 30, 8, 20, 8, 5
+SHIFT_COST = 0.005  # per cm-1 a reference is moved to fit the calibration of the sample
+ELEMENTS = set("""H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr
+Nb Mo Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Th U""".split())
+LIGHT = set('H He Li Be B C N O F'.split())  # hardly seen by EDS: never used to exclude a phase
+
+
+def elements_of(formula):
+    """Elements of a formula, without light ones and traces (fewer than 0.15 atoms)."""
+    return {e for e, n in re.findall(r'([A-Z][a-z]?)(\d*\.?\d*)', formula or '')
+            if e in ELEMENTS - LIGHT and (n in ('', '.') or float(n) >= 0.15)}
+
+
+def _allowed(entries, elements):
+    """Which entries consist of the given elements only; entries without a formula stay."""
+    if not elements:
+        return np.ones(len(entries), bool)
+    known = set(elements)
+    return np.array([elements_of(e['formula']) <= known for e in entries], bool)
+
+
+def _shifts(tol, technique):
+    """Grid steps by which a reference may move to meet the calibration of the sample."""
+    n = min(round(tol / L.GRIDS[technique][2]) // 2, 4) if technique in ('raman', 'ftir') else 0
+    return 2 * np.arange(-n, n + 1)
+
+
+def _shift(v, s):
+    """Rows moved by s points; what comes in from the side is 0."""
+    out = np.zeros_like(v)
+    if s > 0:
+        out[..., s:] = v[..., :-s]
+    elif s < 0:
+        out[..., :s] = v[..., -s:]
+    else:
+        out[...] = v
+    return out
+
 
 
 def peak_score(sample, ref, tol):
@@ -43,7 +83,7 @@ def _combine(cos, pear, peak, w):
     return 100 * (w[0] * cos + w[1] * max(pear, 0) + w[2] * peak) / tot
 
 
-def _match_spectra(x, y, technique, lib_ids, tol, w, peaks):
+def _match_spectra(x, y, technique, lib_ids, tol, w, peaks, elements=None):
     g = L.grid(technique)
     r = L.to_grid(x, y, technique)
     if r is None:
@@ -58,7 +98,12 @@ def _match_spectra(x, y, technique, lib_ids, tol, w, peaks):
     raman = technique == 'raman'
     q = np.sqrt(q) if raman else q.copy()  # square root: weak bands count too, one strong band does not decide alone
     q[i0:i1] = uniform_filter1d(q[i0:i1], blur, mode='nearest')
-    dq = np.gradient(q[i0:i1])
+    # Raman: the sample moved against the references, as one column per shift
+    sh = _shifts(tol, technique) if raman else np.zeros(1, int)
+    qs = np.stack([_shift(q[i0:i1], -k) for k in sh], 1)
+    dq = np.gradient(qs, axis=0)
+    c3 = np.concatenate([np.zeros((1, len(sh))), np.cumsum(qs.astype(float) ** 2, 0)])
+    cost = SHIFT_COST * np.abs(sh) * L.GRIDS[technique][2]
     c1, c2 = np.concatenate([[0], np.cumsum(q)]), np.concatenate([[0], np.cumsum(q * q)])
     cands = []
     libs = {lid: L.load(lid) for lid in lib_ids}  # once: L.load checks the file on disk at every call
@@ -82,18 +127,25 @@ def _match_spectra(x, y, technique, lib_ids, tol, w, peaks):
             Mf[part] *= (j >= a[part, None]) & (j < b[part, None])
         sm, smm, smq = Mf.sum(1, dtype=np.float64), np.einsum('ij,ij->i', Mf, Mf, dtype=np.float64), Mf @ q[i0:i1]
         with np.errstate(divide='ignore', invalid='ignore'):
-            cos = smq / np.sqrt(smm * sqq)
-            pear = _slopes(Mf, dq[:, None], a - i0, b - i0)[:, 0] if raman else \
-                (n * smq - sm * sq) / np.sqrt((n * smm - sm ** 2) * (n * sqq - sq ** 2))
+            if raman:
+                a2 = np.clip(a - i0, 0, i1 - i0)
+                b2 = np.clip(b - i0, a2, i1 - i0)
+                cs, ps = (Mf @ qs) / np.sqrt(smm[:, None] * (c3[b2] - c3[a2])), _slopes(Mf, dq, a2, b2)
+                best = np.nan_to_num(cs + ps - 2 * cost, nan=-9).argmax(1)
+                r = np.arange(len(Mf))
+                cos, pear, moved = cs[r, best] - cost[best], ps[r, best] - cost[best], sh[best]
+            else:
+                cos, moved = smq / np.sqrt(smm * sqq), np.zeros(len(Mf), int)
+                pear = (n * smq - sm * sq) / np.sqrt((n * smm - sm ** 2) * (n * sqq - sq ** 2))
         # a very wide blur flattens rows and the Pearson denominator cancels: keep both in [-1, 1]
         cos, pear = np.clip(cos, -1, 1), np.clip(pear, -1, 1)
-        ok = (n >= max(100, 0.25 * (i1 - i0))) & np.isfinite(cos) & np.isfinite(pear)
+        ok = (n >= max(100, 0.25 * (i1 - i0))) & np.isfinite(cos) & np.isfinite(pear) & _allowed(ent, elements)
         for k in np.flatnonzero(ok):
-            cands.append((float(cos[k]), float(pear[k]), lid, int(k)))
+            cands.append((float(cos[k]), float(pear[k]), lid, int(k), int(moved[k])))
     cands.sort(key=lambda c: -(w[0] * c[0] + w[1] * max(c[1], 0)))
     out = []
     # with no weight on the correlations there is no first-pass ranking: score the peaks of every candidate
-    for cos, pear, lid, k in (cands[:PREFILTER] if w[0] + w[1] > 0 else cands):
+    for cos, pear, lid, k, moved in (cands[:PREFILTER] if w[0] + w[1] > 0 else cands):
         meta, M = libs[lid]
         e = meta['entries'][k]
         rp = np.array([p for p in e['peaks'] if lo <= p[0] <= hi]).reshape(-1, 2)
@@ -104,6 +156,8 @@ def _match_spectra(x, y, technique, lib_ids, tol, w, peaks):
         out.append(dict(name=e['name'], formula=e['formula'], system=e['system'], info=e['info'],
                         library=meta['title'], score=_combine(cos, pear, ps, w), cosine=cos, pearson=pear,
                         peak=ps, pairs=pairs, ref_peaks=e['peaks'],
+                        # cm-1 by which the bands of the sample lie above those of the reference
+                        shift=float(moved * L.GRIDS[technique][2]),
                         # part of the sample's signal that this reference does not cover: not compared
                         outside=round(float(1 - (c2[j1] - c2[j0]) / (c2[-1] or 1)), 3), _lid=lid, _k=k, _range=(j0, j1)))
     return out, g, q, (i0, i1)
@@ -123,63 +177,69 @@ def _slopes(Mf, dq, a, b):
         return (D @ dq) / np.sqrt(np.einsum('ij,ij->i', D, D, dtype=np.float64)[:, None] * (c[b] - c[a]))
 
 
-def _mixture(res, g, rng, x, y, technique, lib_ids, tol):
-    """Two-phase check. Candidates: the best phases of the sample plus the best phases of what each of the
-    best single phases leaves unexplained, taking out all of that phase and only 60 % of it. Every pair is
-    fitted by least squares and scored like a single reference (cosine of the square roots and correlation of
-    the slopes); the best pair is compared with the best single phase."""
+def _search(Y, technique, lib_ids, rng, blur, sh, allowed, y):
+    """Best phases for each row of Y (what is left of the sample): lists of (name, library, entry, shift).
+    A phase has to cover at least 80 % of the signal of the whole sample y."""
     i0, i1 = rng
-    step = L.GRIDS[technique][2]
-    blur = 2 * max(1, round(tol / 2 / step)) + 1
+    g = L.grid(technique)
+    Q = uniform_filter1d(np.sqrt(Y), blur, axis=1, mode='nearest')
+    V = np.stack([_shift(q, -k) for q in Q for k in sh], 1)
+    dV = np.gradient(V, axis=0)
+    cost = SHIFT_COST * np.abs(sh) * L.GRIDS[technique][2]
+    c = np.concatenate([np.zeros((1, V.shape[1])), np.cumsum(V.astype(float) ** 2, 0)])
+    s2 = np.concatenate([[0], np.cumsum(y.astype(float) ** 2)])
+    found = [[] for _ in Y]
+    for lid in lib_ids:
+        meta, M = L.load(lid)
+        if meta['kind'] != 'spectra' or meta['technique'] != technique:
+            continue
+        ent = meta['entries']
+        lo = np.clip(np.searchsorted(g, [e['lo'] for e in ent]) - i0, 0, i1 - i0)
+        hi = np.clip(np.searchsorted(g, [e['hi'] for e in ent]) + 1 - i0, lo, i1 - i0)
+        rows = np.flatnonzero(((s2[hi] - s2[lo]) / (s2[-1] or 1) >= 0.8) & allowed[lid])
+        if not len(rows):
+            continue
+        lo, hi = lo[rows], hi[rows]
+        Mf = uniform_filter1d(np.sqrt(M[rows, i0:i1].astype(np.float32) / 255), blur, axis=1, mode='nearest')
+        with np.errstate(divide='ignore', invalid='ignore'):
+            S = (Mf @ V) / np.sqrt(np.einsum('ij,ij->i', Mf, Mf, dtype=np.float64)[:, None] * (c[hi] - c[lo]))
+        S = np.nan_to_num(S + _slopes(Mf, dV, lo, hi), nan=-9, posinf=-9).reshape(len(rows), len(Y), len(sh)) - 2 * cost
+        best = S.argmax(2)
+        S = S.max(2)
+        for j, f in enumerate(found):
+            f += [(-float(S[k, j]), ent[rows[k]]['name'], lid, int(rows[k]), int(sh[best[k, j]]))
+                  for k in np.argsort(-S[:, j], kind='stable')[:200]]
+    out = []
+    for f in found:
+        seen, top = set(), []
+        for v, *t in sorted(f, key=lambda t: t[0]):
+            if v >= 0 or len(top) == POOL:
+                break
+            if t[0].lower() not in seen:
+                seen.add(t[0].lower())
+                top.append(tuple(t))
+        out.append(top)
+    return out
+
+
+def _mixture(rng, x, y, technique, lib_ids, tol, elements=None):
+    """Phases of a mixture, up to MOST. Phases are added one at a time: candidates are the best phases of the
+    sample and of what the best combinations so far leave unexplained (all of them taken out, or 60 %). Every
+    combination is fitted by least squares and scored like a single reference (cosine of the square roots and
+    correlation of the slopes). Another phase counts only when it raises the score clearly."""
+    i0, i1 = rng
+    n = i1 - i0
+    blur = 2 * max(1, round(tol / 2 / L.GRIDS[technique][2])) + 1
     smooth = lambda a: uniform_filter1d(a, blur, axis=-1, mode='nearest')  # noqa: E731
-    full = lambda q2, a, b: (q2[b] - q2[a]) / (q2[-1] or 1) >= 0.8  # noqa: E731  the phase has to cover the signal
+    sh = _shifts(tol, technique)
+    allowed = {lid: _allowed(L.load(lid)[0]['entries'], elements) for lid in lib_ids}
     yq = L.to_grid(x, y, technique)[0][i0:i1].astype(np.float32) / 255
-    row = lambda t: L.load(t['_lid'])[1][t['_k'], i0:i1].astype(np.float32) / 255  # noqa: E731
-    # without the peaks: those of the other phase would count against a candidate
-    pool = _distinct([dict(t, score=t['cosine'] + t['pearson']) for t in res if t['outside'] <= 0.2], POOL)
-    if not pool:
-        return None
-    b = smooth(yq)
-    left = []
-    for t in pool[:FIRST]:
-        c = row(t)
-        k = float(smooth(c) @ b) / (float(smooth(c) @ smooth(c)) or 1)
-        left += [v for v in (np.clip(yq - f * k * c, 0, None) for f in (1, 0.6)) if v.max() > 0.05]
-    items = [(t['name'], t['_lid'], t['_k']) for t in pool]
-    if left:
-        Q = smooth(np.sqrt(np.array(left)))
-        dQ = np.gradient(Q, axis=1).T
-        q2 = np.concatenate([np.zeros((1, len(left))), np.cumsum(Q.T.astype(float) ** 2, 0)])
-        s2 = np.concatenate([[0], np.cumsum(yq.astype(float) ** 2)])
-        found = [[] for _ in left]
-        for lid in lib_ids:
-            meta, M = L.load(lid)
-            if meta['kind'] != 'spectra' or meta['technique'] != technique:
-                continue
-            ent = meta['entries']
-            lo = np.clip(np.searchsorted(g, [e['lo'] for e in ent]) - i0, 0, i1 - i0)
-            hi = np.maximum(np.clip(np.searchsorted(g, [e['hi'] for e in ent]) + 1 - i0, 0, i1 - i0), lo)
-            Mf = smooth(np.sqrt(M[:, i0:i1].astype(np.float32) / 255))
-            with np.errstate(divide='ignore', invalid='ignore'):
-                S = (Mf @ Q.T) / np.sqrt(np.einsum('ij,ij->i', Mf, Mf, dtype=np.float64)[:, None] * (q2[hi] - q2[lo]))
-            S = np.where(full(s2, lo, hi)[:, None], np.nan_to_num(S + _slopes(Mf, dQ, lo, hi), nan=-1, posinf=-1), -1)
-            for j, f in enumerate(found):
-                f += [(-float(S[k, j]), ent[k]['name'], lid, int(k)) for k in np.argsort(-S[:, j], kind='stable')[:200]]
-        for f in found:
-            seen = set()
-            for v, name, lid, k in sorted(f, key=lambda c: c[0]):
-                if len(seen) == SECOND or v >= 0:
-                    break
-                if name.lower() not in seen:
-                    seen.add(name.lower())
-                    items.append((name, lid, k))
-    items = list(dict.fromkeys(items))
-    names = [n.lower() for n, _, _ in items]
-    C = np.array([L.load(lid)[1][k, i0:i1] for _, lid, k in items]).astype(np.float32) / 255
-    B = smooth(C).astype(float)
+    search = lambda Y: _search(Y, technique, lib_ids, rng, blur, sh, allowed, yq)  # noqa: E731
     qs = smooth(np.sqrt(yq))
     qd = np.gradient(qs)
     qs, qd = qs / np.linalg.norm(qs), qd / (np.linalg.norm(qd) or 1)
+    b = smooth(yq).astype(float)
+    row = lambda t: _shift(L.load(t[1])[1][t[2], i0:i1].astype(np.float32) / 255, t[3])  # noqa: E731
 
     def score(fit):
         f = smooth(np.sqrt(fit))
@@ -187,36 +247,73 @@ def _mixture(res, g, rng, x, y, technique, lib_ids, tol):
         with np.errstate(divide='ignore', invalid='ignore'):
             return np.nan_to_num((f @ qs) / np.linalg.norm(f, axis=1) + (d @ qd) / np.linalg.norm(d, axis=1)) / 2
 
-    b = b.astype(float)
-    G, r, ss = B @ B.T, B @ b, float(b @ b)
-    I, J = np.triu_indices(len(items), 1)
-    det = G[I, I] * G[J, J] - G[I, J] ** 2
-    with np.errstate(divide='ignore', invalid='ignore'):
-        k1, k2 = (r[I] * G[J, J] - r[J] * G[I, J]) / det, (r[J] * G[I, I] - r[I] * G[I, J]) / det
-    ok = (det > 1e-9 * G[I, I] * G[J, J]) & (k1 > 0) & (k2 > 0) & np.array([names[i] != names[j] for i, j in zip(I, J)], bool)
-    I, J, k1, k2 = I[ok], J[ok], k1[ok], k2[ok]
-    if not len(I):
+    pool = search(yq[None])[0]
+    if not pool:
         return None
-    v = np.concatenate([score(k1[t:t + 500, None] * C[I[t:t + 500]] + k2[t:t + 500, None] * C[J[t:t + 500]]) for t in range(0, len(I), 500)])
-    gain = float(v.max()) - float(score(C).max())
-    best, seen = [], set()
-    for z in np.argsort(-v, kind='stable'):
-        i, j = I[z], J[z]
-        key = frozenset((names[i], names[j]))
-        if key in seen:
-            continue
-        seen.add(key)
-        fr = float(k1[z] / (k1[z] + k2[z]))
-        best.append(dict(score=100 * float(v[z]), r2=float((k1[z] * r[i] + k2[z] * r[j]) / ss),
-                         components=[dict(name=items[i][0], fraction=fr), dict(name=items[j][0], fraction=1 - fr)]))
-        if len(best) == PAIRS:
+    C = np.array([row(t) for t in pool])
+    v = score(C)
+    B = smooth(C).astype(float)
+    levels = [[(float(v[k]), (int(k),), np.array([B[k] @ b / (B[k] @ B[k] or 1)])) for k in np.argsort(-v, kind='stable')]]
+    for m in range(2, MOST + 1):
+        fits = [w.astype(np.float32) @ C[list(c)] for _, c, w in levels[-1][:FIRST]]
+        left = [u for f in fits for u in (np.clip(yq - f, 0, None), np.clip(yq - 0.6 * f, 0, None)) if u.max() > 0.03]
+        if left:
+            have = set(pool)
+            new = [t for t in dict.fromkeys(t for r in search(np.array(left)) for t in r[:SECOND]) if t not in have]
+            if new:
+                pool += new
+                C = np.vstack([C, [row(t) for t in new]])
+                B = smooth(C).astype(float)
+        names = [t[0].lower() for t in pool]
+        start = [(i,) for i in range(len(pool))] if m == 2 else [c for _, c, _ in levels[-1][:BEAM]]
+        cand = sorted({tuple(sorted(c + (j,))) for c in start for j in range(len(pool)) if names[j] not in {names[i] for i in c}})
+        if not cand:
             break
-    # on 100 pure spectra from other laboratories a gain of 0.08 is exceeded by 10 %, by about 80 % of mixtures
-    return dict(best[0], single_r2=float((r ** 2 / np.maximum(np.diag(G), 1e-12)).max() / ss), gain=gain, others=best[1:],
-                likely=bool(gain > 0.08 and min(c['fraction'] for c in best[0]['components']) > 0.1))
+        I, G, r = np.array(cand), B @ B.T, B @ b
+        A = G[I[:, :, None], I[:, None, :]] + 1e-6 * np.diag(G).mean() * np.eye(m)
+        W = np.linalg.solve(A, r[I][:, :, None])[:, :, 0]
+        ok = (W > 0.03 * np.abs(W).sum(1, keepdims=True)).all(1)
+        I, W = I[ok], W[ok]
+        if not len(I):
+            break
+        v = np.concatenate([score(np.einsum('ij,ijk->ik', W[t:t + 400].astype(np.float32), C[I[t:t + 400]])) for t in range(0, len(I), 400)])
+        levels.append([(float(v[z]), tuple(int(i) for i in I[z]), W[z]) for z in np.argsort(-v, kind='stable')[:2 * BEAM]])
+    if len(levels) < 2:
+        return None
+    names = [t[0].lower() for t in pool]
+    gain = [levels[k][0][0] - levels[k - 1][0][0] for k in range(1, len(levels))]
+    k = 0  # phases beyond the first that count: a gain of 0.06 is passed by 77 % of two-phase mixtures and about 1 in 7 pure spectra from other laboratories
+    while k < len(gain) and gain[k] > (0.025 if k else 0.06):
+        k += 1
+    level = levels[max(k, 1)]
+    ss = float(b @ b) or 1.0
+
+    def describe(v, c, w):
+        o = np.argsort(-w, kind='stable')
+        return dict(score=100 * v, r2=float(1 - ((b - w @ B[list(c)]) ** 2).sum() / ss),
+                    components=[dict(name=pool[c[i]][0], fraction=float(w[i] / w.sum())) for i in o])
+
+    best, seen = [], set()
+    for v, c, w in level:
+        key = frozenset(names[i] for i in c)
+        if key not in seen and len(best) < REPORT:
+            seen.add(key)
+            best.append(describe(v, c, w))
+    top = {names[i]: i for i in level[0][1]}
+    for part in best[0]['components']:  # phases that fit nearly as well in place of this one
+        rest, alt = set(top) - {part['name'].lower()}, []
+        for v, c, _ in level[1:]:
+            other = {names[i]: pool[i][0] for i in c}
+            if v > level[0][0] - 0.02 and rest < set(other) and part['name'].lower() not in other:
+                name = next(other[q] for q in other if q not in rest)
+                if name.lower() not in [a.lower() for a in alt] and len(alt) < 3:
+                    alt.append(name)
+        part['alternatives'] = alt
+    single = max(1 - ((b - (B[i] @ b) / (B[i] @ B[i] or 1) * B[i]) ** 2).sum() / ss for i in range(len(pool)))
+    return dict(best[0], single_r2=float(single), gain=gain[0], others=best[1:], likely=k > 0)
 
 
-def _match_xrd(x, y, lib_ids, tol, w, peaks, wavelength):
+def _match_xrd(x, y, lib_ids, tol, w, peaks, wavelength, elements=None):
     yn = (y - y.min()) / ((y.max() - y.min()) or 1.0)
     sp = peaks if peaks is not None else _sample_peaks(x, yn, n=25)
     out = []
@@ -224,7 +321,9 @@ def _match_xrd(x, y, lib_ids, tol, w, peaks, wavelength):
         meta, _ = L.load(lid)
         if meta['kind'] != 'peaks' or meta['technique'] != 'xrd':
             continue
-        for e in meta['entries']:
+        for e, use in zip(meta['entries'], _allowed(meta['entries'], elements)):
+            if not use:
+                continue
             rp = np.array(e['peaks'], float).reshape(-1, 2)
             if abs(wavelength - CU_KA) > 1e-4 and len(rp):  # re-map 2-theta via d-spacing
                 s = np.sin(np.radians(rp[:, 0] / 2)) * wavelength / CU_KA
@@ -336,7 +435,7 @@ def _distinct(res, n):
 
 
 def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=None,
-          wavelength=CU_KA, n=10, auto_baseline=False):
+          wavelength=CU_KA, n=10, auto_baseline=False, elements=None):
     weights = weights or ((0.4, 0.4, 0.2) if technique == 'raman' else (0.4, 0.2, 0.4))
     x, y = np.asarray(x, float), np.asarray(y, float)
     o = np.argsort(x)
@@ -352,10 +451,10 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=
     if technique == 'vnir':
         return _match_vnir(x, y, lib_ids, tol, weights, peaks, n)
     if technique == 'xrd':
-        return dict(matches=_distinct(_match_xrd(x, y, lib_ids, tol, weights, peaks, wavelength), n), mixture=None)
-    res, g, q, rng = _match_spectra(x, y, technique, lib_ids, tol, weights, peaks)
+        return dict(matches=_distinct(_match_xrd(x, y, lib_ids, tol, weights, peaks, wavelength, elements), n), mixture=None)
+    res, g, q, rng = _match_spectra(x, y, technique, lib_ids, tol, weights, peaks, elements)
     top = _distinct(res, n)
-    mix = _mixture(res, g, rng, x, y, technique, lib_ids, tol) if mixture and top else None
+    mix = _mixture(rng, x, y, technique, lib_ids, tol, elements) if mixture and top else None
     for t in top:
         _, M = L.load(t.pop('_lid'))
         j0, j1 = t.pop('_range')
@@ -381,6 +480,19 @@ if __name__ == '__main__':
     c = np.genfromtxt(Path(__file__).parent.parent / 'samples/examples/graphite_cm_raman.csv', delimiter=',', skip_header=1)
     for m in match(c[:, 0], c[:, 1], 'raman', libs, 8, auto_baseline=True)['matches']:  # G band beyond the end of some references
         assert (m['outside'] > 0.5) == (m['ref']['x'][-1] < 1560), (m['name'], m['outside'], m['ref']['x'][-1])
+    assert elements_of('Mg1.8 Fe0.2 Si O4 H0.1') == {'Mg', 'Fe', 'Si'} and elements_of('CaMg(CO3)2') == {'Ca', 'Mg'}
+    moved = match(d[:, 0] + 6, d[:, 1], 'raman', ['rruff_raman_excellent'], 8)['matches'][0]  # spectrometer 6 cm-1 off
+    assert moved['name'].lower().startswith('quartz') and moved['shift'] in (4, 8), (moved['name'], moved['shift'])
+    G = np.arange(200, 1201, 1.0)
+    ref = {}
+    for want in ('Quartz', 'Calcite', 'Hematite'):  # measured references: mixed and searched without their own entry they would still win
+        meta, M = L.load('rruff_raman_excellent')
+        k = next(i for i, e in enumerate(meta['entries']) if e['name'] == want and e['lo'] <= 200 and e['hi'] >= 1200)
+        ref[want] = np.interp(G, L.grid('raman'), M[k] / 255.0)
+    for part in (['Quartz'], ['Quartz', 'Calcite'], ['Quartz', 'Calcite', 'Hematite']):
+        mix = match(G, sum(ref[p] for p in part), 'raman', libs, 8, mixture=True)['mixture']
+        assert mix['likely'] == (len(part) > 1) and (len(part) == 1 or {c['name'] for c in mix['components']} == set(part)), (part, mix)
+    assert all(elements_of(m['formula']) <= {'Ca'} for m in match(G, ref['Calcite'], 'raman', libs, 8, elements=['Ca'])['matches'])
     olivine = L.load('usgs_splib07_vnir')
     k = next(i for i, e in enumerate(olivine[0]['entries']) if e['info'].startswith('KI3054 Fo66'))
     r = match(L.grid('vnir')[10:431], olivine[1][k][10:431] / 255 * (1 + 0.3 * L.grid('vnir')[10:431]), 'vnir', ['usgs_splib07_vnir'], 0.02)
