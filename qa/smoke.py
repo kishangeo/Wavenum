@@ -116,6 +116,7 @@ try:
         # the browser alone, without any Wavenum code: can it read a small canvas back? (drawn by the graphics card, which virtual Macs lack, or by the processor)
         ('canvas', 'const t = o => { try { const c = document.createElement("canvas"); c.width = c.height = 20; const g = c.getContext("2d", o); g.fillStyle = "#123456"; g.fillRect(0, 0, 20, 20); return [...g.getImageData(5, 5, 1, 1).data].join() + " " + c.toDataURL().slice(0, 15) } catch (e) { return String(e) } }; return "default: " + t() + "; processor: " + t({ willReadFrequently: true })', 'processor: 18,52,86,255'),
         ('raman', 'await pick("quartz_raman.csv"); return identify()', 'Quartz'),
+        ('choose', 'await click("Peaks"); await click("Find peaks"); await zz(1500); await click("Choose profile"); await until(() => /describe the data best/.test(document.body.innerText)); return document.body.innerText.match(/.*describe the data best.*/)[0]', '10 Lorentzian'),
         ('ftir', 'await pick("calcite_ftir_descending.jdx"); return identify()', 'Calcite'),
         ('xrd', 'await pick("alpha_quartz.cif"); return identify()', 'Quartz'),
         ('reflectance', 'await pick("pyroxene_reflectance_usgs.csv"); return identify()', 'Hypersthene'),
@@ -124,6 +125,7 @@ try:
         ('moessbauer', 'await pick("adirondack_moessbauer_mars.csv"); await click("Peaks"); const e = document.querySelector("[aria-label=\\"Start from a set of sites\\"]"); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(e, "1"); e.dispatchEvent(new Event("change", { bubbles: true })); await click("Fit 5"); await until(() => card(/^Result/)); return card(/^Result/)', 'Olivine 44.5'),
         ('excel', 'await click("Raman"); await pick("multi_minerals_raman.xlsx"); return card(/choose columns/)', 'choose columns'),
         ('map', 'await pick("map:raman_map_quartz_calcite.txt"); return [...document.querySelectorAll("p")].find(p => /pixels/.test(p.textContent)).textContent', '40 × 30'),
+        ('unmix', 'await click("Unmix into"); await until(() => /components added/.test(document.body.innerText)); return document.body.innerText.match(/.*components added.*/)[0]', 'practically every pixel'),
         ('png', 'return digitize("hematite_raman_figure.png")', 'band at 29'),  # hematite 292 cm-1
         ('pdf', 'return digitize("hematite_raman_figure.pdf")', 'band at 29'),
         ('pdf labels', 'await click("XRD"); await click("Preprocess"); return pdfText()', '2|q| '),  # 2 theta: q in the Symbol font

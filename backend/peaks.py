@@ -6,12 +6,11 @@ Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 import time
 
 import numpy as np
-from lmfit.models import GaussianModel, LinearModel, LorentzianModel, VoigtModel
 from scipy.optimize import leastsq
 from scipy.signal import find_peaks, peak_widths
 from scipy.special import wofz
 
-MODELS = dict(gaussian=GaussianModel, lorentzian=LorentzianModel, voigt=VoigtModel)
+PROFILES = ('gaussian', 'lorentzian', 'voigt')
 
 
 def find(x, y, prominence=0.05, height=0.0, distance=10.0):
@@ -26,11 +25,12 @@ def find(x, y, prominence=0.05, height=0.0, distance=10.0):
     return [dict(x=float(x[i]), y=float(y[i]), fwhm=float(wi)) for i, wi in zip(idx, w)]
 
 
-def fit(x, y, centers, profile='lorentzian', xmin=None, xmax=None, starts=None, max_shift=None):
+def fit(x, y, centers, profile='lorentzian', xmin=None, xmax=None, max_shift=None):
     """Fit one profile per centre plus a linear background over [xmin, xmax].
 
-    starts: optional (center, sigma, height) start values per peak (Monte Carlo runs); max_shift: limit on
-    how far each centre may move from the given one (SpecXY-style), instead of the default window."""
+    max_shift: limit on how far each centre may move from the given one (SpecXY-style), instead of the default window."""
+    if profile not in PROFILES:
+        raise ValueError(f'Unknown profile {profile}')
     x, y = np.asarray(x, float), np.asarray(y, float)
     o = np.argsort(x, kind='stable'); x, y = x[o], y[o]  # FTIR axes run high to low
     m = (x >= (xmin if xmin is not None else -np.inf)) & (x <= (xmax if xmax is not None else np.inf))
@@ -42,42 +42,42 @@ def fit(x, y, centers, profile='lorentzian', xmin=None, xmax=None, starts=None, 
         raise ValueError('Too few data points in the fit range')
     step = float(np.median(np.diff(x)))
     span = x[-1] - x[0]
-    model = LinearModel(prefix='bg_')
-    pars = model.make_params(slope=0, intercept=float(y.min()))
-    for i, c in enumerate(centers):
-        mod = MODELS[profile](prefix=f'p{i}_')
-        h = max(float(np.interp(c, x, y) - y.min()), 1e-9)
+    starts, wins = [], []
+    for c in centers:
         gaps = [abs(c - o) for o in centers if o != c]
         sig = min(max(3 * step, span / 50), (min(gaps) / 2 if gaps else span))
-        win = max_shift if max_shift else max(3 * sig, 5 * step)
-        c0 = c
-        if starts is not None:
-            c0, sig, h = starts[i]
-        p = mod.make_params()
-        p[f'p{i}_center'].set(c0, min=c - win, max=c + win)
-        p[f'p{i}_sigma'].set(min(max(sig, step / 4), span / 2), min=step / 4, max=span / 2)
-        p[f'p{i}_amplitude'].set(h * sig * 2.5, min=0)
-        pars.update(p)
-        model = model + mod
-    # Monte Carlo runs: bounded effort per run (an unconverged run just scores a lower R²)
-    res = model.fit(y, pars, x=x, max_nfev=None if starts is None else 100 * (len(pars) + 1))
-    comps = res.eval_components(x=x)
-    ss_tot = float(((y - y.mean()) ** 2).sum()) or 1.0
-    r2 = 1 - float((res.residual ** 2).sum()) / ss_tot
-    table, v = [], res.params
-    names = ['bg_slope', 'bg_intercept'] + [f'p{i}_{q}' for i in range(len(centers)) for q in ('center', 'sigma', 'amplitude')]
-    err = _errors(profile, x, y - res.best_fit, *([getattr(v[q], w) for q in names] for w in ('value', 'min', 'max')))
-    for i in range(len(centers)):
-        table.append(dict(center=v[f'p{i}_center'].value, height=v[f'p{i}_height'].value,
-                          fwhm=v[f'p{i}_fwhm'].value, area=v[f'p{i}_amplitude'].value, r2=r2, err=err[i]))
-    return dict(x=x.tolist(), fit=res.best_fit.tolist(), residual=(y - res.best_fit).tolist(),
-                background=comps['bg_'].tolist() if np.ndim(comps['bg_']) else [float(comps['bg_'])] * len(x),
-                components=[(comps[f'p{i}_'] + comps['bg_']).tolist() for i in range(len(centers))],
-                table=table, r2=r2, profile=profile)
+        starts.append((c, sig, max(float(np.interp(c, x, y) - y.min()), 1e-9)))
+        wins.append(max_shift if max_shift else max(3 * sig, 5 * step))
+    # From one start, 16 % of the fits of several overlapping peaks stopped in a poorer minimum (730 simulated spectra);
+    # with a narrower start and one with the widths read from the data, 3 %.
+    read = [(c, min(_half_width(x, y, c), 1.5 * s), h) for c, s, h in starts]
+    go = lambda st, effort: _solve(x, y, centers, profile, st, wins, effort)
+    a = go(starts, 10)
+    for b in (go([(c, s / 3, h) for c, s, h in starts], 10), go(read, 10)):
+        if b[0]['r2'] > a[0]['r2'] + 1e-6 * (1 - a[0]['r2']):
+            a = b
+    best, p, settled = a
+    if not settled:  # the full effort only for the better one: a poor start can creep on for many seconds
+        more = go([(c, s, a / (2.5 * s)) for c, s, a in p[2:].reshape(-1, 3)], 100)[0]
+        best = more if more['r2'] > best['r2'] else best
+    return best
+
+
+def _half_width(x, y, c):
+    """Half the width of the band at c, at half its height above the median, on its steeper side."""
+    i = int(np.argmin(abs(x - c)))
+    j = max(0, i - 3)
+    i = a = b = j + int(np.argmax(y[j:i + 4]))
+    half = (y[i] + np.median(y)) / 2
+    while a > 0 and y[a] > half:
+        a -= 1
+    while b < len(x) - 1 and y[b] > half:
+        b += 1
+    return float(max(min(x[i] - x[a], x[b] - x[i]), np.median(np.diff(x))))
 
 
 def _shape(profile, x, c, s, a):
-    """lmfit's Gaussian / Lorentzian / Voigt (gamma = sigma) with amplitude = area."""
+    """Gaussian / Lorentzian / Voigt (gamma = sigma, as in lmfit) with amplitude = area."""
     if profile == 'gaussian':
         return a / (s * np.sqrt(2 * np.pi)) * np.exp(-((x - c) ** 2) / (2 * s * s))
     if profile == 'lorentzian':
@@ -148,62 +148,68 @@ def _errors(profile, xs, residual, p, lo, hi):
     return out
 
 
+def _solve(xs, ys, cs, profile, starts, wins, effort):
+    """Least squares straight on scipy, with exact derivatives. lmfit, used before, gives the same result but took up to
+    95 % of the time for itself, and it fails when two requests fit at the same moment (it parses expressions).
+    starts: (center, sigma, height) per peak; wins: how far each centre may move; effort: evaluations per parameter.
+    Returns the fit, its parameters and whether it settled."""
+    n = len(cs)
+    step = float(np.median(np.diff(xs)))
+    span = xs[-1] - xs[0]
+    lo, hi, p0 = [-np.inf, -np.inf], [np.inf, np.inf], [0.0, float(ys.min())]
+    for c, (c0, sig, h), w in zip(cs, starts, wins):
+        sig = min(max(sig, step / 4), span / 2)
+        lo += [c - w, step / 4, 0]
+        hi += [c + w, span / 2, np.inf]
+        p0 += [min(max(c0, c - w), c + w), sig, h * sig * 2.5]
+
+    def model(p):
+        return p[0] * xs + p[1] + sum(_shape(profile, xs, *p[2 + 3 * i:5 + 3 * i]) for i in range(n))
+
+    # lmfit's method: Levenberg-Marquardt on unbounded variables u, bounds by the MINUIT transforms
+    # (lo + (sin u + 1)(hi - lo)/2, or lo - 1 + sqrt(u^2 + 1) for a lower bound only). The trust-region
+    # solvers with hard bounds stopped in poorer minima about half the time.
+    lo, hi = np.array(lo), np.array(hi)
+    two, one = np.isfinite(lo) & np.isfinite(hi), np.isfinite(lo) & ~np.isfinite(hi)
+
+    def par(u):
+        q = u.copy()
+        q[two] = lo[two] + (np.sin(u[two]) + 1) * (hi[two] - lo[two]) / 2
+        q[one] = lo[one] - 1 + np.sqrt(u[one] ** 2 + 1)
+        return q
+
+    def dpar(u):
+        g = np.ones_like(u)
+        g[two] = np.cos(u[two]) * (hi[two] - lo[two]) / 2
+        g[one] = u[one] / np.sqrt(u[one] ** 2 + 1)
+        return g
+
+    q0 = np.array(p0, float)
+    u0 = q0.copy()
+    u0[two] = np.arcsin(np.clip(2 * (q0[two] - lo[two]) / (hi[two] - lo[two]) - 1, -1, 1))
+    u0[one] = np.sqrt(np.maximum(q0[one] - lo[one] + 1, 1) ** 2 - 1)
+    u, _, _, _, ier = leastsq(lambda u: model(par(u)) - ys, u0, Dfun=lambda u: _jac(profile, xs, par(u)) * dpar(u),
+                maxfev=effort * (len(p0) + 1), full_output=True)  # full_output: no warning at maxfev
+    p = par(u)
+    best = model(p)
+    ss_tot = float(((ys - ys.mean()) ** 2).sum()) or 1.0
+    r2 = 1 - float(((ys - best) ** 2).sum()) / ss_tot
+    table, err = [], _errors(profile, xs, ys - best, p, lo, hi)
+    for i in range(n):
+        c, sg, a = p[2 + 3 * i:5 + 3 * i]
+        h, fw = _height_fwhm(profile, sg, a)
+        table.append(dict(center=float(c), height=float(h), fwhm=float(fw), area=float(a), r2=r2, err=err[i]))
+    bg = p[0] * xs + p[1]
+    return dict(x=xs.tolist(), fit=best.tolist(), residual=(ys - best).tolist(), background=bg.tolist(),
+                components=[(_shape(profile, xs, *p[2 + 3 * i:5 + 3 * i]) + bg).tolist() for i in range(n)],
+                table=table, r2=r2, profile=profile), p, ier in (1, 2, 3, 4)
+
+
 def _mc_run(job):
-    """One Monte Carlo run, the same model and bounds as fit() but straight on scipy: lmfit's per-call
-    overhead was ~95% of the time of these many small fits."""
+    """One Monte Carlo run: bounded effort (an unconverged run just scores a lower R2)."""
     xs, ys, cs, profile, starts, max_shift = job
     try:
-        n = len(cs)
-        step = float(np.median(np.diff(xs)))
-        span = xs[-1] - xs[0]
-        lo, hi, p0 = [-np.inf, -np.inf], [np.inf, np.inf], [0.0, float(ys.min())]
-        for c, (c0, sig, h) in zip(cs, starts):
-            sig = min(max(sig, step / 4), span / 2)
-            lo += [c - max_shift, step / 4, 0]
-            hi += [c + max_shift, span / 2, np.inf]
-            p0 += [min(max(c0, c - max_shift), c + max_shift), sig, h * sig * 2.5]
-
-        def model(p):
-            return p[0] * xs + p[1] + sum(_shape(profile, xs, *p[2 + 3 * i:5 + 3 * i]) for i in range(n))
-
-
-        # lmfit's method: Levenberg-Marquardt on unbounded variables u, bounds by the MINUIT transforms
-        # (lo + (sin u + 1)(hi - lo)/2, or lo - 1 + sqrt(u^2 + 1) for a lower bound only). The trust-region
-        # solvers with hard bounds stopped in poorer minima about half the time.
-        lo, hi = np.array(lo), np.array(hi)
-        two, one = np.isfinite(lo) & np.isfinite(hi), np.isfinite(lo) & ~np.isfinite(hi)
-
-        def par(u):
-            q = u.copy()
-            q[two] = lo[two] + (np.sin(u[two]) + 1) * (hi[two] - lo[two]) / 2
-            q[one] = lo[one] - 1 + np.sqrt(u[one] ** 2 + 1)
-            return q
-
-        def dpar(u):
-            g = np.ones_like(u)
-            g[two] = np.cos(u[two]) * (hi[two] - lo[two]) / 2
-            g[one] = u[one] / np.sqrt(u[one] ** 2 + 1)
-            return g
-
-        q0 = np.array(p0, float)
-        u0 = q0.copy()
-        u0[two] = np.arcsin(np.clip(2 * (q0[two] - lo[two]) / (hi[two] - lo[two]) - 1, -1, 1))
-        u0[one] = np.sqrt(np.maximum(q0[one] - lo[one] + 1, 1) ** 2 - 1)
-        u = leastsq(lambda u: model(par(u)) - ys, u0, Dfun=lambda u: _jac(profile, xs, par(u)) * dpar(u),
-                    maxfev=100 * (len(p0) + 1), full_output=True)[0]  # full_output: no warning at maxfev
-        p = par(u)
-        best = model(p)
-        ss_tot = float(((ys - ys.mean()) ** 2).sum()) or 1.0
-        r2 = 1 - float(((ys - best) ** 2).sum()) / ss_tot
-        table, err = [], _errors(profile, xs, ys - best, p, lo, hi)
-        for i in range(n):
-            c, sg, a = p[2 + 3 * i:5 + 3 * i]
-            h, fw = _height_fwhm(profile, sg, a)
-            table.append(dict(center=float(c), height=float(h), fwhm=float(fw), area=float(a), r2=r2, err=err[i]))
-        bg = p[0] * xs + p[1]
-        return dict(x=xs.tolist(), fit=best.tolist(), residual=(ys - best).tolist(), background=bg.tolist(),
-                    components=[(_shape(profile, xs, *p[2 + 3 * i:5 + 3 * i]) + bg).tolist() for i in range(n)],
-                    table=table, r2=r2, profile=profile)
+        return _solve(xs, ys, cs, profile, starts, [max_shift] * len(cs), 100)[0]
     except Exception:
         return None
 
@@ -280,6 +286,9 @@ if __name__ == '__main__':  # self-check
     assert len(mc['runs']) >= 15 and mc['best']['r2'] >= r['r2'] - 1e-6
     cs = [run['table'][0]['center'] for run in mc['runs']]
     assert max(cs) - min(cs) < 1 and all(abs(run['table'][1]['center'] - 502) <= 6 + 1e-9 for run in mc['runs'])
+    # the first start alone stops at R2 = 0.937 here
+    stuck = lor(378, 36, 15) + lor(392, 78, 3) + lor(508, 90, 15) + lor(525, 81, 5)
+    assert fit(xs, stuck, [377, 390, 506, 525], 'lorentzian')['r2'] > 0.9999
     for prof in ('gaussian', 'voigt'):
         assert fit(xs, ys, [464, 500], prof)['r2'] > 0.9
     nb = mc_fit(xs, ys, [462, 502], 'lorentzian', runs=5, max_shift=6, seed=2, base=False)

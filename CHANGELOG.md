@@ -2,6 +2,23 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
+## Unreleased
+
+New:
+
+- Maps: **Unmix into components** describes every pixel as a sum of a few component spectra (non-negative matrix factorisation), for pixels that hold more than one mineral. It adds a map of the share of each component and a map of the misfit relative to the noise, and sends the component spectra to the workspace for identification.
+- Peaks: **Choose profile and number of peaks** compares the three profiles, adds bands that the residual shows and removes peaks that the data do not need, by the Bayesian information criterion. It allows for smoothed data.
+
+Improved:
+
+- Peak fits start from three sets of widths and keep the best. In 730 simulated spectra with up to 8 overlapping peaks, the fit missed the best solution in 3 % of the cases instead of 16 %. Fits of such spectra can therefore differ from those of earlier versions.
+- On the website, peak fits are about 20 times faster.
+- Map classes use the whole spectrum unless a range is given. Before, they used the range x₁–x₂ of the band maps, which by default covers only a fifth of the spectrum.
+
+Fixed:
+
+- On the website, a peak fit could fail with a server error when another fit ran at the same moment.
+
 ## 0.14.0 (2026-12-23)
 
 New:

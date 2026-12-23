@@ -411,6 +411,21 @@ pub struct FitOut {
     pub profile: String,
 }
 
+/// Half the width of the band at c, at half its height above `low`, on its steeper side.
+fn half_width(x: &[f64], y: &[f64], c: f64, low: f64, step: f64) -> f64 {
+    let near = (0..x.len()).min_by(|&a, &b| (x[a] - c).abs().total_cmp(&(x[b] - c).abs())).unwrap_or(0);
+    let top = (near.saturating_sub(3)..(near + 4).min(x.len())).max_by(|&a, &b| y[a].total_cmp(&y[b])).unwrap_or(near);
+    let half = (y[top] + low) / 2.0;
+    let (mut a, mut b) = (top, top);
+    while a > 0 && y[a] > half {
+        a -= 1;
+    }
+    while b + 1 < x.len() && y[b] > half {
+        b += 1;
+    }
+    (x[top] - x[a]).min(x[b] - x[top]).max(step)
+}
+
 /// Fit one profile per centre plus a linear background over [xmin, xmax].
 pub fn fit(x: &[f64], y: &[f64], centers: &[f64], profile: &str, xmin: Option<f64>, xmax: Option<f64>) -> Res<FitOut> {
     fit_with(x, y, centers, profile, xmin, xmax, None, None)
@@ -479,7 +494,26 @@ fn fit_with(x: &[f64], y: &[f64], centers: &[f64], profile: &str, xmin: Option<f
         }
         j
     };
-    let p = levmar(&p0, &bounds, &resid, &jac);
+    let mut p = levmar(&p0, &bounds, &resid, &jac);
+    if starts.is_none() {
+        // from one start, fits of several overlapping peaks can stop in a poorer minimum: also a narrower start and
+        // one with the widths read from the data, as in backend/peaks.py
+        let low = median(&y);
+        let cost = |p: &[f64]| resid(p).iter().map(|v| v * v).sum::<f64>();
+        for read in [false, true] {
+            let mut n0 = p0.clone();
+            for (k, &c) in cs.iter().enumerate() {
+                let s0 = p0[3 + 3 * k];
+                let s = (if read { half_width(&x, &y, c, low, step).min(1.5 * s0) } else { s0 / 3.0 }).clamp(step / 4.0, span / 2.0);
+                n0[4 + 3 * k] *= s / s0;
+                n0[3 + 3 * k] = s;
+            }
+            let q = levmar(&n0, &bounds, &resid, &jac);
+            if cost(&q) < cost(&p) * (1.0 - 1e-6) {
+                p = q;
+            }
+        }
+    }
     let best: Vec<f64> = x.iter().map(|&xi| model(&p, xi)).collect();
     let residual: Vec<f64> = y.iter().zip(&best).map(|(a, b)| a - b).collect();
     let ym = crate::util::mean(&y);
@@ -572,6 +606,15 @@ mod tests {
         assert!(c.iter().cloned().fold(f64::MIN, f64::max) - c.iter().cloned().fold(f64::MAX, f64::min) < 1.0);
         assert!(mc.runs.iter().all(|r| (r.table[1].center - 502.0).abs() <= 6.0 + 1e-9));
         assert!((mc.best.table[0].center - 464.0).abs() < 0.2);
+    }
+
+    /// From the ordinary start alone, the Python engine stops at R2 = 0.937 here.
+    #[test]
+    fn second_start() {
+        let x: Vec<f64> = (0..601).map(|i| 300.0 + 0.5 * i as f64).collect();
+        let bands = [(378.0, 36.0, 15.0), (392.0, 78.0, 3.0), (508.0, 90.0, 15.0), (525.0, 81.0, 5.0)];
+        let y: Vec<f64> = x.iter().map(|v| bands.iter().map(|(c, h, w): &(f64, f64, f64)| h / (1.0 + ((v - c) / (w / 2.0)).powi(2))).sum()).collect();
+        assert!(fit(&x, &y, &[377.0, 390.0, 506.0, 525.0], "lorentzian", None, None).unwrap().r2 > 0.9999);
     }
 
     #[test]

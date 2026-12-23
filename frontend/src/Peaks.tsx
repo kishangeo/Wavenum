@@ -1,6 +1,7 @@
 // Peak Analyzer tab: auto/manual peaks, profile fitting, peak table. Author: Kishan Tiwari
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
+import { autoFit } from './autoFit'
 import McFit from './McFit'
 import Moss from './MossPanel'
 import { useKept } from './NumField'
@@ -107,14 +108,14 @@ function Olivine({ a }: { a: Spectrum }) {
 }
 
 // A band the fit left out shows as a bump in the residual, well above its noise: return its position.
-export function missedPeak(f: Fit, centers: number[]) {
+export function missedPeak(f: Fit, centers: number[], times = 6) {
   const r = f.residual.map((_, i, v) => { const w = v.slice(Math.max(0, i - 2), i + 3); return w.reduce((s, a) => s + a, 0) / w.length })
   const d = f.residual.slice(1).map((v, i) => Math.abs(v - f.residual[i])).sort((p, q) => p - q)
   const noise = (d[d.length >> 1] ?? 0) / 0.954  // median |first difference| of white noise = 0.954 sd
   const span = Math.max(...f.fit) - Math.min(...f.fit)
   const i = r.indexOf(Math.max(...r))
   const x = f.x[i], gap = Math.abs(f.x[f.x.length - 1] - f.x[0]) / 100
-  return r[i] > 6 * noise && r[i] > 0.03 * span && centers.every(c => Math.abs(c - x) > gap) ? x : null
+  return r[i] > times * noise && r[i] > 0.03 * span && centers.every(c => Math.abs(c - x) > gap) ? x : null
 }
 
 const SD = ['center', 'height', 'fwhm', 'area'] as const
@@ -125,6 +126,7 @@ export default function Peaks() {
   const a = useActive()
   const xrd = st.technique === 'xrd', vnir = st.technique === 'vnir', tech = TECH[st.technique]
   const [prom, setProm] = useKept(`${st.technique} prominence`, 0.05)
+  const [tried, setTried] = useState<number | null>(null)
   const [copied, setCopied] = useState<boolean | null>(null)
   const [height, setHeight] = useKept(`${st.technique} height`, 0)
   const [dist, setDist] = useKept(`${st.technique} distance`, tech.dist)
@@ -167,6 +169,19 @@ export default function Peaks() {
       if (!sameProc(a)) throw new Error('The processing changed during the fit, so its result was dropped. Fit again.')
       st.patch(a.id, { peaks, fit: r })
     } catch (e) { st.fail(e) } finally { setBusy(false) }
+  }
+
+  const auto_ = async () => {
+    setBusy(true); setTried(0)
+    try {
+      const d = dataOf(a), r = fitRange(range)
+      const best = await autoFit(a.peaks.map(p => p.x), (centers, profile) => api<Fit>('/peaks/fit', { x: d.x, y: d.y, centers, profile, ...r }), (f, c) => missedPeak(f, c, 3), setTried)
+      if (!sameProc(a)) throw new Error('The processing changed during the fit, so its result was dropped. Fit again.')
+      setProfile(best.profile)
+      const at = (c: number) => { const k = d.x.reduce((b, x, i) => (Math.abs(x - c) < Math.abs(d.x[b] - c) ? i : b), 0); return a.peaks.find(p => p.x === c) ?? { x: d.x[k], y: d.y[k] } }
+      st.patch(a.id, { peaks: best.centers.map(at), fit: best.fit })
+      st.done(`${best.fit.table.length} ${best.profile[0].toUpperCase() + best.profile.slice(1)} peak(s) describe the data best (lowest BIC): ${best.added} added, ${best.dropped} removed. ${best.early ? 'Stopped after a minute, so more may be found by running it again. ' : ''}Check the residual.`)
+    } catch (e) { st.fail(e) } finally { setBusy(false); setTried(null) }
   }
 
   const head = a.fit ? ['Center', 'Intensity', 'FWHM', 'Area', 'R²'] : ['Center', 'Intensity', 'FWHM']
@@ -221,6 +236,7 @@ export default function Peaks() {
           – <input className="field" inputMode="decimal" aria-label="Fit region end" placeholder="max" value={range[1]} onChange={e => setRange([range[0], e.target.value])} />
         </div>
         <button className="btn btn-primary w-full" disabled={!a.peaks.length || busy} onClick={() => fit()}>{busy ? 'Fitting…' : `Fit ${a.peaks.length} peak(s)`}</button>
+        <button className="btn w-full" disabled={!a.peaks.length || busy} onClick={auto_} title="Fits with all three profiles, adds bands that the residual shows, removes peaks the data do not need, and keeps the best by the Bayesian information criterion">{tried === null ? 'Choose profile and number of peaks' : `Trying profiles and peaks… ${tried} fit(s) done`}</button>
         {(() => {
           const m = a.fit && missedPeak(a.fit, a.peaks.map(p => p.x))
           if (m == null) return null

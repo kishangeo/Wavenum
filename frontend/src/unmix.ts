@@ -1,0 +1,127 @@
+// Unmixing of spectral maps: every pixel as a sum of a few non-negative component spectra (non-negative matrix
+// factorisation; Lee & Seung 1999, Nature 401, 788; updates by hierarchical alternating least squares).
+// Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
+
+export type Unmixed = {
+  x: number[]; spectra: number[][]  // one spectrum per component, on the axis of the window
+  share: Float32Array[]             // per component and pixel: its share (%) of the fitted signal; NaN where not used
+  misfit: Float32Array              // per pixel: rms misfit divided by the noise; near 1 where the components suffice
+}
+
+const mid = (v: Float64Array) => v.sort()[v.length >> 1] ?? 0
+/** Standard deviation of white noise from the median |difference| of neighbours, which bands hardly change. */
+const noiseOf = (v: Float64Array) => mid(Float64Array.from(v.subarray(1), (q, i) => Math.abs(q - v[i]))) / 0.954
+
+/** Removes the background: height above the lower convex hull, or band depth below the upper one (reflectance). The hull runs
+ *  along the edge of the noise, so it is moved to the middle: the median of the points that are within the noise becomes 0. */
+export function overHull(x: ArrayLike<number>, y: ArrayLike<number>, reflectance: boolean) {
+  const n = y.length, h: number[] = [], sg = reflectance ? -1 : 1, out = new Float64Array(n)
+  for (let i = 0; i < n; i++) {
+    while (h.length > 1) {
+      const a = h[h.length - 2], b = h[h.length - 1]
+      if (sg * ((x[b] - x[a]) * (y[i] - y[a]) - (y[b] - y[a]) * (x[i] - x[a])) <= 0) h.pop(); else break
+    }
+    h.push(i)
+  }
+  for (let k = 1; k < h.length; k++) for (let a = h[k - 1], b = h[k], i = a; i <= b; i++) {
+    const line = y[a] + ((x[i] - x[a]) * (y[b] - y[a])) / (x[b] - x[a])
+    out[i] = reflectance ? (line > 0 ? 1 - y[i] / line : 0) : y[i] - line
+  }
+  const noise = noiseOf(out), low = mid(out.filter(v => v < 6 * noise))
+  return out.map(v => v - low)
+}
+
+const dot = (a: Float64Array, b: Float64Array) => { let t = 0; for (let i = 0; i < a.length; i++) t += a[i] * b[i]; return t }
+
+/** Non-negative least squares of V = A B for A (rows of V are independent), by coordinate descent on B's Gram matrix. */
+function solve(VB: Float64Array[], G: Float64Array[], A: Float64Array[], sweeps: number) {
+  const k = G.length
+  for (let i = 0; i < A.length; i++) for (let it = 0; it < sweeps; it++) for (let j = 0; j < k; j++) {
+    if (!(G[j][j] > 0)) { A[i][j] = 0; continue }
+    let g = VB[i][j]
+    for (let l = 0; l < k; l++) if (l !== j) g -= A[i][l] * G[j][l]
+    A[i][j] = Math.max(0, g / G[j][j])
+  }
+}
+const gram = (B: Float64Array[]) => B.map(a => Float64Array.from(B, b => dot(a, b)))
+const flip = (A: Float64Array[], k: number) => Array.from({ length: k }, (_, j) => Float64Array.from(A, r => r[j]))
+
+/** `at(p)` gives the background-free spectrum of pixel p; `pixels` the ones to use, `n` the number in the map. */
+export async function unmix(x: number[], at: (p: number) => Float64Array, pixels: number[], n: number, k: number,
+                            tick: (done: number) => Promise<void> = async () => {}): Promise<Unmixed> {
+  const s = x.length, bins = Math.min(256, s)
+  const bin = (v: Float64Array) => {
+    if (bins === s) return v
+    const f = new Float64Array(bins), w = new Float64Array(bins)
+    for (let i = 0; i < s; i++) { const b = Math.floor((i * bins) / s); f[b] += v[i]; w[b]++ }
+    return f.map((q, b) => q / w[b])
+  }
+  // the components are learned on an even selection of at most 3000 pixels, then every pixel is fitted with them
+  const step = Math.max(1, pixels.length / 3000), V: Float64Array[] = []
+  for (let i = 0; i < pixels.length; i += step) { V.push(bin(at(pixels[Math.floor(i)]))); if (V.length % 200 === 0) await tick(0.2 * (i / pixels.length)) }
+  if (V.length < 2 * k) throw new Error('Too few pixels for this number of components')
+  const total = V.reduce((t, v) => t + dot(v, v), 0)
+  if (!(total > 0)) throw new Error('There is no signal above the background in this range')
+  // start: the purest pixels (successive projection), each averaged with the 5 pixels most like it against noise and spikes
+  const shape = V.map(v => { const r = Math.sqrt(dot(v, v)) || 1; return v.map(q => q / r) })
+  const strong = V.map(v => dot(v, v)).sort((a, b) => a - b)[V.length >> 1] * 0.05 // near-empty pixels are all noise
+  const R = shape.map((v, i) => (dot(V[i], V[i]) >= strong ? v.slice() : new Float64Array(bins))), H: Float64Array[] = []
+  while (H.length < k) {
+    let best = 0
+    const size = R.map(r => dot(r, r))
+    size.forEach((v, i) => { if (v > size[best]) best = i })
+    const like = shape.map((v, i) => [dot(v, shape[best]), i]).sort((a, b) => b[0] - a[0]).slice(0, 6)
+    const h = new Float64Array(bins)
+    for (const [, i] of like) for (let b = 0; b < bins; b++) h[b] += V[i][b] / 6
+    H.push(h)
+    const u = R[best].slice(), uu = dot(u, u) || 1
+    for (const r of R) { const c = dot(r, u) / uu; for (let b = 0; b < bins; b++) r[b] -= c * u[b] }
+  }
+  let W = V.map(() => new Float64Array(k).fill(0)), Ht = flip(H, bins), last = Infinity
+  const Vt = flip(V, bins)
+  for (let it = 0; it < 400; it++) {
+    const B = flip(Ht, k)
+    solve(V.map(v => Float64Array.from(B, b => dot(v, b))), gram(B), W, it ? 2 : 20)
+    const Wt = flip(W, k), G = gram(Wt), VW = Vt.map(v => Float64Array.from(Wt, w => dot(v, w)))
+    solve(VW, G, Ht, 2)
+    if (it % 10 === 9) {
+      // |V - W H|^2 from the products at hand
+      let e = total
+      Ht.forEach((h, b) => { for (let j = 0; j < k; j++) { e -= 2 * h[j] * VW[b][j]; for (let l = 0; l < k; l++) e += h[j] * h[l] * G[j][l] } })
+      if (last - e < 1e-6 * total) break
+      last = e
+      await tick(0.2 + 0.5 * Math.min(1, it / 200))
+    }
+  }
+  // every pixel, then the components on the full axis
+  const B = flip(Ht, k), GB = gram(B)
+  W = pixels.map(() => new Float64Array(k))
+  const VW = Array.from({ length: s }, () => new Float64Array(k))
+  for (let i = 0; i < pixels.length; i++) {
+    const v = at(pixels[i]), q = bin(v)
+    solve([Float64Array.from(B, b => dot(q, b))], GB, [W[i]], 40)
+    for (let c = 0; c < s; c++) if (v[c]) for (let j = 0; j < k; j++) VW[c][j] += v[c] * W[i][j]
+    if (i % 200 === 199) await tick(0.7 + 0.15 * (i / pixels.length))
+  }
+  const F = Array.from({ length: s }, () => new Float64Array(k))
+  solve(VW, gram(flip(W, k)), F, 40)
+  const full = flip(F, k), area = full.map(f => f.reduce((t, v) => t + v, 0))
+  // largest component first
+  const load = full.map((_, j) => W.reduce((t, w) => t + w[j], 0) * area[j]), order = load.map((_, j) => j).sort((a, b) => load[b] - load[a])
+  const share = order.map(() => new Float32Array(n).fill(NaN)), misfit = new Float32Array(n).fill(NaN)
+  for (let i = 0; i < pixels.length; i++) {
+    const v = at(pixels[i]), w = W[i], sum = w.reduce((t, q, j) => t + q * area[j], 0)
+    const rest = v.map((q, c) => { for (let j = 0; j < k; j++) q -= w[j] * F[c][j]; return q })
+    // smoothed data have almost no noise: not below 1 % of the signal then
+    const floor = Math.max(noiseOf(rest), 0.01 * Math.sqrt(dot(v, v) / s))
+    misfit[pixels[i]] = floor > 0 ? Math.sqrt(dot(rest, rest) / s) / floor : NaN
+    if (sum > 0) order.forEach((j, r) => { share[r][pixels[i]] = (100 * w[j] * area[j]) / sum })
+    if (i % 200 === 199) await tick(0.85 + 0.15 * (i / pixels.length))
+  }
+  // spectra in the units of the map: as in the pixels that hold most of the component
+  const spectra = order.map(j => {
+    const top = W.map(w => w[j]).sort((a, b) => b - a)[Math.floor(0.003 * W.length)] || 1
+    return Array.from(full[j], v => v * top)
+  })
+  return { x, spectra, share, misfit }
+}

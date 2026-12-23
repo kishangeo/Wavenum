@@ -52,6 +52,7 @@ saved as a JSON preset and batch-applied to all spectra.
 - Automatic peak finding (prominence, height, distance) plus click-to-add/remove.
 - Gaussian, Lorentzian and Voigt fitting with components, residuals and a table of centre, height,
   FWHM, area (with standard errors) and R²; XRD d-spacings; one CSV for all visible spectra.
+- Choice of the profile and the number of peaks by the Bayesian information criterion.
 - **Monte Carlo deconvolution** (after SpecXY, Gies et al. 2024): the fit is repeated up to 1,000 times from
   random starting positions, widths and heights, with each peak limited to a maximum shift. It reports mean ± sd
   of position, FWHM, area and height over the runs within a chosen R² of the best, a histogram per peak and
@@ -103,7 +104,8 @@ saved as a JSON preset and batch-applied to all spectra.
 - Map types: intensity at a position, band area with a linear baseline, ratio and log ratio of two
   bands, band position, FWHM and a signal quality index; calibration factor and 0–1 normalisation.
 - Map calculator (A + − × ÷ B), masks by value range, k-means classes of the spectra with class means
-  sent to the workspace, pixel spectra, region means and line profiles, CSV export of every layer.
+  sent to the workspace, unmixing into component spectra and their shares (non-negative matrix
+  factorisation), pixel spectra, region means and line profiles, CSV export of every layer.
 - An example Raman map with matching SiO₂, CaO and Fe₂O₃ element maps is in **Open an example map…**.
 
 ## User manual

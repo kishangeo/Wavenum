@@ -11,6 +11,7 @@ import { axisPos,
   parseMapImage, parseMapText, pixelSpectrum, profile, rectPixels, type CalcOp, type Layer, type MapKind, type MetricKind, type SpecMap,
 } from './maps'
 import { maficBands } from './bands'
+import { overHull, unmix } from './unmix'
 import { enviHeader, isEnviData, readEnviCube } from './envi'
 import { ptToPx, touch, useFollowSize } from './Plot'
 import Water from './Water'
@@ -209,6 +210,8 @@ export default function MapPanel() {
   const vnir = m?.technique === 'vnir', mk = mkRaw === 'depth' && !vnir ? 'intensity' : mkRaw
   const [x1, setX1] = useState('')
   const [x2, setX2] = useState('')
+  const [from, setFrom] = useState('') // range of classes and components; blank = whole spectrum
+  const [to, setTo] = useState('')
   const [cal, setCal] = useState('1')
   const [norm, setNorm] = useState(false)
   const [calcA, setCalcA] = useState(''), [calcB, setCalcB] = useState(''), [op, setOp] = useState<CalcOp>('÷')
@@ -242,6 +245,7 @@ export default function MapPanel() {
     ms.set({ undo: cur && keepForUndo(`“${nm.name}” replaced “${cur.name}” and its map layers.`), map: nm, layers: [total], active: total.id, mask: null, preview: null, clicks: [] })
     setX1(axisPos(lo + (hi - lo) * 0.4, hi - lo))
     setX2(axisPos(lo + (hi - lo) * 0.6, hi - lo))
+    setFrom(''); setTo('')
   }
 
   const load = async (f: File, others: File[] = []) => {
@@ -315,12 +319,45 @@ export default function MapPanel() {
     if (!A || !B) return st.fail('Choose two maps')
     addLayer(newLayer(`(${A.name}) ${op} (${B.name})`, calc(A.values, B.values, op), 'map calculator'))
   }
+  const kept = () => {
+    const mask = ms.mask?.on ? ms.layers.find(l => l.id === ms.mask!.layer) : null
+    return mask ? makeMask(mask.values, ms.mask!.lo, ms.mask!.hi) : null
+  }
+  const doUnmix = async () => {
+    if (!m?.axis || !m.cube) return
+    try {
+      const ax = m.axis, cube = m.cube, s = ax.length, keep = kept()
+      const a = from.trim() === '' ? ax[0] : decimal(from), b = to.trim() === '' ? ax[s - 1] : decimal(to)
+      const problem = metricProblem(ax, 'area', a, b)
+      if (problem) return st.fail(problem)
+      const lo = Math.min(a, b), hi = Math.max(a, b)
+      const i0 = ax.findIndex(v => v >= lo), i1 = s - [...ax].reverse().findIndex(v => v <= hi), x = Array.from(ax.subarray(i0, i1))
+      if (x.length < 10) return st.fail('Unmixing needs at least 10 points in the range')
+      const px: number[] = []
+      for (let p = 0; p < m.nx * m.ny; p++) if ((!keep || keep[p]) && cube.subarray(p * s + i0, p * s + i1).every(Number.isFinite)) px.push(p)
+      let t0 = performance.now()
+      setBusy('Unmixing…')
+      const r = await unmix(x, p => overHull(x, cube.subarray(p * s + i0, p * s + i1), vnir), px, m.nx * m.ny, k, async f => {
+        if (performance.now() - t0 < 80) return
+        setBusy(`Unmixing… ${Math.round(100 * f)} %`); await new Promise(q => setTimeout(q)); t0 = performance.now()
+      })
+      if (useMap.getState().map !== m) return
+      const note = `non-negative matrix factorisation, ${k} components, ${axisPos(lo, hi - lo)}–${axisPos(hi, hi - lo)}`
+      const add = [...r.share.map((v, i) => newLayer(`Component ${i + 1} of ${k} (%)`, v, `share of the signal; ${note}`)), newLayer(`Misfit of ${k} components (× noise)`, r.misfit, `near 1 where the components suffice; ${note}`)]
+      ms.set({ layers: [...useMap.getState().layers, ...add], active: add[0].id })
+      r.spectra.forEach((y, i) => {
+        st.addSpectrum(`${m.name} component ${i + 1} of ${k}`, x, vnir ? y.map(v => 1 - v) : y, m.technique)
+        st.patch(useStore.getState().activeId!, { color: CLASS_COLORS[i % CLASS_COLORS.length] })
+      })
+      const bad = Math.round((100 * px.filter(p => r.misfit[p] > 1.5).length) / px.length)
+      st.done(`${k} components added; their spectra are in the ${TECH[m.technique].label} workspace. ${bad ? `In ${bad} % of the pixels the misfit is over 1.5 × the noise${bad > 5 ? ': try more components' : ''}.` : 'They describe practically every pixel within the noise.'}`)
+    } catch (e) { st.fail(e) } finally { setBusy('') }
+  }
   const doClassify = () => {
     if (!m?.axis) return
     try {
-      const mask = ms.mask?.on ? ms.layers.find(l => l.id === ms.mask!.layer) : null
-      const keep = mask ? makeMask(mask.values, ms.mask!.lo, ms.mask!.hi) : null
-      const a = x1.trim() === '' ? m.axis[0] : decimal(x1), b = x2.trim() === '' ? m.axis[m.axis.length - 1] : decimal(x2)
+      const keep = kept()
+      const a = from.trim() === '' ? m.axis[0] : decimal(from), b = to.trim() === '' ? m.axis[m.axis.length - 1] : decimal(to)
       const problem = metricProblem(m.axis, 'area', a, b)
       if (problem) return st.fail(problem)
       const r = classify(m, k, a, b, keep)
@@ -446,10 +483,13 @@ export default function MapPanel() {
 
       {m?.axis && (
         <div className="card space-y-1">
-          <div className="label">Classes (k-means)</div>
-          <label className="flex items-center justify-between gap-2">Number of classes<NumField min={2} max={10} className="field !w-16" value={k} onValue={v => setK(Math.max(2, Math.min(10, v || 2)))} /></label>
-          <button className="btn w-full" onClick={doClassify}>Classify spectra in x₁–x₂</button>
+          <div className="label">Classes and components</div>
+          <label className="flex items-center justify-between gap-2">Number<NumField min={2} max={10} className="field !w-16" value={k} onValue={v => setK(Math.max(2, Math.min(10, v || 2)))} /></label>
+          <div className="flex gap-1">{field('From', from, setFrom, 'start')}{field('to', to, setTo, 'end')}</div>
+          <button className="btn w-full" onClick={doClassify}>Classify pixels</button>
           <p className="text-[11px] text-slate-500">Groups pixels by spectral shape (area-normalised); each class mean goes to the workspace for identification.</p>
+          <button className="btn w-full" disabled={!!busy} onClick={doUnmix}>{busy.startsWith('Unmix') ? busy : 'Unmix into components'}</button>
+          <p className="text-[11px] text-slate-500">Describes every pixel as a sum of component spectra, for pixels that hold more than one mineral. The shares are of the signal, not of volume. A component can still be a mixture if no pixel is nearly pure.</p>
         </div>
       )}
     </div>
