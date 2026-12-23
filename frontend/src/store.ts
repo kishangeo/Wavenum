@@ -36,6 +36,7 @@ export type Match = {
   name: string; formula: string; system: string; info: string; library: string
   score: number; cosine: number; pearson: number; peak: number
   pairs: [number, number][]; ref_peaks: [number, number][]; ref: { x: number[]; y: number[] }
+  outside?: number // part of the sample's signal beyond the ends of the reference, which was not compared
 }
 export type Mixture = { r2: number; single_r2: number; gain: number; likely: boolean; components: { name: string; fraction: number }[] }
 

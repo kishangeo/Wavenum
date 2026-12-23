@@ -3,7 +3,7 @@
 
 use crate::library::{band_depth, grid, grid_spec, to_grid, Store};
 use crate::peaks::find_peaks;
-use crate::processing::asls;
+use crate::processing::{asls, background};
 use crate::util::{min_max, round_half_even, searchsorted, sort_xy, uniform_filter_nearest, Res};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -35,6 +35,8 @@ pub struct Match {
     pub peak: f64,
     pub pairs: Vec<[f64; 2]>,
     pub ref_peaks: Vec<[f64; 2]>,
+    /// Part of the sample's signal (squared) that this reference does not cover: not compared.
+    pub outside: f64,
     #[serde(rename = "ref", skip_serializing_if = "Option::is_none")]
     pub reference: Option<RefCurve>,
     #[serde(skip)]
@@ -196,7 +198,7 @@ fn match_spectra(store: &Store, x: &[f64], y: &[f64], technique: &str, libs: &[S
         out.push(Match {
             name: e.name.clone(), formula: e.formula.clone(), system: e.system.clone(), info: e.info.clone(),
             library: l.meta.title.clone(), score: combine(cos, pear, ps, w), cosine: cos, pearson: pear, peak: ps,
-            pairs, ref_peaks: e.peaks.clone(), reference: None, lib: lid, k, range: (j0, j1),
+            pairs, ref_peaks: e.peaks.clone(), outside: ((1.0 - (c2[j1] - c2[j0]) / c2[q.len()].max(f64::MIN_POSITIVE)) * 1e3).round() / 1e3, reference: None, lib: lid, k, range: (j0, j1),
         });
     }
     Ok(Spectral { out, g, range: (i0, i1) })
@@ -398,7 +400,7 @@ fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: 
         res.push(Match {
             name: e.name.clone(), formula: e.formula.clone(), system: e.system.clone(), info: e.info.clone(), library: title,
             score: combine(cos, pear, ps, w), cosine: cos, pearson: if pear.is_finite() { pear } else { 0.0 }, peak: ps, pairs,
-            ref_peaks: rp, reference: Some(RefCurve { x: x.to_vec(), y: r }), lib: lid, k, range: (0, 0),
+            ref_peaks: rp, outside: 0.0, reference: Some(RefCurve { x: x.to_vec(), y: r }), lib: lid, k, range: (0, 0),
         });
     }
     res
@@ -463,7 +465,7 @@ fn match_vnir(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w:
         let (ps, pairs) = peak_score(&sps, &rp, tol);
         Match {
             name: e.name.clone(), formula: e.formula.clone(), system: e.system.clone(), info: e.info.clone(), library: l.meta.title.clone(),
-            score: combine(cos, pear, ps, w), cosine: cos, pearson: pear, peak: ps, pairs, ref_peaks: rp,
+            score: combine(cos, pear, ps, w), cosine: cos, pearson: pear, peak: ps, pairs, ref_peaks: rp, outside: 0.0,
             reference: Some(RefCurve { x: gx.to_vec(), y: d.iter().map(|v| (v / dmax * 1e4).round() / 1e4).collect() }),
             lib: l.meta.id.clone(), k, range: (0, 0),
         }
@@ -499,7 +501,7 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
     }
     if qr.auto_baseline && y.len() > 20 {
         // search copy only; the workspace spectrum is untouched
-        let b = asls(&y, 1e6, 0.01);
+        let b = if qr.technique == "raman" { background(&x, &y, 50.0) } else { asls(&y, 1e6, 0.01) };
         y = y.iter().zip(&b).map(|(a, c)| a - c).collect();
     }
     if qr.technique == "moss" {

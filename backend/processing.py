@@ -8,6 +8,7 @@ from collections import Counter
 
 import numpy as np
 from pybaselines import Baseline
+from scipy.linalg import solveh_banded
 from scipy.signal import savgol_filter
 
 import formats
@@ -167,6 +168,56 @@ def despike(x, y, p):
     return x, out
 
 
+def background(x, y, length=50.0):
+    """Background of a Raman spectrum with fluorescence, as frontend/src/unmix.ts has it for maps: smooth over `length`
+    (cm-1), whatever the point spacing. Asymmetrically reweighted penalised least squares (arPLS; Baek et al. 2015,
+    Analyst 140, 250) in three passes; a polynomial is taken off first where that leaves clearly less."""
+    y = np.asarray(y, float)
+    n, span = len(y), abs(float(x[-1] - x[0]))
+    if n < 5 or not span > 0:
+        return np.zeros(n)
+    lam = (length / (span / (n - 1))) ** 4
+    ab = np.zeros((3, n))  # lam D'D, upper bands
+    ab[2, :-2] += lam
+    ab[2, 1:-1] += 4 * lam
+    ab[2, 2:] += lam
+    ab[1, 1:-1] -= 2 * lam
+    ab[1, 2:] -= 2 * lam
+    ab[0, 2:] += lam
+
+    def passes(r):
+        w = np.ones(n)
+        for _ in range(3):
+            for _ in range(30):
+                a = ab.copy()
+                a[2] += w
+                z = solveh_banded(a, w * r, check_finite=False)
+                d = r - z
+                below = d[d < 0]
+                if len(below) < 2 or not below.std() > 0:
+                    break
+                m, s = below.mean(), below.std()
+                v = 1 / (1 + np.exp(np.minimum(50, 2 * (d - 2 * s + m) / s)))
+                change, w0 = ((v - w) ** 2).sum(), (w ** 2).sum()
+                w = v
+                if change < 1e-4 * w0:
+                    break
+            r = r - z
+        return r
+
+    m = min(200, n)
+    b = np.arange(n) * m // n
+    t = np.bincount(b, y, m) / np.bincount(b, minlength=m)
+    Q = np.linalg.qr(np.vander(np.linspace(-1, 1, m), min(20, int(span // (3.2 * length))) + 1))[0]
+    for _ in range(30):
+        z = Q @ (Q.T @ t)
+        t = np.minimum(t, z)
+    q = (np.arange(n) + 0.5) * m / n - 0.5
+    a = np.clip(np.floor(q).astype(int), 0, m - 2)
+    plain, bent = passes(y), passes(y - (z[a] + (q - a) * (z[a + 1] - z[a])))
+    return y - (bent if np.abs(bent).sum() < 0.7 * np.abs(plain).sum() else plain)
+
+
 def baseline(x, y, p):
     if len(y) < 5:  # too short to tell a background from the signal
         return x, y
@@ -177,6 +228,8 @@ def baseline(x, y, p):
         b = fit.asls(y, lam=lam, p=float(p.get('p', 0.01)))[0]
     elif method == 'airpls':
         b = fit.airpls(y, lam=lam)[0]
+    elif method == 'curved':
+        b = background(x, y)
     elif method == 'poly':
         b = fit.imodpoly(y, poly_order=int(p.get('order', 3)))[0]
     else:  # rubberband: lower convex hull
@@ -325,9 +378,12 @@ if __name__ == '__main__':  # self-check
     assert ry[np.abs(rx - 800).argmin()] < 0.05, 'spike or baseline survived'
     sharp = 100 / (1 + ((xs - 464) / 6) ** 2) + np.random.default_rng(0).normal(0, 0.5, xs.size)
     assert np.allclose(despike(xs, sharp, {})[1][350:380], sharp[350:380]), 'despike damaged a real peak'
-    for m in ('airpls', 'poly', 'rubberband'):
+    for m in ('airpls', 'curved', 'poly', 'rubberband'):
         b = run_pipeline(xs, peak + 0.02 * xs + 50, [dict(type='baseline', params=dict(method=m))])
         assert abs(np.array(b['x'])[np.argmax(b['y'])] - 464) < 2, m
+    strong = peak + 4000 * np.exp(-((xs - 800) / 450) ** 2) + np.random.default_rng(0).normal(0, 1, xs.size)
+    left = strong - background(xs, strong)
+    assert abs(xs[left.argmax()] - 464) < 2 and np.abs(left[np.abs(xs - 464) > 100]).mean() < 2, 'strong fluorescence survived'
     t = parse_file('all.csv', b'a x,a y,b x,b y\n100,1,100,2\n200,3,,\n')  # columns of different lengths
     assert t['columns'][3] == 'b y' and t['data'][1] == [1, 3] and t['data'][3] == [2, None], t
     for raw, want in ((b'100 1;\n200 2;\n', [[100, 200], [1, 2]]), (b'100.0, 1.0 5.0\n200.0, 2.0 6.0\n', [[100, 200], [1, 2], [5, 6]]),

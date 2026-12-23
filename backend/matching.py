@@ -11,6 +11,7 @@ from scipy.optimize import nnls
 from scipy.signal import find_peaks
 
 import library as L
+from processing import background
 
 # Wavelength the XRD library was computed at: pymatgen's 'CuKa', the weighted K-alpha average.
 CU_KA = 1.54184
@@ -100,7 +101,9 @@ def _match_spectra(x, y, technique, lib_ids, tol, w, peaks):
         j0, j1 = max(np.searchsorted(g, e['lo']), i0), min(np.searchsorted(g, e['hi']) + 1, i1)
         out.append(dict(name=e['name'], formula=e['formula'], system=e['system'], info=e['info'],
                         library=meta['title'], score=_combine(cos, pear, ps, w), cosine=cos, pearson=pear,
-                        peak=ps, pairs=pairs, ref_peaks=e['peaks'], _lid=lid, _k=k, _range=(j0, j1)))
+                        peak=ps, pairs=pairs, ref_peaks=e['peaks'],
+                        # part of the sample's signal (squared) that this reference does not cover: not compared
+                        outside=round(float(1 - (c2[j1] - c2[j0]) / (c2[-1] or 1)), 3), _lid=lid, _k=k, _range=(j0, j1)))
     return out, g, q, (i0, i1)
 
 
@@ -306,7 +309,7 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=(0.4, 0.2, 0.4), mixture=Fa
     o = np.argsort(x)
     x, y = x[o], y[o]
     if auto_baseline and len(y) > 20 and technique != 'vnir':  # search copy only; the workspace spectrum is untouched
-        y = y - Baseline(x_data=x).asls(y, lam=1e6, p=0.01)[0]
+        y = y - (background(x, y) if technique == 'raman' else Baseline(x_data=x).asls(y, lam=1e6, p=0.01)[0])
     if technique == 'moss' and np.median(y) - y.min() > y.max() - np.median(y):
         y = y.max() - y  # transmission: absorption points down, the references point up
     peaks = np.array(peaks, float).reshape(-1, 2) if peaks else None
@@ -337,6 +340,11 @@ if __name__ == '__main__':
         ms = match(d[:, 0], d[:, 1], 'raman', libs, tol)['matches']
         assert ms and all(0 <= m['score'] <= 100 and abs(m['pearson']) <= 1 and abs(m['cosine']) <= 1 for m in ms), tol
     assert match(d[:, 0], d[:, 1], 'raman', libs, 8)['matches'][0]['name'].lower().startswith('quartz')
+    strong = d[:, 1] + 30 * d[:, 1].max() * np.exp(-((d[:, 0] - 700) / 500) ** 2)  # fluorescence 30 times the bands
+    assert match(d[:, 0], strong, 'raman', libs, 8, auto_baseline=True)['matches'][0]['name'].lower().startswith('quartz')
+    c = np.genfromtxt(Path(__file__).parent.parent / 'samples/examples/graphite_cm_raman.csv', delimiter=',', skip_header=1)
+    for m in match(c[:, 0], c[:, 1], 'raman', libs, 8, auto_baseline=True)['matches']:  # G band beyond the end of some references
+        assert (m['outside'] > 0.5) == (m['ref']['x'][-1] < 1560), (m['name'], m['outside'], m['ref']['x'][-1])
     olivine = L.load('usgs_splib07_vnir')
     k = next(i for i, e in enumerate(olivine[0]['entries']) if e['info'].startswith('KI3054 Fo66'))
     r = match(L.grid('vnir')[10:431], olivine[1][k][10:431] / 255 * (1 + 0.3 * L.grid('vnir')[10:431]), 'vnir', ['usgs_splib07_vnir'], 0.02)

@@ -57,6 +57,7 @@ y = lor(x, 464, 100, 10) + lor(x, 1086, 60, 8) + 0.03 * x + 40 * np.exp(-((x - 9
 y[700] += 400
 pipes = {
     'als': [dict(type='baseline', params=dict(method='als', lam=6, p=0.01))],
+    'curved': [dict(type='baseline', params=dict(method='curved'))],
     'airpls': [dict(type='baseline', params=dict(method='airpls', lam=6))],
     'poly': [dict(type='baseline', params=dict(method='poly', order=3))],
     'rubberband': [dict(type='baseline', params=dict(method='rubberband'))],
@@ -105,6 +106,7 @@ queries = {
     'fo_cal': dict(x=g, y=fo + 0.7 * cc + 0.5 * noise(len(g), 4), technique='raman', mixture=True),
     'quartz_peaks': dict(x=g, y=qz + 0.5 * noise(len(g), 3), technique='raman', weights=[0.0, 0.0, 1.0]),
     'quartz_bg': dict(x=g, y=qz + 200 + 0.1 * g + 0.5 * noise(len(g), 5), technique='raman', auto_baseline=True),
+    'quartz_fluorescent': dict(x=g, y=qz + 30 * np.max(qz) * np.exp(-((g - 900) / 700) ** 2) + 0.5 * noise(len(g), 6), technique='raman', auto_baseline=True),
 }
 meta, M = L.load('rruff_ftir')
 gf = L.grid('ftir')

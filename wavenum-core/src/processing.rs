@@ -113,6 +113,85 @@ pub fn asls(y: &[f64], lam: f64, p: f64) -> Vec<f64> {
     z
 }
 
+/// Background of a Raman spectrum with fluorescence, as frontend/src/unmix.ts has it for maps: smooth over `length` (cm-1),
+/// whatever the point spacing. Asymmetrically reweighted penalised least squares (arPLS; Baek et al. 2015, Analyst 140,
+/// 250) in three passes; a polynomial is taken off first where that leaves clearly less.
+pub fn background(x: &[f64], y: &[f64], length: f64) -> Vec<f64> {
+    let n = y.len();
+    let span = if n > 0 { (x[n - 1] - x[0]).abs() } else { 0.0 };
+    if n < 5 || !(span > 0.0) {
+        return vec![0.0; n];
+    }
+    let lam = (length / (span / (n - 1) as f64)).powi(4);
+    let passes = |mut r: Vec<f64>| {
+        let mut w = vec![1.0; n];
+        for _ in 0..3 {
+            let mut z = vec![0.0; n];
+            for _ in 0..30 {
+                z = whittaker(&r, &w, lam);
+                let below: Vec<f64> = r.iter().zip(&z).map(|(a, b)| a - b).filter(|d| *d < 0.0).collect();
+                if below.len() < 2 {
+                    break;
+                }
+                let m = mean(&below);
+                let s = (below.iter().map(|d| (d - m).powi(2)).sum::<f64>() / below.len() as f64).sqrt();
+                if !(s > 0.0) {
+                    break;
+                }
+                let v: Vec<f64> = r.iter().zip(&z).map(|(a, b)| 1.0 / (1.0 + (2.0 * (a - b - 2.0 * s + m) / s).min(50.0).exp())).collect();
+                let change: f64 = v.iter().zip(&w).map(|(a, b)| (a - b).powi(2)).sum();
+                let size: f64 = w.iter().map(|a| a * a).sum();
+                w = v;
+                if change < 1e-4 * size {
+                    break;
+                }
+            }
+            r.iter_mut().zip(&z).for_each(|(a, b)| *a -= b);
+        }
+        r
+    };
+    // polynomial along the lower edge, on means of neighbouring points: least squares, points above cut down to it, repeated
+    let m = n.min(200);
+    let (mut t, mut count, mut z) = (vec![0.0; m], vec![0.0; m], vec![0.0; m]);
+    for i in 0..n {
+        t[i * m / n] += y[i];
+        count[i * m / n] += 1.0;
+    }
+    t.iter_mut().zip(&count).for_each(|(a, c)| *a /= c);
+    let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(p, q)| p * q).sum::<f64>();
+    let mut basis: Vec<Vec<f64>> = Vec::new();
+    for d in 0..=((span / (3.2 * length)) as i32).min(20) {
+        let mut v: Vec<f64> = (0..m).map(|i| (2.0 * i as f64 / (m - 1) as f64 - 1.0).powi(d)).collect();
+        for _ in 0..2 {
+            for b in &basis {
+                let c = dot(&v, b);
+                v.iter_mut().zip(b).for_each(|(p, q)| *p -= c * q);
+            }
+        }
+        let size = dot(&v, &v).sqrt();
+        basis.push(v.iter().map(|p| p / size).collect());
+    }
+    for _ in 0..30 {
+        z.fill(0.0);
+        for b in &basis {
+            let c = dot(&t, b);
+            z.iter_mut().zip(b).for_each(|(p, q)| *p += c * q);
+        }
+        t.iter_mut().zip(&z).for_each(|(p, q)| *p = p.min(*q));
+    }
+    let flat: Vec<f64> = (0..n)
+        .map(|i| {
+            let q = (i as f64 + 0.5) * m as f64 / n as f64 - 0.5;
+            let a = (q.floor().max(0.0) as usize).min(m - 2);
+            y[i] - (z[a] + (q - a as f64) * (z[a + 1] - z[a]))
+        })
+        .collect();
+    let (plain, bent) = (passes(y.to_vec()), passes(flat));
+    let size = |r: &[f64]| r.iter().map(|v| v.abs()).sum::<f64>();
+    let rest = if size(&bent) < 0.7 * size(&plain) { bent } else { plain };
+    y.iter().zip(&rest).map(|(a, b)| a - b).collect()
+}
+
 /// Adaptive iteratively reweighted penalized least squares (pybaselines airpls).
 pub fn airpls(y: &[f64], lam: f64) -> Vec<f64> {
     let n = y.len();
@@ -183,6 +262,7 @@ pub fn baseline(x: &[f64], y: &[f64], p: &Map<String, Value>) -> Vec<f64> {
     match text(p, "method", "als") {
         "als" => asls(y, lam, num(p, "p", 0.01)),
         "airpls" => airpls(y, lam),
+        "curved" => background(x, y, 50.0),
         "poly" => imodpoly(x, y, num(p, "order", 3.0) as usize),
         _ => rubberband(x, y),
     }
@@ -358,7 +438,7 @@ mod tests {
         let i800 = r.x.iter().position(|&v| v == 800.0).unwrap();
         assert!(r.y[i800] < 0.05, "spike or baseline survived: {}", r.y[i800]);
         let clean: Vec<f64> = xs.iter().map(|x| 100.0 / (1.0 + ((x - 464.0) / 5.0).powi(2)) + 0.02 * x + 50.0).collect();
-        for m in ["airpls", "poly", "rubberband"] {
+        for m in ["airpls", "curved", "poly", "rubberband"] {
             let b = run_pipeline(&xs, &clean, &steps(json!([{"type": "baseline", "params": {"method": m}}]))).unwrap();
             let imax = (0..b.y.len()).max_by(|&a, &c| b.y[a].total_cmp(&b.y[c])).unwrap();
             assert!((b.x[imax] - 464.0).abs() < 2.0, "{m}");

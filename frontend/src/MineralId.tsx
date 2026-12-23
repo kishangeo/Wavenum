@@ -234,7 +234,7 @@ export default function MineralId() {
           <div className="mt-1 space-y-1.5">{weight(0, 'Cosine similarity')}{weight(1, 'Pearson correlation')}{weight(2, 'Peak matching')}</div>
         </details>
         {moss && <p className="text-[11px] text-slate-500">Finds the Mars rocks and soils whose spectrum looks most like yours, with their published mineral shares. To identify minerals, fit the sites in the Peaks tab.</p>}
-        {!vnir && !moss && <label className="flex items-center gap-2 text-xs" title="Applies an ALS baseline to a copy of the spectrum for the search only">
+        {!vnir && !moss && <label className="flex items-center gap-2 text-xs" title="Removes the background from a copy of the spectrum for the search only; for Raman it also follows strong fluorescence">
           <input type="checkbox" checked={autoBase && !corrected} disabled={corrected} onChange={e => setAutoBase(e.target.checked)} />
           Auto-baseline for the search {corrected && <span className="text-slate-500">(already corrected)</span>}
         </label>}
@@ -315,6 +315,7 @@ export default function MineralId() {
           {(keep.ran && keep.ran !== settings || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}
           {st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
           {weak && <p className="text-amber-700 dark:text-amber-400">Weak match: in tests, a best score under {weakBelow} % was the right mineral only about 1 time in 5. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture or need a better baseline'}.</p>}
+          {(st.matches[st.selMatch ?? 0]?.outside ?? 0) > 0.2 && <p className="text-amber-700 dark:text-amber-400">{st.matches[st.selMatch ?? 0].name}: this reference covers only {st.matches[st.selMatch ?? 0].ref.x[0]}–{st.matches[st.selMatch ?? 0].ref.x.at(-1)} cm⁻¹, so bands of your spectrum beyond that were not compared. Check them against the other candidates.</p>}
           {st.matches.filter(m => m.score >= 99.95).length > 2 && <p className="text-amber-700 dark:text-amber-400">Several candidates tie at 100%: lower the peak tolerance or give cosine or Pearson some weight.</p>}
         </div>
         <ol className="space-y-1">

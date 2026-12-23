@@ -31,7 +31,7 @@ function CropCheck({ min, max }: { min: number; max: number }) {
 }
 
 function Params({ step, set }: { step: Step; set: (params: Record<string, any>) => void }) {
-  const um = useStore(s => s.technique === 'vnir')
+  const um = useStore(s => s.technique === 'vnir'), raman = useStore(s => s.technique === 'raman')
   const q = step.params
   const up = (k: string) => (v: number | string) => set({ ...q, [k]: v })
   switch (step.type) {
@@ -50,9 +50,10 @@ function Params({ step, set }: { step: Step; set: (params: Record<string, any>) 
       </>)
     case 'baseline':
       return (<>
-        <Select value={q.method} on={up('method')} options={[['als', 'Asymmetric least squares (ALS)'], ['airpls', 'airPLS'], ['poly', 'Polynomial (iterative)'], ['rubberband', 'Rubberband (convex hull)']]} />
+        <Select value={q.method} on={up('method')} options={[['als', 'Asymmetric least squares (ALS)'], ...(raman || q.method === 'curved' ? [['curved', 'Fluorescence (arPLS, automatic)'] as [string, string]] : []), ['airpls', 'airPLS'], ['poly', 'Polynomial (iterative)'], ['rubberband', 'Rubberband (convex hull)']]} />
         {(q.method === 'als' || q.method === 'airpls') && <Slider label="Smoothness λ" value={q.lam} min={2} max={9} step={0.1} fmt={v => `10^${v.toFixed(1)}`} on={up('lam')} />}
         {q.method === 'als' && <Slider label="Asymmetry p" value={q.p} min={0.001} max={0.1} step={0.001} fmt={v => v.toFixed(3)} on={up('p')} />}
+        {q.method === 'curved' && <p className="text-[11px] text-slate-500">Follows strong fluorescence without settings; Mineral ID uses the same. Bands wider than about 100 cm⁻¹, such as the carbon D band, lose part of their height: use ALS for those.</p>}
         {q.method === 'poly' && <Slider label="Polynomial order" value={q.order} min={1} max={9} step={1} on={up('order')} />}
       </>)
     case 'smooth':

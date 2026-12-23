@@ -11,6 +11,8 @@ New:
 
 Improved:
 
+- Mineral ID of Raman spectra with strong fluorescence: the background taken off for the search now follows it. In a test with 90 RRUFF spectra, without references of the same sample, the right mineral came first in 57 % instead of 23 % of the cases with fluorescence 10 times as strong as the bands (point spacing 2 cm⁻¹), and in 56 % instead of 2 % at 40 times; without fluorescence, results stay as good (67 % against 66 %). Scores can differ slightly from those of earlier versions. The same background is offered under Preprocess → Baseline correction as **Fluorescence**.
+- Mineral ID says when a reference covers only part of the spectrum, so that strong bands beyond its ends were not compared.
 - Peak fits start from three sets of widths and keep the best. In 730 simulated spectra with up to 8 overlapping peaks, the fit missed the best solution in 3 % of the cases instead of 16 %. Fits of such spectra can therefore differ from those of earlier versions.
 - On the website, peak fits are about 20 times faster.
 - Map classes use the whole spectrum unless a range is given. Before, they used the range x₁–x₂ of the band maps, which by default covers only a fifth of the spectrum.
