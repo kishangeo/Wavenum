@@ -88,8 +88,10 @@ export default function PcaPanel() {
       set({ ...r, technique: st.technique, from: vis.map(dataOf), names: vis.map(s => s.name), colors: vis.map(s => s.color) })
     } catch (e) { st.fail(e) } finally { setBusy(false) }
   }
-  const csv = () => res && download('pca_scores.csv', [csvHead(`PCA scores of ${res.names.length} spectra`), 'Spectrum,PC1,PC2,PC3,Cluster',
+  const csv = () => res && download('pca_scores.csv', [csvHead(`PCA scores of ${res.names.length} spectra, explained variance ${res.explained.slice(0, 3).map((v, i) => `PC${i + 1} ${(v * 100).toFixed(2)} %`).join('; ')}`), 'Spectrum,PC1,PC2,PC3,Cluster',
     ...res.scores.map((s, i) => [res.names[i].replace(/,/g, ' '), num(s[0]), num(s[1] ?? NaN), num(s[2] ?? NaN), res.clusters ? res.clusters[i] + 1 : ''].join(','))].join('\n'), 'text/csv')
+  const loadings = () => res && download('pca_loadings.csv', [csvHead(`PCA loadings of ${res.names.length} spectra`), [TECH[res.technique].x, ...res.loadings.map((_, i) => `PC${i + 1} loading`)].join(','),
+    ...res.x.map((x, i) => [x, ...res.loadings.map(l => l[i])].map(num).join(','))].join('\n'), 'text/csv')
 
   return (
     <div className="space-y-2">
@@ -110,7 +112,7 @@ export default function PcaPanel() {
       </div>
       {res && (
         <div className="card text-xs">
-          <div className="mb-1 flex items-center"><span className="label flex-1">Scores</span><button className="btn" onClick={csv}>CSV</button></div>
+          <div className="mb-1 flex items-center"><span className="label flex-1">Scores</span><button className="btn" onClick={csv}>CSV</button><button className="btn" onClick={loadings}>Loadings (CSV)</button></div>
           {stale && <p className="mb-1 text-amber-700 dark:text-amber-400">The spectra changed since this run. Press Run PCA to update.</p>}
           <div className="max-h-80 overflow-auto">
             <table className="w-full text-right tabular-nums">

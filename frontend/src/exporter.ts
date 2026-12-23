@@ -4,6 +4,7 @@ import Plotly from 'plotly.js-cartesian-dist-min'
 import { saveBlob } from './store'
 import { pdfParts } from './pdfText'
 
+declare const __APP_VERSION__: string
 export type ExportFormat = 'png' | 'jpg' | 'tiff' | 'eps' | 'svg' | 'pdf'
 export const FORMATS: { id: ExportFormat; label: string; vector: boolean }[] = [
   { id: 'png', label: 'PNG', vector: false }, { id: 'jpg', label: 'JPG', vector: false },
@@ -226,7 +227,7 @@ async function pdf(svg: string, wPx: number, hPx: number, font: string): Promise
   const [{ jsPDF }, { svg2pdf }] = await Promise.all([import('jspdf'), import('svg2pdf.js')])
   const wPt = (wPx * 72) / CSS_DPI, hPt = (hPx * 72) / CSS_DPI
   const doc = new jsPDF({ unit: 'pt', format: [wPt, hPt], orientation: wPt > hPt ? 'landscape' : 'portrait' })
-  doc.setProperties({ title: 'Wavenum figure', author: 'Kishan Tiwari', creator: 'Wavenum' })
+  doc.setProperties({ creator: `Wavenum ${__APP_VERSION__}` }) // no author: the figure belongs to whoever made it
   doc.setFont(PDF_FONTS[font] ?? 'helvetica')
   const el = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement
   // svg2pdf measures text through the live DOM, so the SVG is attached while converting

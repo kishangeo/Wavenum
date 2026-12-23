@@ -19,7 +19,8 @@ export const TECH: Record<Technique, { label: string; x: string; y: string; reve
 export type StepType = 'crop' | 'despike' | 'baseline' | 'smooth' | 'normalize' | 'derivative' | 'convert' | 'resample' | 'shift' | 'continuum'
 export type Step = { id: string; type: StepType; enabled: boolean; params: Record<string, any> }
 export type Peak = { x: number; y: number; fwhm?: number }
-export type FitRow = { center: number; height: number; fwhm: number; area: number; r2: number }
+/** err: standard errors; null where the fit stopped at a limit, absent in Moessbauer fits and older sessions. */
+export type FitRow = { center: number; height: number; fwhm: number; area: number; r2: number; err?: Record<'center' | 'height' | 'fwhm' | 'area', number | null> }
 export type Fit = { x: number[]; fit: number[]; residual: number[]; components: number[][]; table: FitRow[]; r2: number; profile: string; names?: string[]; moss?: { sites: SiteFit[]; chi2: number } }
 export type Proc = { x: number[]; y: number[]; baseline?: { x: number[]; y: number[]; input: number[] } }
 // X-ray tubes: name, K-alpha weighted average (the XRD library is computed for Cu K-alpha 1.54184 A; used for
@@ -196,7 +197,7 @@ type State = {
   matches: Match[]; mixture: Mixture | null; selMatch: number | null
   matchOf?: { id: string; proc?: Proc }  // the spectrum (and its processing) the matches belong to
   wl: number  // X-ray wavelength of the tube (a TUBES weighted average)
-  fig: Fig; hiddenCurves: string[]; history: { id: string; pipeline: Step[] }[]; error: string | null; ok?: boolean  // the message shown; ok = it reports a success
+  fig: Fig; hiddenCurves: string[]; history: { id: string; pipeline: Step[]; batch?: number }[]; error: string | null; ok?: boolean  // the message shown; ok = it reports a success
   help: boolean
   set: (p: Partial<State>) => void
   setTechnique: (t: Technique) => void
@@ -207,7 +208,7 @@ type State = {
   removed?: { s: Spectrum; i: number; active: boolean; steps: number } | null  // the last removed spectrum, kept briefly for Undo
   removeAll: () => void  // of the current technique
   restore: () => void
-  setPipeline: (id: string, pipeline: Step[]) => void
+  setPipeline: (id: string, pipeline: Step[], batch?: number) => void
   undo: () => void
   applyToAll: () => void
   loadSession: (o: any) => void
@@ -314,13 +315,13 @@ export const useStore = create<State>((set, get) => {
       spectra.splice(Math.min(r.i, spectra.length), 0, r.s)
       return { spectra, removed: null, activeId: r.active || !st.activeId ? r.s.id : st.activeId }
     }),
-    setPipeline: (id, pipeline) => {
+    setPipeline: (id, pipeline, batch) => {
       const old = get().spectra.find(s => s.id === id)
       if (!old) return
       // one undo entry per gesture: slider drags arrive as a burst of updates
       const now = Date.now()
       const h = get().history
-      if (now - lastPush > 400 || h[h.length - 1]?.id !== id) set({ history: [...h.slice(-99), { id, pipeline: old.pipeline }] })
+      if (now - lastPush > 400 || h[h.length - 1]?.id !== id) set({ history: [...h.slice(-999), { id, pipeline: old.pipeline, batch }] })
       lastPush = now
       get().patch(id, { pipeline })
       reprocess(id)
@@ -331,18 +332,19 @@ export const useStore = create<State>((set, get) => {
       const last = h[h.length - 1]
       if (!last) return set({ history: [] })
       const s = get().spectra.find(x => x.id === last.id)!
+      const back = last.batch ? h.filter(x => x.batch === last.batch) : [last] // a batch is undone as one step
       // show the spectrum that changes
-      set({ history: h.slice(0, -1), ...(s.technique === get().technique ? { activeId: s.id } : {}) })
-      get().patch(last.id, { pipeline: last.pipeline })
-      reprocess(last.id)
+      set({ history: h.slice(0, -back.length), ...(s.technique === get().technique && !last.batch ? { activeId: s.id } : {}) })
+      for (const x of back) { get().patch(x.id, { pipeline: x.pipeline }); reprocess(x.id) }
     },
     applyToAll: () => {
       const a = get().spectra.find(s => s.id === get().activeId)
       if (!a) return
+      const batch = Date.now()
       for (const s of get().spectra) {
         if (s.id === a.id || s.technique !== a.technique) continue
-        lastPush = 0 // each spectrum gets its own undo entry
-        get().setPipeline(s.id, a.pipeline.map(st => ({ ...st, id: uid(), params: { ...st.params } })))
+        lastPush = 0
+        get().setPipeline(s.id, a.pipeline.map(st => ({ ...st, id: uid(), params: { ...st.params } })), batch)
       }
     },
     loadSession: o => {

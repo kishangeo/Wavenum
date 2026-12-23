@@ -152,7 +152,7 @@ export default function Preprocess() {
       ))}
       <div className="grid grid-cols-2 gap-1">
         <button className="btn" disabled={!st.history.length} onClick={st.undo} title={`Undo the last change (${MOD}Z)`}>Undo</button>
-        <button className="btn" disabled={st.spectra.length < 2} onClick={st.applyToAll}>Batch apply to all</button>
+        <button className="btn" disabled={st.spectra.filter(s => s.technique === a.technique).length < 2} title="Give every spectrum of this technique these steps (Undo reverts all of them)" onClick={st.applyToAll}>Batch apply to all</button>
         <button className="btn" onClick={() => download('wavenum_preset.json', JSON.stringify({ app: 'Wavenum', steps: a.pipeline.map(({ id, ...s }) => s) }, null, 2), 'application/json')}>Save preset</button>
         <label className="btn cursor-pointer">Load preset
           <input type="file" accept=".json" className="hidden" onChange={e => { if (e.target.files?.[0]) loadPreset(e.target.files[0]); e.target.value = '' }} />

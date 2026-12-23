@@ -12,6 +12,10 @@ New:
 - Reference libraries: USGS Spectral Library 7 minerals (1,266), RELAB minerals, meteorites and lunar samples (5,223), CRISM type spectra (31), the Moon from orbit (242 spectra of 49 places) and Mars rover Mössbauer spectra (235).
 - Mineral ID: a note marks a weak match (best score under 80 %, for XRD under 65 %). The library search also finds sample numbers, meteorites and places.
 - Arithmetic can divide one spectrum by another, for example an orbital spectrum by a neutral one.
+- One CSV for all visible spectra also for the peak tables, H₂O contents, carbon D/G bands with their thermometers, and olivine Fo.
+- Peak fits give standard errors for position, intensity, FWHM and area, in the table and the CSV.
+- PCA loadings can be saved as CSV, and the scores file names the explained variance.
+- Undo reverts "Batch apply to all" in one step.
 - Linux and macOS can be built from the source, with instructions in DESKTOP.md.
 
 Corrected:
@@ -20,6 +24,7 @@ Corrected:
 - XRDML counts are corrected for the beam attenuator; JCAMP spectra in µm are converted to cm⁻¹; maps in long tables with missing points stay aligned.
 - Example maps load under their own technique. Peak settings and Monte Carlo results stay when you change tabs, and a fit made before a processing change is dropped.
 - Figures exported as PDF: cm⁻¹, 2θ, minus signs, superscripts, subscripts and Greek letters were written as wrong characters (cm{¹, 2¸). Please export such figures again. Courier New is used when chosen, and characters a PDF cannot hold give a message.
+- PDF figures no longer name the author of Wavenum as the author of the figure.
 - Exported figures: the lowest pixels of the x-axis title could be cut off.
 - New spectra take a colour that is still free, and fitted Mössbauer sites never have the colour of the spectrum.
 - Digitizer: PDF pages open in Safari and in a background tab.

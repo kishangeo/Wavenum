@@ -64,11 +64,12 @@ def fit(x, y, centers, profile='lorentzian', xmin=None, xmax=None, starts=None, 
     comps = res.eval_components(x=x)
     ss_tot = float(((y - y.mean()) ** 2).sum()) or 1.0
     r2 = 1 - float((res.residual ** 2).sum()) / ss_tot
-    table = []
+    table, v = [], res.params
+    names = ['bg_slope', 'bg_intercept'] + [f'p{i}_{q}' for i in range(len(centers)) for q in ('center', 'sigma', 'amplitude')]
+    err = _errors(profile, x, y - res.best_fit, *([getattr(v[q], w) for q in names] for w in ('value', 'min', 'max')))
     for i in range(len(centers)):
-        v = res.params
         table.append(dict(center=v[f'p{i}_center'].value, height=v[f'p{i}_height'].value,
-                          fwhm=v[f'p{i}_fwhm'].value, area=v[f'p{i}_amplitude'].value, r2=r2))
+                          fwhm=v[f'p{i}_fwhm'].value, area=v[f'p{i}_amplitude'].value, r2=r2, err=err[i]))
     return dict(x=x.tolist(), fit=res.best_fit.tolist(), residual=(y - res.best_fit).tolist(),
                 background=comps['bg_'].tolist() if np.ndim(comps['bg_']) else [float(comps['bg_'])] * len(x),
                 components=[(comps[f'p{i}_'] + comps['bg_']).tolist() for i in range(len(centers))],
@@ -92,6 +93,60 @@ def _height_fwhm(profile, s, a):
     return a * wofz(1j / np.sqrt(2)).real / (s * np.sqrt(2 * np.pi)), 1.0692 * s + np.sqrt(0.8664 * s * s + 5.545083 * s * s)
 
 
+def _jac(profile, xs, p):
+    """d model / d p for p = [slope, intercept, (center, sigma, area) per peak], exact."""
+    n = (len(p) - 2) // 3
+    J = np.empty((len(xs), len(p)))
+    J[:, 0], J[:, 1] = xs, 1
+    for i in range(n):
+        c, sg, a = p[2 + 3 * i:5 + 3 * i]
+        d = xs - c
+        if profile == 'gaussian':
+            g = np.exp(-d * d / (2 * sg * sg)) / (sg * np.sqrt(2 * np.pi))
+            J[:, 2 + 3 * i], J[:, 3 + 3 * i], J[:, 4 + 3 * i] = a * g * d / sg ** 2, a * g * (d * d / sg ** 3 - 1 / sg), g
+        elif profile == 'voigt':  # w'(z) = -2 z w(z) + 2i / sqrt(pi)
+            z = (d + 1j * sg) / (sg * np.sqrt(2))
+            w = wofz(z)
+            dw = -2 * z * w + 2j / np.sqrt(np.pi)
+            k = 1 / (sg * np.sqrt(2 * np.pi))
+            J[:, 2 + 3 * i] = a * k * (dw * (-1 / (sg * np.sqrt(2)))).real
+            J[:, 3 + 3 * i] = a * k * ((dw * (-d / (sg * sg * np.sqrt(2)))).real - w.real / sg)
+            J[:, 4 + 3 * i] = k * w.real
+        else:
+            D = d * d + sg * sg
+            J[:, 2 + 3 * i], J[:, 3 + 3 * i], J[:, 4 + 3 * i] = a / np.pi * sg * 2 * d / D ** 2, a / np.pi * (d * d - sg * sg) / D ** 2, sg / (np.pi * D)
+    return J
+
+
+def _errors(profile, xs, residual, p, lo, hi):
+    """Standard errors of each peak's center, height, FWHM and area from the covariance matrix s^2 (J'J)^-1, with s^2
+    the residual variance: they hold for independent noise and the right number of peaks. None where a parameter
+    stopped at its limit (its error is then not defined)."""
+    p, lo, hi = (np.asarray(v, float) for v in (p, lo, hi))
+    J = _jac(profile, xs, p)
+    size = np.sqrt((J ** 2).sum(0))
+    free = size > 1e-12 * size.max()
+    for i in range(2, len(p), 3):
+        free[i] &= min(p[i] - lo[i], hi[i] - p[i]) > 1e-3 * (hi[i] - lo[i])
+        free[i + 1] &= lo[i + 1] * 1.001 < p[i + 1] < hi[i + 1] * 0.999
+        free[i + 2] &= p[i + 2] > 0
+    k = np.flatnonzero(free)
+    cov = np.full((len(p), len(p)), np.nan)
+    try:
+        A = J[:, k] / size[k]
+        cov[np.ix_(k, k)] = np.linalg.inv(A.T @ A) / np.outer(size[k], size[k]) * float((residual ** 2).sum()) / max(len(xs) - len(k), 1)
+    except np.linalg.LinAlgError:
+        pass
+    out = []
+    for i in range(2, len(p), 3):
+        c, s, a = i, i + 1, i + 2
+        h, w = _height_fwhm(profile, p[s], p[a])
+        g = np.array([-h / p[s], h / p[a] if p[a] > 0 else np.nan])
+        var = dict(center=cov[c, c], height=g @ cov[np.ix_([s, a], [s, a])] @ g, fwhm=cov[s, s] * (w / p[s]) ** 2, area=cov[a, a])
+        out.append({q: float(np.sqrt(v)) if v >= 0 else None for q, v in var.items()})
+    return out
+
+
 def _mc_run(job):
     """One Monte Carlo run, the same model and bounds as fit() but straight on scipy: lmfit's per-call
     overhead was ~95% of the time of these many small fits."""
@@ -110,27 +165,6 @@ def _mc_run(job):
         def model(p):
             return p[0] * xs + p[1] + sum(_shape(profile, xs, *p[2 + 3 * i:5 + 3 * i]) for i in range(n))
 
-        def jac(p):  # exact derivatives: one model call per step instead of ~30
-            J = np.empty((len(xs), len(p)))
-            J[:, 0], J[:, 1] = xs, 1
-            for i in range(n):
-                c, sg, a = p[2 + 3 * i:5 + 3 * i]
-                d = xs - c
-                if profile == 'gaussian':
-                    g = np.exp(-d * d / (2 * sg * sg)) / (sg * np.sqrt(2 * np.pi))
-                    J[:, 2 + 3 * i], J[:, 3 + 3 * i], J[:, 4 + 3 * i] = a * g * d / sg ** 2, a * g * (d * d / sg ** 3 - 1 / sg), g
-                elif profile == 'voigt':  # w'(z) = -2 z w(z) + 2i / sqrt(pi)
-                    z = (d + 1j * sg) / (sg * np.sqrt(2))
-                    w = wofz(z)
-                    dw = -2 * z * w + 2j / np.sqrt(np.pi)
-                    k = 1 / (sg * np.sqrt(2 * np.pi))
-                    J[:, 2 + 3 * i] = a * k * (dw * (-1 / (sg * np.sqrt(2)))).real
-                    J[:, 3 + 3 * i] = a * k * ((dw * (-d / (sg * sg * np.sqrt(2)))).real - w.real / sg)
-                    J[:, 4 + 3 * i] = k * w.real
-                else:
-                    D = d * d + sg * sg
-                    J[:, 2 + 3 * i], J[:, 3 + 3 * i], J[:, 4 + 3 * i] = a / np.pi * sg * 2 * d / D ** 2, a / np.pi * (d * d - sg * sg) / D ** 2, sg / (np.pi * D)
-            return J
 
         # lmfit's method: Levenberg-Marquardt on unbounded variables u, bounds by the MINUIT transforms
         # (lo + (sin u + 1)(hi - lo)/2, or lo - 1 + sqrt(u^2 + 1) for a lower bound only). The trust-region
@@ -154,17 +188,17 @@ def _mc_run(job):
         u0 = q0.copy()
         u0[two] = np.arcsin(np.clip(2 * (q0[two] - lo[two]) / (hi[two] - lo[two]) - 1, -1, 1))
         u0[one] = np.sqrt(np.maximum(q0[one] - lo[one] + 1, 1) ** 2 - 1)
-        u = leastsq(lambda u: model(par(u)) - ys, u0, Dfun=lambda u: jac(par(u)) * dpar(u),
+        u = leastsq(lambda u: model(par(u)) - ys, u0, Dfun=lambda u: _jac(profile, xs, par(u)) * dpar(u),
                     maxfev=100 * (len(p0) + 1), full_output=True)[0]  # full_output: no warning at maxfev
         p = par(u)
         best = model(p)
         ss_tot = float(((ys - ys.mean()) ** 2).sum()) or 1.0
         r2 = 1 - float(((ys - best) ** 2).sum()) / ss_tot
-        table = []
+        table, err = [], _errors(profile, xs, ys - best, p, lo, hi)
         for i in range(n):
             c, sg, a = p[2 + 3 * i:5 + 3 * i]
             h, fw = _height_fwhm(profile, sg, a)
-            table.append(dict(center=float(c), height=float(h), fwhm=float(fw), area=float(a), r2=r2))
+            table.append(dict(center=float(c), height=float(h), fwhm=float(fw), area=float(a), r2=r2, err=err[i]))
         bg = p[0] * xs + p[1]
         return dict(x=xs.tolist(), fit=best.tolist(), residual=(ys - best).tolist(), background=bg.tolist(),
                     components=[(_shape(profile, xs, *p[2 + 3 * i:5 + 3 * i]) + bg).tolist() for i in range(n)],
@@ -206,12 +240,13 @@ def mc_fit(x, y, centers, profile='lorentzian', xmin=None, xmax=None, runs=100, 
         if budget and results and time.monotonic() - t0 > budget:
             break
         results.append(_mc_run(j))
-    out = [dict(r2=first['r2'], table=first['table'])] if first else []
+    bare = lambda t: [{q: v for q, v in r.items() if q != 'err'} for r in t]  # the runs' own spread is what counts there
+    out = [dict(r2=first['r2'], table=bare(first['table']))] if first else []
     best = first
     for r in results:
         if r is None:
             continue
-        out.append(dict(r2=r['r2'], table=r['table']))
+        out.append(dict(r2=r['r2'], table=bare(r['table'])))
         if best is None or r['r2'] > best['r2']:
             best = r
     if best is None:
@@ -232,7 +267,13 @@ if __name__ == '__main__':  # self-check
     t = r['table']
     assert abs(t[0]['center'] - 464) < 0.2 and abs(t[0]['fwhm'] - 8) < 0.5 and abs(t[1]['fwhm'] - 12) < 1, t
     assert r['r2'] > 0.995
+    # standard errors: the values miss the truth by a few of them at most; none for a peak that is not there
+    e = t[0]['err']
+    assert abs(t[0]['center'] - 464) < 4 * e['center'] < 0.1 and abs(t[0]['fwhm'] - 8) < 4 * e['fwhm'] < 0.2, t
+    down = fit(xs, ys - 60 * np.exp(-((xs - 560) / 8) ** 2), [464, 500, 560], 'lorentzian')['table']
+    assert down[2]['err']['center'] is None and down[0]['err']['center'], down
     mc = mc_fit(xs, ys, [462, 502], 'lorentzian', runs=20, max_shift=6)
+    assert 'err' in mc['best']['table'][0] and 'err' not in mc['runs'][0]['table'][0]
     assert len(mc['runs']) >= 15 and mc['best']['r2'] >= r['r2'] - 1e-6
     cs = [run['table'][0]['center'] for run in mc['runs']]
     assert max(cs) - min(cs) < 1 and all(abs(run['table'][1]['center'] - 502) <= 6 + 1e-9 for run in mc['runs'])

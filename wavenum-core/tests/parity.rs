@@ -87,6 +87,10 @@ fn peak_find_and_fit() {
             eprintln!("fit {prof:10} c {:.3}/{c:.3} fwhm {:.3}/{fw:.3} area {:.1}/{a:.1} r2 {:.5}/{:.5}", g.center, g.fwhm, g.area, g.r2, w["r2"].as_f64().unwrap());
             assert!((g.center - c).abs() < 0.05 && rel(g.fwhm, fw) < 0.01 && rel(g.area, a) < 0.01, "{prof}");
             assert!((g.r2 - w["r2"].as_f64().unwrap()).abs() < 1e-3);
+            let e = g.err.as_ref().unwrap();
+            for (q, v) in [("center", e.center), ("height", e.height), ("fwhm", e.fwhm), ("area", e.area)] {
+                assert!(rel(v.unwrap(), w["err"][q].as_f64().unwrap()) < 0.02, "{prof} standard error of {q}: {v:?} vs {}", w["err"][q]);
+            }
         }
     }
 }

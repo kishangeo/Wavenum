@@ -7,17 +7,18 @@ import { useKept } from './NumField'
 import { ConfirmButton } from './Plot'
 import Bands from './MaficBands'
 import { ContinuumHint, TransmittanceHint } from './Preprocess'
+import SeriesCsv from './SeriesCsv'
 import Water from './Water'
 
 declare const __APP_VERSION__: string
-import { TECH, TUBES, api, asTransmittance, fitRange, dataOf, sameProc, download, num, useActive, useStore, type Fit, type FitRow, type Peak } from './store'
+import { TECH, TUBES, api, fitRange, dataOf, sameProc, download, num, useActive, useStore, type Fit, type FitRow, type Peak, type Spectrum } from './store'
 
 // Carbonaceous-matter Raman parameters from fitted D and G bands, with published thermometers.
 // Equations checked against the papers:
 //   Beyssac et al. (2002) J. Metamorph. Geol. 20, 859-871, eq. (1): T = -445 R2 + 641, R2 = D1/(G+D1+D2) areas
 //   Kouketsu et al. (2014) Island Arc 23, 33-50, Eqs. 1-2 (Fig. 7): T = -2.15 FWHM-D1 + 478; T = -6.78 FWHM-D2 + 535
 //   Busemann et al. (2007) MAPS 42, 1387-1416, Eq. (1): PMT = 931 - 5.10 GammaD + 0.0091 GammaD^2
-function Carbon({ rows }: { rows: FitRow[] }) {
+export function carbonOf(rows: FitRow[]) {
   const best = (lo: number, hi: number) => rows.filter(r => r.center >= lo && r.center <= hi).sort((p, q) => q.height - p.height)[0]
   const d = best(1300, 1400), g = best(1540, 1605)
   if (!d || !g) return null
@@ -25,13 +26,29 @@ function Carbon({ rows }: { rows: FitRow[] }) {
   const r1 = d.height / g.height
   const r2 = d.area / (d.area + g.area + (d2?.area ?? 0))
   const tB = -445 * r2 + 641, tK = -2.15 * d.fwhm + 478, tK2 = d2 ? -6.78 * d2.fwhm + 535 : NaN, tPMT = 931 - 5.1 * d.fwhm + 0.0091 * d.fwhm ** 2
+  return { d, g, d2, r1, r2, tB, tK, tK2, tPMT }
+}
+
+function Carbon({ a }: { a: Spectrum }) {
+  const c = a.fit && carbonOf(a.fit.table)
+  if (!c) return null
+  const { d, g, d2, r1, r2, tB, tK, tK2, tPMT } = c
   const row = (label: string, v: string, note = '') => (
     <div className="flex justify-between gap-2"><span>{label}</span><span className="tabular-nums">{v} <span className="text-slate-500">{note}</span></span></div>
   )
   const inR = (t: number, lo: number, hi: number) => (t >= lo && t <= hi ? '' : '(outside calibration)')
   return (
     <div className="card space-y-0.5 text-xs">
-      <div className="label">Carbon D / G bands</div>
+      <div className="flex items-center"><span className="label flex-1">Carbon D / G bands</span>
+        <SeriesCsv a={a} name="carbon" what="carbon D and G bands of the fitted spectra; each thermometer is only valid with its own fitting protocol and range"
+          head={['D position (cm⁻¹)', 'D FWHM (cm⁻¹)', 'G position (cm⁻¹)', 'G FWHM (cm⁻¹)', 'R1 = I(D)/I(G)', 'R2 = A(D)/A(D+G+D2)', 'D2 fitted', 'T Beyssac 2002 (°C)', 'T Kouketsu 2014 D1 (°C)', 'T Kouketsu 2014 D2 (°C)', 'PMT Busemann 2007 (°C)', 'note']}
+          rows={s => {
+            const q = s.fit && carbonOf(s.fit.table)
+            if (!q) return []
+            const out = [['Beyssac', q.tB, 330, 650], ['Kouketsu D1', q.tK, 150, 400], ['Kouketsu D2', q.tK2, 150, 400]] as [string, number, number, number][]
+            return [[q.d.center, q.d.fwhm, q.g.center, q.g.fwhm, q.r1, q.r2, q.d2 ? 'yes' : 'no', q.tB, q.tK, q.tK2, q.tPMT,
+              out.filter(([, t, lo, hi]) => t < lo || t > hi).map(([n]) => `${n} outside calibration`).join('; ')]]
+          }} /></div>
       {row('D position / FWHM', `${d.center.toFixed(1)} / ${d.fwhm.toFixed(1)} cm⁻¹`)}
       {row('G position / FWHM', `${g.center.toFixed(1)} / ${g.fwhm.toFixed(1)} cm⁻¹`)}
       {row('R1 = I(D)/I(G)', r1.toFixed(3))}
@@ -56,18 +73,29 @@ export function olivineFo(x1: number, x2: number) {
   }
 }
 
-function Olivine({ peaks }: { peaks: { x: number; y: number }[] }) {
+function olivineOf(s: Spectrum) {
+  const peaks = s.fit ? s.fit.table.map(r => ({ x: r.center, y: r.height })) : s.peaks
   const best = (lo: number, hi: number) => peaks.filter(p => p.x >= lo && p.x <= hi).sort((p, q) => q.y - p.y)[0]
   const p1 = best(812, 828), p2 = best(834, 860)
   if (!p1 || !p2) return null
   const fo = olivineFo(p1.x, p2.x)
   const out = p1.x < 815 || p1.x > 824.7 || p2.x < 837.4 || p2.x > 856.7
+  return { p1, p2, fo, out }
+}
+
+function Olivine({ a }: { a: Spectrum }) {
+  const o = olivineOf(a)
+  if (!o) return null
+  const { p1, p2, fo, out } = o
   const row = (label: string, v: string, note = '') => (
     <div className="flex justify-between gap-2"><span>{label}</span><span className="tabular-nums">{v} <span className="text-slate-500">{note}</span></span></div>
   )
   return (
     <div className="card space-y-0.5 text-xs">
-      <div className="label">Olivine doublet → Fo (Kuebler et al. 2006)</div>
+      <div className="flex items-center"><span className="label flex-1">Olivine doublet → Fo (Kuebler et al. 2006)</span>
+        <SeriesCsv a={a} name="olivine_fo" what="olivine Fo from the Raman doublet (Kuebler et al. 2006)"
+          head={['DB1 (cm⁻¹)', 'DB2 (cm⁻¹)', 'Fo two-peak (Eq. 3)', 'Fo DB1 (Eq. 1)', 'Fo DB2 (Eq. 2)', 'positions from', 'note']}
+          rows={s => { const q = olivineOf(s); return q ? [[q.p1.x, q.p2.x, q.fo.both, q.fo.db1, q.fo.db2, s.fit ? 'fit' : 'peak maxima', q.out ? 'outside calibration' : '']] : [] }} /></div>
       {row('DB1 / DB2 position', `${p1.x.toFixed(1)} / ${p2.x.toFixed(1)} cm⁻¹`)}
       {row('Fo, two-peak (Eq. 3)', fo.both.toFixed(0), '± 10')}
       {row('Fo, DB1 only (Eq. 1)', fo.db1.toFixed(0), 'better for Fe-rich')}
@@ -88,6 +116,9 @@ export function missedPeak(f: Fit, centers: number[]) {
   const x = f.x[i], gap = Math.abs(f.x[f.x.length - 1] - f.x[0]) / 100
   return r[i] > 6 * noise && r[i] > 0.03 * span && centers.every(c => Math.abs(c - x) > gap) ? x : null
 }
+
+const SD = ['center', 'height', 'fwhm', 'area'] as const
+const sdOf = (r: FitRow) => SD.map(k => r.err?.[k] ?? NaN)
 
 export default function Peaks() {
   const st = useStore()
@@ -143,12 +174,15 @@ export default function Peaks() {
     ? a.fit.table.map(r => [r.center, r.height, r.fwhm, r.area, r.r2])
     : a.peaks.map(p => [p.x, p.y, p.fwhm ?? NaN])
   const tube = TUBES.find(t => t[1] === st.wl) ?? TUBES[0]
-  if (xrd) {  // Bragg d-spacing from the K-alpha-1 line of the selected tube
+  const bragg = (x: number) => tube[2] / (2 * Math.sin((x * Math.PI) / 360)) // d-spacing from the K-alpha-1 line of the selected tube
+  if (xrd) {
     head.push('d (Å)')
-    rows.forEach(r => r.push(tube[2] / (2 * Math.sin((r[0] * Math.PI) / 360))))
+    rows.forEach(r => r.push(bragg(r[0])))
   }
-  const unitHead = head.map(h => h === 'Center' || h === 'FWHM' ? `${h} (${TECH[st.technique].unit})` : h) // exported tables carry units
-  const text = (sep: string) => [unitHead.join(sep), ...rows.map(r => r.map(num).join(sep))].join('\n')
+  const sdHead = [`sd Center (${tech.unit})`, 'sd Intensity', `sd FWHM (${tech.unit})`, 'sd Area']
+  const sds = a.fit?.table.some(r => r.err) ? a.fit.table.map(sdOf) : null
+  const unitHead = [...head.map(h => h === 'Center' || h === 'FWHM' ? `${h} (${tech.unit})` : h), ...(sds ? sdHead : [])] // exported tables carry units
+  const text = (sep: string) => [unitHead.join(sep), ...rows.map((r, k) => [...r, ...(sds?.[k] ?? [])].map(num).join(sep))].join('\n')
   const fmt = (v: number, i: number) => (Number.isNaN(v) ? '–' : head[i] === 'R²' || head[i] === 'd (Å)' || (vnir && head[i] !== 'Area') ? v.toFixed(4) : Math.abs(v) >= 1e6 || (Math.abs(v) < 0.01 && v !== 0) ? v.toExponential(2) : v.toFixed(2))
   const slider = (label: string, v: number, set: (n: number) => void, min: number, max: number, step: number) => (
     <label className="block text-xs">
@@ -201,9 +235,9 @@ export default function Peaks() {
 
       <McFit a={a} profile={profile} range={range} />
 
-      {st.technique === 'ftir' && <Water problem={asTransmittance(a) ? 'The spectrum is in transmittance, not absorbance' : a.pipeline.some(s => s.enabled && s.type === 'normalize') ? 'Normalization removed the absorbance scale' : a.pipeline.some(s => s.enabled && s.type === 'derivative') ? 'This is a derivative, not absorbance' : undefined} spectrum={(() => { const d = dataOf(a); const o = d.x.map((_, i) => i).sort((i, j) => d.x[i] - d.x[j]); return { x: o.map(i => d.x[i]), y: o.map(i => d.y[i]) } })()} fitAreas={a.fit?.table} />}
-      {st.technique === 'raman' && a.fit && <Carbon rows={a.fit.table} />}
-      {st.technique === 'raman' && <Olivine peaks={a.fit ? a.fit.table.map(r => ({ x: r.center, y: r.height })) : a.peaks} />}
+      {st.technique === 'ftir' && <Water a={a} />}
+      {st.technique === 'raman' && <Carbon a={a} />}
+      {st.technique === 'raman' && <Olivine a={a} />}
 
       <div className="card">
         <div className="mb-1 flex items-center gap-1">
@@ -214,6 +248,10 @@ export default function Peaks() {
           }}>{copied === null ? 'Copy' : copied ? 'Copied' : 'Copy failed'}</button>
           <button className="btn" disabled={!rows.length} onClick={() => download(`${a.name}_peaks.csv`,
             `# Wavenum ${__APP_VERSION__}, ${TECH[st.technique].label} spectrum ${a.name}, ${a.fit ? `${a.fit.profile} fit, R² ${a.fit.r2.toFixed(4)}` : 'peak positions only (not fitted)'}${xrd ? `, d for ${tube[0].slice(0, 2)} Kα1 ${tube[2]} Å` : ''}\n` + text(','), 'text/csv')}>CSV</button>
+          <SeriesCsv a={a} many name="peaks" what={`peaks of the visible ${TECH[st.technique].label} spectra${xrd ? `, d for ${tube[0].slice(0, 2)} Kα1 ${tube[2]} Å` : ''}`}
+            head={['profile', `Center (${tech.unit})`, 'Intensity', `FWHM (${tech.unit})`, 'Area', 'R²', ...sdHead, ...(xrd ? ['d (Å)'] : [])]}
+            rows={s => (s.fit ? s.fit.table.map(r => [s.fit!.profile, r.center, r.height, r.fwhm, r.area, r.r2, ...sdOf(r)]) : s.peaks.map(p => ['not fitted', p.x, p.y, p.fwhm ?? NaN, NaN, NaN, NaN, NaN, NaN, NaN]))
+              .map(r => (xrd ? [...r, bragg(r[1] as number)] : r))} />
         </div>
         {xrd && <label className="mb-1 flex items-center justify-between gap-2 text-xs" title="Also used by Mineral ID">Radiation (d from Kα1, {tube[2]} Å)
           <select className="field !w-28" value={tube[1]} onChange={e => st.set({ wl: +e.target.value })}>{TUBES.map(t => <option key={t[0]} value={t[1]}>{t[0]}</option>)}</select>
@@ -221,9 +259,10 @@ export default function Peaks() {
         {rows.length === 0 ? <p className="py-3 text-center text-xs text-slate-500">No peaks yet. Use Find peaks, or turn on manual edit and click the spectrum.</p> : <div className="max-h-72 overflow-auto">
           <table className="w-full text-right text-xs tabular-nums">
             <thead><tr className="text-slate-500">{head.map(h => <th key={h} className="px-1 font-medium">{h}</th>)}</tr></thead>
-            <tbody>{rows.map((r, k) => <tr key={k} className="border-t border-slate-200 dark:border-slate-800">{r.map((v, i) => <td key={i} className="px-1">{fmt(v, i)}</td>)}</tr>)}</tbody>
+            <tbody>{rows.map((r, k) => <tr key={k} className="border-t border-slate-200 dark:border-slate-800">{r.map((v, i) => { const e = i < 4 ? sds?.[k][i] : undefined; return <td key={i} className="px-1">{fmt(v, i)}{sds && i < 4 && <div className="text-[10px] text-slate-500" title={Number.isFinite(e) ? 'Standard error' : 'No standard error: the fit stopped at a limit here'}>± {Number.isFinite(e) ? +e!.toPrecision(2) : '–'}</div>}</td> })}</tr>)}</tbody>
           </table>
         </div>}
+        {sds && <p className="pt-1 text-[11px] text-slate-500">±: standard error of the fit, for independent noise and the right number of peaks. Smoothing before the fit makes it too small.</p>}
       </div>
     </div>
   )

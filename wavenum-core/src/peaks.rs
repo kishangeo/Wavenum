@@ -351,6 +351,51 @@ pub struct FitRow {
     pub fwhm: f64,
     pub area: f64,
     pub r2: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub err: Option<RowErr>,
+}
+
+/// Standard errors of one peak; None where a parameter stopped at its limit.
+#[derive(Serialize, Debug, Clone, Default)]
+pub struct RowErr {
+    pub center: Option<f64>,
+    pub height: Option<f64>,
+    pub fwhm: Option<f64>,
+    pub area: Option<f64>,
+}
+
+/// Standard errors from the covariance matrix s^2 (J'J)^-1, with s^2 the residual variance: they hold for
+/// independent noise and the right number of peaks. Same as `_errors` in backend/peaks.py.
+fn errors(prof: Profile, j: &DMatrix<f64>, residual: &[f64], p: &[f64], bounds: &[Bound]) -> Vec<RowErr> {
+    let size: Vec<f64> = (0..p.len()).map(|k| j.column(k).norm()).collect();
+    let top = size.iter().cloned().fold(0.0, f64::max);
+    let free: Vec<usize> = (0..p.len()).filter(|&k| size[k] > 1e-12 * top && match bounds[k] {
+        Bound::Free => true,
+        Bound::Min(lo) => p[k] > lo,
+        // a centre has a window around it, a width a smallest and a largest value
+        Bound::Both(lo, hi) if (k - 2) % 3 == 0 => (p[k] - lo).min(hi - p[k]) > 1e-3 * (hi - lo),
+        Bound::Both(lo, hi) => p[k] > lo * 1.001 && p[k] < hi * 0.999,
+    }).collect();
+    let a = DMatrix::from_fn(j.nrows(), free.len(), |r, c| j[(r, free[c])] / size[free[c]]);
+    let s2 = residual.iter().map(|v| v * v).sum::<f64>() / (j.nrows().saturating_sub(free.len())).max(1) as f64;
+    let inv = (a.transpose() * &a).try_inverse();
+    let cov = |r: usize, c: usize| -> f64 {
+        match (&inv, free.iter().position(|&k| k == r), free.iter().position(|&k| k == c)) {
+            (Some(m), Some(u), Some(v)) => m[(u, v)] / (size[r] * size[c]) * s2,
+            _ => f64::NAN,
+        }
+    };
+    let sd = |v: f64| (v >= 0.0).then(|| v.sqrt());
+    (2..p.len()).step_by(3).map(|c| {
+        let (s, a) = (c + 1, c + 2);
+        let (gs, ga) = (-prof.height(p[a], p[s]) / p[s], prof.height(1.0, p[s]));
+        RowErr {
+            center: sd(cov(c, c)),
+            height: sd(gs * gs * cov(s, s) + 2.0 * gs * ga * cov(s, a) + ga * ga * cov(a, a)),
+            fwhm: sd(cov(s, s) * prof.fwhm(1.0).powi(2)),
+            area: sd(cov(a, a)),
+        }
+    }).collect()
 }
 
 #[derive(Serialize, Debug)]
@@ -442,10 +487,11 @@ fn fit_with(x: &[f64], y: &[f64], centers: &[f64], profile: &str, xmin: Option<f
     let background: Vec<f64> = x.iter().map(|&xi| p[0] * xi + p[1]).collect();
     let mut components = Vec::new();
     let mut table = Vec::new();
+    let mut err = errors(prof, &jac(&p), &residual, &p, &bounds);
     for k in 0..cs.len() {
         let (c, s, a) = (p[2 + 3 * k], p[2 + 3 * k + 1], p[2 + 3 * k + 2]);
         components.push(x.iter().zip(&background).map(|(&xi, b)| prof.eval(xi, a, c, s) + b).collect());
-        table.push(FitRow { center: c, height: prof.height(a, s), fwhm: prof.fwhm(s), area: a, r2 });
+        table.push(FitRow { center: c, height: prof.height(a, s), fwhm: prof.fwhm(s), area: a, r2, err: Some(std::mem::take(&mut err[k])) });
     }
     Ok(FitOut { x, fit: best, residual, background, components, table, r2, profile: profile.into() })
 }
@@ -498,10 +544,12 @@ pub fn mc_fit(x: &[f64], y: &[f64], centers: &[f64], profile: &str, xmin: Option
         }).collect();
         fit_with(&xs, &ys, &cs, profile, None, None, Some(&starts), Some(max_shift)).ok()
     }).collect();
-    let mut runs_out = vec![McRun { r2: base.r2, table: base.table.clone() }];
+    // the runs' own spread is what counts there, so they go without standard errors
+    let bare = |t: &[FitRow]| t.iter().map(|r| FitRow { err: None, ..r.clone() }).collect::<Vec<_>>();
+    let mut runs_out = vec![McRun { r2: base.r2, table: bare(&base.table) }];
     let mut best = base;
     for f in fits {
-        runs_out.push(McRun { r2: f.r2, table: f.table.clone() });
+        runs_out.push(McRun { r2: f.r2, table: bare(&f.table) });
         if f.r2 > best.r2 {
             best = f;
         }
