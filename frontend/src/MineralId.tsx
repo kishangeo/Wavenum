@@ -349,7 +349,7 @@ export default function MineralId() {
               <div className="ml-6 break-words text-[11px] text-slate-500">cos {m.cosine.toFixed(2)} · r {m.pearson.toFixed(2)} · peaks {(m.peak * 100).toFixed(0)}%{m.shift ? ` · bands ${m.shift > 0 ? '+' : '−'}${Math.abs(m.shift)} cm⁻¹ from the reference` : ''} · {m.library} {m.info}</div>
               {i === 0 && close && <div className="ml-6 text-[11px] text-amber-700 dark:text-amber-400">Close call:{' '}
                 <button type="button" className="font-medium underline" onClick={e => { e.stopPropagation(); st.set({ selMatch: st.matches.indexOf(close) }) }}>{close.name}</button>{' '}
-                scores within {(m.score - close.score).toFixed(1)} points. Select it to see its mirror plot and compare the main bands.
+                {close.score > m.score ? `scores ${(close.score - m.score).toFixed(1)} points more, but is a rarer mineral` : `scores within ${(m.score - close.score).toFixed(1)} points`}. Select it to see its mirror plot and compare the main bands.
                 <button type="button" className="mt-1 block min-h-9 font-medium underline md:hidden" onClick={e => { e.stopPropagation(); dispatchEvent(new Event('wavenum:show-plot')) }}>Open the plot</button></div>}
             </li>
           ))}

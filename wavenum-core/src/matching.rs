@@ -24,6 +24,21 @@ const SHIFT_COST: f64 = 0.005; // per cm-1 a reference is moved to fit the calib
 const ELEMENTS: &str = " Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr \
 Nb Mo Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Th U "; // H to F are hardly seen by EDS: never used to exclude a phase
 
+/// Raman: a common mineral goes before a rare one that scores up to this much better.
+const COMMON_BONUS: f64 = 0.02;
+
+/// Common rock-forming, ore, alteration and meteorite minerals, also with a suffix such as in Allanite-(Ce).
+fn is_common(name: &str) -> bool {
+    static COMMON: std::sync::OnceLock<HashSet<&str>> = std::sync::OnceLock::new();
+    let c = COMMON.get_or_init(|| include_str!("../../backend/common_minerals.txt").split_whitespace().collect());
+    let n: String = name.to_lowercase().chars().filter(char::is_ascii_lowercase).collect();
+    c.contains(n.as_str()) || ["ce", "la", "nd", "y", "ca", "na", "k", "mg", "fe"].iter().any(|s| n.strip_suffix(s).is_some_and(|m| c.contains(m)))
+}
+
+fn bonus(technique: &str, name: &str) -> f64 {
+    if technique == "raman" && is_common(name) { COMMON_BONUS } else { 0.0 }
+}
+
 /// Elements of a formula, without light ones and traces (fewer than 0.15 atoms).
 fn elements_of(formula: &str) -> HashSet<String> {
     let c: Vec<char> = formula.chars().collect();
@@ -279,11 +294,12 @@ fn match_spectra(store: &Store, x: &[f64], y: &[f64], technique: &str, libs: &[S
     Ok(Spectral { out, g, range: (i0, i1) })
 }
 
-fn distinct(mut res: Vec<Match>, n: usize) -> Vec<Match> {
-    res.sort_by(|a, b| b.score.total_cmp(&a.score));
+fn distinct(res: Vec<Match>, n: usize, technique: &str) -> Vec<Match> {
+    let mut res: Vec<(f64, Match)> = res.into_iter().map(|r| (r.score + 100.0 * bonus(technique, &r.name), r)).collect();
+    res.sort_by(|a, b| b.0.total_cmp(&a.0));
     let mut seen = HashSet::new();
     let mut top = Vec::new();
-    for r in res {
+    for (_, r) in res {
         if seen.insert(r.name.to_lowercase()) {
             top.push(r);
         }
@@ -375,7 +391,8 @@ fn search(store: &Store, left: &[Vec<f64>], technique: &str, libs: &[String], g:
             }
             let mf = root(&m.row(k)[i0..i1].iter().map(|&v| v as f64 / 255.0).collect::<Vec<_>>());
             let (d, mm) = (gradient(&mf), dot(&mf, &mf));
-            views.iter().map(|v| { let (p, r, by) = best_view(&mf, &d, mm, v, lo, hi); (p + r, by) }).collect()
+            let extra = 2.0 * bonus(technique, &e.name);
+            views.iter().map(|v| { let (p, r, by) = best_view(&mf, &d, mm, v, lo, hi); (p + r + extra, by) }).collect()
         }).collect();
         for (k, r) in rows.iter().enumerate() {
             for (f, &(v, by)) in found.iter_mut().zip(r) {
@@ -460,9 +477,10 @@ fn mixture(store: &Store, g: &[f64], range: (usize, usize), x: &[f64], y: &[f64]
         return Ok(None);
     }
     let mut c: Vec<Vec<f64>> = pool.iter().map(row).collect::<Res<_>>()?;
+    let mut common: Vec<f64> = pool.iter().map(|t| bonus(technique, &t.0)).collect();
     let mut cs: Vec<Vec<f64>> = c.iter().map(|v| smooth(v)).collect();
     type Level = Vec<(f64, Vec<usize>, Vec<f64>)>; // score, phases, weights
-    let mut first: Level = (0..pool.len()).map(|k| (score(&c[k]), vec![k], vec![dot(&cs[k], &b) / dot(&cs[k], &cs[k]).max(f64::MIN_POSITIVE)])).collect();
+    let mut first: Level = (0..pool.len()).map(|k| (score(&c[k]) + common[k], vec![k], vec![dot(&cs[k], &b) / dot(&cs[k], &cs[k]).max(f64::MIN_POSITIVE)])).collect();
     first.sort_by(|p, q| q.0.total_cmp(&p.0));
     let mut levels = vec![first];
     for m in 2..=MOST {
@@ -481,6 +499,7 @@ fn mixture(store: &Store, g: &[f64], range: (usize, usize), x: &[f64], y: &[f64]
             if !pool.contains(&t) {
                 c.push(row(&t)?);
                 cs.push(smooth(c.last().unwrap()));
+                common.push(bonus(technique, &t.0));
                 pool.push(t);
             }
         }
@@ -504,7 +523,7 @@ fn mixture(store: &Store, g: &[f64], range: (usize, usize), x: &[f64], y: &[f64]
             let a = i.iter().map(|&p| i.iter().map(|&q| gram[p][q] + if p == q { ridge } else { 0.0 }).collect()).collect();
             let w = solve(a, i.iter().map(|&p| r[p]).collect());
             let all: f64 = w.iter().map(|v| v.abs()).sum();
-            w.iter().all(|&v| v > 0.03 * all).then(|| (score(&sum(&i, &w, &c)), i, w))
+            w.iter().all(|&v| v > 0.03 * all).then(|| (score(&sum(&i, &w, &c)) + i.iter().map(|&p| common[p]).sum::<f64>() / m as f64, i, w))
         }).collect();
         if level.is_empty() {
             break;
@@ -517,7 +536,8 @@ fn mixture(store: &Store, g: &[f64], range: (usize, usize), x: &[f64], y: &[f64]
         return Ok(None);
     }
     let names: Vec<String> = pool.iter().map(|t| t.0.to_lowercase()).collect();
-    let gain: Vec<f64> = levels.windows(2).map(|l| l[1][0].0 - l[0][0].0).collect();
+    let plain = |v: f64, i: &[usize]| v - i.iter().map(|&p| common[p]).sum::<f64>() / i.len() as f64; // score without the bonus
+    let gain: Vec<f64> = levels.windows(2).map(|l| plain(l[1][0].0, &l[1][0].1) - plain(l[0][0].0, &l[0][0].1)).collect();
     // phases beyond the first that count; a gain of 0.06 is passed by 77 % of two-phase mixtures and about 1 in 7 pure spectra from other laboratories
     let k = gain.iter().enumerate().take_while(|(i, g)| **g > if *i > 0 { 0.025 } else { 0.06 }).count();
     let level = &levels[k.max(1)];
@@ -534,7 +554,7 @@ fn mixture(store: &Store, g: &[f64], range: (usize, usize), x: &[f64], y: &[f64]
         let mut o: Vec<usize> = (0..i.len()).collect();
         o.sort_by(|&p, &q| w[q].total_cmp(&w[p]));
         let all: f64 = w.iter().sum();
-        best.push(Combination { score: 100.0 * v, r2: r2(i, w),
+        best.push(Combination { score: 100.0 * plain(*v, i), r2: r2(i, w),
             components: o.iter().map(|&p| Component { name: pool[i[p]].0.clone(), fraction: w[p] / all, alternatives: Vec::new() }).collect() });
     }
     let mut top = best.remove(0);
@@ -680,7 +700,7 @@ fn match_vnir(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w:
         }
     }).collect();
     let sample = RefCurve { x: gg.to_vec(), y: q.iter().map(|v| (v / qmax * 1e4).round() / 1e4).collect() };
-    Ok(MatchResult { matches: distinct(out, n), mixture: None, sample: Some(sample) })
+    Ok(MatchResult { matches: distinct(out, n, ""), mixture: None, sample: Some(sample) })
 }
 
 pub struct Query<'a> {
@@ -729,7 +749,7 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
     }
     if qr.technique == "xrd" {
         let m = match_xrd(store, &x, &y, qr.libraries, qr.tolerance, qr.weights, qr.peaks, qr.wavelength, qr.elements);
-        return Ok(MatchResult { matches: distinct(m, qr.n), mixture: None, sample: None });
+        return Ok(MatchResult { matches: distinct(m, qr.n, ""), mixture: None, sample: None });
     }
     if grid_spec(qr.technique).is_none() {
         return Err(format!("Unknown technique '{}'", qr.technique));
@@ -740,7 +760,7 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
     } else {
         None
     };
-    let mut top = distinct(s.out, qr.n);
+    let mut top = distinct(s.out, qr.n, qr.technique);
     for t in top.iter_mut() {
         let l = store.load(&t.lib)?;
         let m = l.matrix.as_ref().unwrap();
@@ -775,6 +795,7 @@ mod tests {
         let w = solve(vec![vec![0.0, 2.0, 1.0], vec![2.0, 1.0, 0.0], vec![1.0, 0.0, 3.0]], vec![7.0, 4.0, 10.0]);
         assert!(w.iter().zip([1.0, 2.0, 3.0]).all(|(a, b)| (a - b).abs() < 1e-12), "{w:?}");
         let known = ["Mg".to_string(), "Si".to_string()];
+        assert!(is_common("Quartz") && is_common("AllaniteCe") && !is_common("Petersenite-(Ce)"));
         assert!(allowed("Mg1.9 Fe0.1 Si O4", &known) && !allowed("Mg1.8 Fe0.2 Si O4", &known) && allowed("", &known) && !allowed("CaMg(CO3)2", &known));
     }
 }

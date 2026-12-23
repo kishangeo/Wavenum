@@ -3,6 +3,7 @@
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 """
 import re
+from pathlib import Path
 
 import numpy as np
 from pybaselines import Baseline
@@ -18,10 +19,22 @@ PREFILTER = 300  # ponytail: peak scoring only for the best N by first-pass scor
 # mixture search: most phases, phases of the sample, phases of each residual, combinations taken further and
 # subtracted at each step, combinations reported
 MOST, POOL, SECOND, BEAM, FIRST, REPORT = 4, 30, 8, 20, 8, 5
+COMMON_BONUS = 0.02  # Raman: a common mineral goes before a rare one that scores up to this much better
+COMMON = frozenset((Path(__file__).parent / 'common_minerals.txt').read_text(encoding='utf-8').split())
 SHIFT_COST = 0.005  # per cm-1 a reference is moved to fit the calibration of the sample
 ELEMENTS = set("""H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr
 Nb Mo Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Th U""".split())
 LIGHT = set('H He Li Be B C N O F'.split())  # hardly seen by EDS: never used to exclude a phase
+
+
+def is_common(name):
+    """Common rock-forming, ore, alteration and meteorite minerals, also with a suffix such as in Allanite-(Ce)."""
+    n = re.sub('[^a-z]', '', name.lower())
+    return n in COMMON or re.sub('(ce|la|nd|y|ca|na|k|mg|fe)$', '', n) in COMMON
+
+
+def _bonus(technique, names):
+    return COMMON_BONUS * np.array([is_common(n) for n in names], float) if technique == 'raman' else np.zeros(len(names))
 
 
 def elements_of(formula):
@@ -203,7 +216,7 @@ def _search(Y, technique, lib_ids, rng, blur, sh, allowed, y):
         Mf = uniform_filter1d(np.sqrt(M[rows, i0:i1].astype(np.float32) / 255), blur, axis=1, mode='nearest')
         with np.errstate(divide='ignore', invalid='ignore'):
             S = (Mf @ V) / np.sqrt(np.einsum('ij,ij->i', Mf, Mf, dtype=np.float64)[:, None] * (c[hi] - c[lo]))
-        S = np.nan_to_num(S + _slopes(Mf, dV, lo, hi), nan=-9, posinf=-9).reshape(len(rows), len(Y), len(sh)) - 2 * cost
+        S = np.nan_to_num(S + _slopes(Mf, dV, lo, hi), nan=-9, posinf=-9).reshape(len(rows), len(Y), len(sh)) - 2 * cost + 2 * _bonus(technique, [ent[k]['name'] for k in rows])[:, None, None]
         best = S.argmax(2)
         S = S.max(2)
         for j, f in enumerate(found):
@@ -251,7 +264,8 @@ def _mixture(rng, x, y, technique, lib_ids, tol, elements=None):
     if not pool:
         return None
     C = np.array([row(t) for t in pool])
-    v = score(C)
+    common = _bonus(technique, [t[0] for t in pool])
+    v = score(C) + common
     B = smooth(C).astype(float)
     levels = [[(float(v[k]), (int(k),), np.array([B[k] @ b / (B[k] @ B[k] or 1)])) for k in np.argsort(-v, kind='stable')]]
     for m in range(2, MOST + 1):
@@ -262,6 +276,7 @@ def _mixture(rng, x, y, technique, lib_ids, tol, elements=None):
             new = [t for t in dict.fromkeys(t for r in search(np.array(left)) for t in r[:SECOND]) if t not in have]
             if new:
                 pool += new
+                common = _bonus(technique, [t[0] for t in pool])
                 C = np.vstack([C, [row(t) for t in new]])
                 B = smooth(C).astype(float)
         names = [t[0].lower() for t in pool]
@@ -276,12 +291,13 @@ def _mixture(rng, x, y, technique, lib_ids, tol, elements=None):
         I, W = I[ok], W[ok]
         if not len(I):
             break
-        v = np.concatenate([score(np.einsum('ij,ijk->ik', W[t:t + 400].astype(np.float32), C[I[t:t + 400]])) for t in range(0, len(I), 400)])
+        v = np.concatenate([score(np.einsum('ij,ijk->ik', W[t:t + 400].astype(np.float32), C[I[t:t + 400]])) for t in range(0, len(I), 400)]) + common[I].mean(1)
         levels.append([(float(v[z]), tuple(int(i) for i in I[z]), W[z]) for z in np.argsort(-v, kind='stable')[:2 * BEAM]])
     if len(levels) < 2:
         return None
     names = [t[0].lower() for t in pool]
-    gain = [levels[k][0][0] - levels[k - 1][0][0] for k in range(1, len(levels))]
+    plain = lambda t: t[0] - common[list(t[1])].mean()  # noqa: E731  score without the bonus
+    gain = [plain(levels[k][0]) - plain(levels[k - 1][0]) for k in range(1, len(levels))]
     k = 0  # phases beyond the first that count: a gain of 0.06 is passed by 77 % of two-phase mixtures and about 1 in 7 pure spectra from other laboratories
     while k < len(gain) and gain[k] > (0.025 if k else 0.06):
         k += 1
@@ -298,7 +314,7 @@ def _mixture(rng, x, y, technique, lib_ids, tol, elements=None):
         key = frozenset(names[i] for i in c)
         if key not in seen and len(best) < REPORT:
             seen.add(key)
-            best.append(describe(v, c, w))
+            best.append(describe(plain((v, c)), c, w))
     top = {names[i]: i for i in level[0][1]}
     for part in best[0]['components']:  # phases that fit nearly as well in place of this one
         rest, alt = set(top) - {part['name'].lower()}, []
@@ -422,8 +438,9 @@ def _match_vnir(x, y, lib_ids, tol, w, peaks, n):
     return dict(matches=_distinct(out, n), mixture=None, sample=dict(x=gg.tolist(), y=(q / q.max()).round(4).tolist()))
 
 
-def _distinct(res, n):
-    res.sort(key=lambda r: -r['score'])
+def _distinct(res, n, technique=''):
+    b = 100 * _bonus(technique, [r['name'] for r in res])
+    res = [res[i] for i in np.argsort([-r['score'] - v for r, v in zip(res, b)], kind='stable')]
     seen, top = set(), []
     for r in res:
         if r['name'].lower() not in seen:
@@ -455,7 +472,7 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=
     if technique == 'xrd':
         return dict(matches=_distinct(_match_xrd(x, y, lib_ids, tol, weights, peaks, wavelength, elements), n), mixture=None)
     res, g, q, rng = _match_spectra(x, y, technique, lib_ids, tol, weights, peaks, elements)
-    top = _distinct(res, n)
+    top = _distinct(res, n, technique)
     mix = _mixture(rng, x, y, technique, lib_ids, tol, elements) if mixture and top else None
     for t in top:
         _, M = L.load(t.pop('_lid'))
@@ -470,7 +487,6 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=
 
 if __name__ == '__main__':
     # Self-check: scores stay within 0-100 % and correlations within [-1, 1], even for an absurd tolerance.
-    from pathlib import Path
     d = np.genfromtxt(Path(__file__).parent.parent / 'samples/examples/quartz_raman.csv', delimiter=',', skip_header=1)
     libs = [l['id'] for l in L.list_libraries() if l['technique'] == 'raman']
     for tol in (8, 99999):
@@ -485,6 +501,7 @@ if __name__ == '__main__':
     hit = d[:, 1].copy()
     hit[[90, 91, 700]] += np.array([4, 1, 7]) * hit.max()  # cosmic rays
     assert match(d[:, 0], hit, 'raman', libs, 8, auto_baseline=True)['matches'][0]['name'].lower().startswith('quartz')
+    assert is_common('Quartz') and is_common('AllaniteCe') and not is_common('Petersenite-(Ce)')
     assert elements_of('Mg1.8 Fe0.2 Si O4 H0.1') == {'Mg', 'Fe', 'Si'} and elements_of('CaMg(CO3)2') == {'Ca', 'Mg'}
     moved = match(d[:, 0] + 6, d[:, 1], 'raman', ['rruff_raman_excellent'], 8)['matches'][0]  # spectrometer 6 cm-1 off
     assert moved['name'].lower().startswith('quartz') and moved['shift'] in (4, 8), (moved['name'], moved['shift'])
