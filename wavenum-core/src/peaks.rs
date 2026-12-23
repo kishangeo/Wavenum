@@ -462,7 +462,7 @@ fn fit_with(x: &[f64], y: &[f64], centers: &[f64], profile: &str, xmin: Option<f
     for (k, &c) in cs.iter().enumerate() {
         let mut h = (crate::util::interp(&[c], &x, &y)[0] - ymin).max(1e-9);
         let gap = cs.iter().filter(|&&o| o != c).map(|o| (c - o).abs()).fold(f64::INFINITY, f64::min);
-        let mut sig = (3.0 * step).max(span / 50.0).min(if gap.is_finite() { gap / 2.0 } else { span });
+        let mut sig = (3.0 * step).max(span / 50.0).min(if gap.is_finite() { (gap / 2.0).max(step) } else { span });
         let win = max_shift.filter(|&m| m > 0.0).unwrap_or((3.0 * sig).max(5.0 * step));
         let mut c0 = c;
         if let Some(st) = starts {
@@ -519,6 +519,13 @@ fn fit_with(x: &[f64], y: &[f64], centers: &[f64], profile: &str, xmin: Option<f
     let ym = crate::util::mean(&y);
     let ss_tot = { let s: f64 = y.iter().map(|v| (v - ym) * (v - ym)).sum(); if s > 0.0 { s } else { 1.0 } };
     let r2 = 1.0 - residual.iter().map(|v| v * v).sum::<f64>() / ss_tot;
+    // hardly better than a straight line (peaks as high as the noise gain about 0.02, a dip under 0.001)
+    let xm = crate::util::mean(&x);
+    let (sxx, sxy) = x.iter().zip(&y).fold((0.0, 0.0), |(a, b), (xi, yi)| (a + (xi - xm).powi(2), b + (xi - xm) * (yi - ym)));
+    let left = ss_tot - sxy * sxy / sxx;
+    if starts.is_none() && left > 1e-12 * ss_tot && residual.iter().map(|v| v * v).sum::<f64>() > 0.999 * left {
+        return Err("No band that points up was found at the marked positions. Convert transmittance to absorbance, or mark other peaks.".into());
+    }
     let background: Vec<f64> = x.iter().map(|&xi| p[0] * xi + p[1]).collect();
     let mut components = Vec::new();
     let mut table = Vec::new();
@@ -572,7 +579,7 @@ pub fn mc_fit(x: &[f64], y: &[f64], centers: &[f64], profile: &str, xmin: Option
         };
         let starts: Vec<(f64, f64, f64)> = cs.iter().map(|&c| {
             let gap = cs.iter().filter(|&&o| o != c).map(|o| (c - o).abs()).fold(f64::INFINITY, f64::min);
-            let sig = (3.0 * step).max(span / 50.0).min(if gap.is_finite() { gap / 2.0 } else { span });
+            let sig = (3.0 * step).max(span / 50.0).min(if gap.is_finite() { (gap / 2.0).max(step) } else { span });
             let c0 = c + uni(-max_shift, max_shift);
             let h = (crate::util::interp(&[c0], &xs, &ys)[0] - ymin).max(1e-9);
             (c0, sig * uni(0.5, 2.0), h * uni(0.5, 1.5))
@@ -608,6 +615,15 @@ mod tests {
         assert!((mc.best.table[0].center - 464.0).abs() < 0.2);
     }
 
+    #[test]
+    fn awkward_marks() {
+        let x: Vec<f64> = (0..601).map(|i| 300.0 + 0.5 * i as f64).collect();
+        let y: Vec<f64> = x.iter().map(|v| 5.0 + 100.0 / (1.0 + ((v - 464.0) / 4.0).powi(2))).collect();
+        assert!(fit(&x, &y, &[464.0, 464.1], "lorentzian", None, None).unwrap().r2 > 0.99); // two marks on one band
+        let down: Vec<f64> = y.iter().map(|v| -v).collect();
+        assert!(fit(&x, &down, &[464.0], "lorentzian", None, None).is_err_and(|e| e.contains("points up")));
+    }
+
     /// From the ordinary start alone, the Python engine stops at R2 = 0.937 here.
     #[test]
     fn second_start() {
@@ -627,9 +643,12 @@ mod tests {
         };
         let (a, b) = (e(1.0), e(1e-9)); // the same whatever the intensity unit
         assert!((a.center.unwrap() / b.center.unwrap() - 1.0).abs() < 0.01 && a.center.unwrap() < 0.05, "{a:?} {b:?}");
-        // a dip is no peak: nothing to give an error for
-        let dip: Vec<f64> = xs.iter().map(|&x| 5.0 - 3.0 / (1.0 + ((x - 464.0) / 4.0).powi(2))).collect();
-        let d = fit(&xs, &dip, &[464.0], "lorentzian", None, None).unwrap().table[0].err.clone().unwrap();
+        // a dip beside a real peak: nothing to give an error for, and the real peak keeps its own
+        let dip: Vec<f64> = xs.iter().zip(&ys).map(|(&x, &y)| y - 60.0 * (-((x - 560.0) / 8.0).powi(2)).exp()).collect();
+        let t = fit(&xs, &dip, &[464.0, 560.0], "lorentzian", None, None).unwrap().table;
+        assert!(t[0].err.as_ref().unwrap().center.is_some(), "{t:?}");
+        let d = t[1].err.clone().unwrap();
+        assert!(d.center.is_none(), "{d:?}");
         assert!(d.fwhm.map_or(true, |v| v < 1e4), "{d:?}");
     }
 

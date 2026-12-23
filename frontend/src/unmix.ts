@@ -6,6 +6,7 @@ export type Unmixed = {
   x: number[]; spectra: number[][]  // one spectrum per component, on the axis of the window
   share: Float32Array[]             // per component and pixel: its share (%) of the fitted signal; NaN where not used
   misfit: Float32Array              // per pixel: rms misfit divided by the noise; near 1 where the components suffice
+  broad: boolean[]                  // per component: above half its maximum over a quarter of the range, like leftover background
 }
 
 const mid = (v: Float64Array) => v.sort()[v.length >> 1] ?? 0
@@ -29,6 +30,40 @@ export function overHull(x: ArrayLike<number>, y: ArrayLike<number>, reflectance
   }
   const noise = noiseOf(out), low = mid(out.filter(v => v < 6 * noise))
   return out.map(v => v - low)
+}
+
+/** Smooth background by asymmetrically reweighted penalised least squares (arPLS; Baek et al. 2015, Analyst 140, 250):
+ *  it follows curved fluorescence but not bands narrower than about 6 x `len` (units of x). */
+export function background(x: ArrayLike<number>, y: ArrayLike<number>, len: number) {
+  const n = y.length, lam = (len / (Math.abs(x[n - 1] - x[0]) / (n - 1))) ** 4
+  // second-difference penalty lam D'D: main diagonal and the two above it
+  const p0 = new Float64Array(n), p1 = new Float64Array(n), p2 = new Float64Array(n)
+  for (let i = 0; i < n - 2; i++) { p0[i] += lam; p0[i + 1] += 4 * lam; p0[i + 2] += lam; p1[i] -= 2 * lam; p1[i + 1] -= 2 * lam; p2[i] += lam }
+  const w = new Float64Array(n).fill(1), z = new Float64Array(n), d = new Float64Array(n), e = new Float64Array(n), f = new Float64Array(n)
+  for (let it = 0; it < 30; it++) {
+    // LDL' of the five-diagonal system (W + P) z = W y
+    for (let i = 0; i < n; i++) {
+      const e1 = i ? e[i - 1] : 0, d1 = i ? d[i - 1] : 0, f2 = i > 1 ? f[i - 2] : 0, d2 = i > 1 ? d[i - 2] : 0
+      d[i] = w[i] + p0[i] - e1 * e1 * d1 - f2 * f2 * d2
+      e[i] = (p1[i] - (i ? e1 * f[i - 1] * d1 : 0)) / d[i]
+      f[i] = p2[i] / d[i]
+      z[i] = w[i] * y[i] - e1 * (i ? z[i - 1] : 0) - f2 * (i > 1 ? z[i - 2] : 0)
+    }
+    for (let i = 0; i < n; i++) z[i] /= d[i]
+    for (let i = n - 2; i >= 0; i--) z[i] -= e[i] * z[i + 1] + (i < n - 2 ? f[i] * z[i + 2] : 0)
+    // points above the background lose their weight, by the spread of the points below it
+    let c = 0, m = 0, s = 0
+    for (let i = 0; i < n; i++) if (y[i] < z[i]) { c++; m += y[i] - z[i] }
+    if (c < 2) break
+    m /= c
+    for (let i = 0; i < n; i++) if (y[i] < z[i]) s += (y[i] - z[i] - m) ** 2
+    s = Math.sqrt(s / c)
+    if (!(s > 0)) break
+    let change = 0, size = 0
+    for (let i = 0; i < n; i++) { const v = 1 / (1 + Math.exp(Math.min(50, (2 * (y[i] - z[i] - 2 * s + m)) / s))); change += (v - w[i]) ** 2; size += w[i] ** 2; w[i] = v }
+    if (change < 1e-4 * size) break
+  }
+  return z
 }
 
 const dot = (a: Float64Array, b: Float64Array) => { let t = 0; for (let i = 0; i < a.length; i++) t += a[i] * b[i]; return t }
@@ -123,5 +158,6 @@ export async function unmix(x: number[], at: (p: number) => Float64Array, pixels
     const top = W.map(w => w[j]).sort((a, b) => b - a)[Math.floor(0.003 * W.length)] || 1
     return Array.from(full[j], v => v * top)
   })
-  return { x, spectra, share, misfit }
+  const broad = spectra.map(y => { const top = Math.max(...y) / 2; return y.filter(v => v > top).length > 0.25 * s })
+  return { x, spectra, share, misfit, broad }
 }

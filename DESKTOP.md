@@ -20,10 +20,10 @@ Install Wavenum from the [Microsoft Store](https://apps.microsoft.com/detail/9MW
 Windows 10/11 with the Microsoft Edge WebView2 runtime is required; the installer fetches WebView2 if
 it is missing.
 
-The desktop app bundles the openly licensed libraries (ROD, COD-derived XRD patterns, starter set).
+The installers contain every reference library that the website has, so nothing has to be downloaded. When built from source without
+them, the app has the libraries of this repository (ROD, COD-derived XRD patterns, reflectance and Mössbauer sets, starter set) and
 **Mineral ID → Download & build full libraries** downloads the open databases (~450 MB) into
-`%APPDATA%\io.github.kishangeo.wavenum
-aw` and builds every library (RRUFF, ROD, COD, pigments,
+`%APPDATA%\io.github.kishangeo.wavenum\raw` and builds the others (RRUFF, ROD, COD, pigments,
 polymers, ...) in Rust into `%APPDATA%\io.github.kishangeo.wavenum\library` in about a minute; folders
 imported with *Mineral ID → Import* are stored there too. Renishaw `.wdf` maps are read in Rust (`wavenum-core/src/maps.rs`, checked against renishawWiRE on six real
 files in `tests/parity.rs`); the rest of the Map tab runs in the interface, so it is shared with the web app.

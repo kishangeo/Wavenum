@@ -1,7 +1,7 @@
 // Self-check of unmix.ts on simulated maps with known components. Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 // npx esbuild src/unmix.ts --format=esm --outfile=node_modules/.tmp/unmix.mjs && node src/unmix.check.mjs
 import assert from 'node:assert'
-import { overHull, unmix } from '../node_modules/.tmp/unmix.mjs'
+import { background, overHull, unmix } from '../node_modules/.tmp/unmix.mjs'
 let seed = 5
 const u = () => (seed = (seed * 16807) % 2147483647) / 2147483647, gauss = () => Math.sqrt(-2 * Math.log(u())) * Math.cos(2 * Math.PI * u())
 const x = Array.from({ length: 400 }, (_, i) => 100 + 3 * i)
@@ -34,4 +34,13 @@ for (const [what, noise, maxPure, spikes] of [['clean', 0.2, 1, 0], ['noisy', 5,
 // reflectance: a band 30 % deep on a sloping continuum
 const d = overHull(x, x.map(v => (0.4 + v / 5000) * (1 - 0.3 * Math.exp(-(((v - 700) / 60) ** 2)))), true)
 assert(Math.abs(Math.max(...d) - 0.3) < 0.01 && Math.min(...d) > -0.01)
+// fluorescence four times as strong as the bands: the curved background keeps it out, straight lines do not
+{
+  const f = Array.from({ length: 600 }, u), rows = f.map(q => { const h = 400 * u(), c = 700 + 200 * u(); return x.map((v, i) => 50 + q * pure[0][i] + (1 - q) * pure[1][i] + h * Math.exp(-(((v - c) / 450) ** 2)) + 2 * gauss()) })
+  const go = at => unmix(x, at, f.map((_, i) => i), 600, 2)
+  const r = await go(p => { const z = background(x, rows[p], 50); return z.map((v, i) => rows[p][i] - v) }), line = await go(p => overHull(x, rows[p], false))
+  const s = [0, 1].map(j => Math.max(...r.spectra.map(q => cos(q, pure[j]))))
+  console.log('fluorescence | similarity', s.map(v => v.toFixed(3)).join(' '), '| broad components', r.broad.join(), '| with straight lines', line.broad.join())
+  assert(Math.min(...s) > 0.98 && !r.broad.includes(true) && line.broad.includes(true))
+}
 console.log('unmix ok', Date.now() - time, 'ms')

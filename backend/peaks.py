@@ -35,7 +35,7 @@ def fit(x, y, centers, profile='lorentzian', xmin=None, xmax=None, max_shift=Non
     o = np.argsort(x, kind='stable'); x, y = x[o], y[o]  # FTIR axes run high to low
     m = (x >= (xmin if xmin is not None else -np.inf)) & (x <= (xmax if xmax is not None else np.inf))
     x, y = x[m], y[m]
-    centers = sorted(c for c in centers if x[0] <= c <= x[-1])
+    centers = sorted(c for c in centers if len(x) and x[0] <= c <= x[-1])
     if not centers:
         raise ValueError('No peaks inside the fit range')
     if len(x) < 4 * len(centers) + 2:
@@ -45,7 +45,7 @@ def fit(x, y, centers, profile='lorentzian', xmin=None, xmax=None, max_shift=Non
     starts, wins = [], []
     for c in centers:
         gaps = [abs(c - o) for o in centers if o != c]
-        sig = min(max(3 * step, span / 50), (min(gaps) / 2 if gaps else span))
+        sig = min(max(3 * step, span / 50), (max(min(gaps) / 2, step) if gaps else span))
         starts.append((c, sig, max(float(np.interp(c, x, y) - y.min()), 1e-9)))
         wins.append(max_shift if max_shift else max(3 * sig, 5 * step))
     # From one start, 16 % of the fits of several overlapping peaks stopped in a poorer minimum (730 simulated spectra);
@@ -60,6 +60,12 @@ def fit(x, y, centers, profile='lorentzian', xmin=None, xmax=None, max_shift=Non
     if not settled:  # the full effort only for the better one: a poor start can creep on for many seconds
         more = go([(c, s, a / (2.5 * s)) for c, s, a in p[2:].reshape(-1, 3)], 100)[0]
         best = more if more['r2'] > best['r2'] else best
+    # hardly better than a straight line (peaks as high as the noise gain about 0.02, a dip under 0.001)
+    dx, dy = x - x.mean(), y - y.mean()
+    total = float(dy @ dy)
+    left = total - float(dx @ dy) ** 2 / float(dx @ dx)
+    if left > 1e-12 * total and (1 - best['r2']) * total > 0.999 * left:
+        raise ValueError('No band that points up was found at the marked positions. Convert transmittance to absorbance, or mark other peaks.')
     return best
 
 
@@ -236,7 +242,7 @@ def mc_fit(x, y, centers, profile='lorentzian', xmin=None, xmax=None, runs=100, 
         starts = []
         for c in cs:
             gaps = [abs(c - o) for o in cs if o != c]
-            sig = min(max(3 * step, span / 50), (min(gaps) / 2 if gaps else span))
+            sig = min(max(3 * step, span / 50), (max(min(gaps) / 2, step) if gaps else span))
             c0 = c + rng.uniform(-max_shift, max_shift)
             h = max(float(np.interp(c0, xs, ys) - ys.min()), 1e-9)
             starts.append((c0, sig * rng.uniform(0.5, 2), h * rng.uniform(0.5, 1.5)))
@@ -289,6 +295,13 @@ if __name__ == '__main__':  # self-check
     # the first start alone stops at R2 = 0.937 here
     stuck = lor(378, 36, 15) + lor(392, 78, 3) + lor(508, 90, 15) + lor(525, 81, 5)
     assert fit(xs, stuck, [377, 390, 506, 525], 'lorentzian')['r2'] > 0.9999
+    assert fit(xs, ys, [464, 464.1, 500], 'lorentzian')['r2'] > 0.99  # two marks on one band
+    for args, says in (((xs, -ys, [464]), 'points up'), ((xs, ys, [464], 'lorentzian', 700), 'inside the fit range')):
+        try:
+            fit(*args)
+            raise SystemExit('fitted: ' + says)
+        except ValueError as e:
+            assert says in str(e), e
     for prof in ('gaussian', 'voigt'):
         assert fit(xs, ys, [464, 500], prof)['r2'] > 0.9
     nb = mc_fit(xs, ys, [462, 502], 'lorentzian', runs=5, max_shift=6, seed=2, base=False)

@@ -11,7 +11,7 @@ import { axisPos,
   parseMapImage, parseMapText, pixelSpectrum, profile, rectPixels, type CalcOp, type Layer, type MapKind, type MetricKind, type SpecMap,
 } from './maps'
 import { maficBands } from './bands'
-import { overHull, unmix } from './unmix'
+import { background, overHull, unmix } from './unmix'
 import { enviHeader, isEnviData, readEnviCube } from './envi'
 import { ptToPx, touch, useFollowSize } from './Plot'
 import Water from './Water'
@@ -207,11 +207,12 @@ export default function MapPanel() {
   const [dims, setDims] = useState(['', ''])
   const [busy, setBusy] = useState('')
   const [mkRaw, setMk] = useState<MetricKind>('intensity')
-  const vnir = m?.technique === 'vnir', mk = mkRaw === 'depth' && !vnir ? 'intensity' : mkRaw
+  const vnir = m?.technique === 'vnir', raman = m?.technique === 'raman', mk = mkRaw === 'depth' && !vnir ? 'intensity' : mkRaw
   const [x1, setX1] = useState('')
   const [x2, setX2] = useState('')
   const [from, setFrom] = useState('') // range of classes and components; blank = whole spectrum
   const [to, setTo] = useState('')
+  const [curved, setCurved] = useState(true) // background under the bands of a Raman map
   const [cal, setCal] = useState('1')
   const [norm, setNorm] = useState(false)
   const [calcA, setCalcA] = useState(''), [calcB, setCalcB] = useState(''), [op, setOp] = useState<CalcOp>('÷')
@@ -337,7 +338,12 @@ export default function MapPanel() {
       for (let p = 0; p < m.nx * m.ny; p++) if ((!keep || keep[p]) && cube.subarray(p * s + i0, p * s + i1).every(Number.isFinite)) px.push(p)
       let t0 = performance.now()
       setBusy('Unmixing…')
-      const r = await unmix(x, p => overHull(x, cube.subarray(p * s + i0, p * s + i1), vnir), px, m.nx * m.ny, k, async f => {
+      const r = await unmix(x, p => {
+        const y = cube.subarray(p * s + i0, p * s + i1)
+        if (!(raman && curved)) return overHull(x, y, vnir)
+        const z = background(x, y, 50)
+        return z.map((v, i) => y[i] - v)
+      }, px, m.nx * m.ny, k, async f => {
         if (performance.now() - t0 < 80) return
         setBusy(`Unmixing… ${Math.round(100 * f)} %`); await new Promise(q => setTimeout(q)); t0 = performance.now()
       })
@@ -349,8 +355,9 @@ export default function MapPanel() {
         st.addSpectrum(`${m.name} component ${i + 1} of ${k}`, x, vnir ? y.map(v => 1 - v) : y, m.technique)
         st.patch(useStore.getState().activeId!, { color: CLASS_COLORS[i % CLASS_COLORS.length] })
       })
+      const broad = r.broad.flatMap((b, i) => (b ? [i + 1] : []))
       const bad = Math.round((100 * px.filter(p => r.misfit[p] > 1.5).length) / px.length)
-      st.done(`${k} components added; their spectra are in the ${TECH[m.technique].label} workspace. ${bad ? `In ${bad} % of the pixels the misfit is over 1.5 × the noise${bad > 5 ? ': try more components' : ''}.` : 'They describe practically every pixel within the noise.'}`)
+      st.done(`${k} components added; their spectra are in the ${TECH[m.technique].label} workspace. ${bad ? `In ${bad} % of the pixels the misfit is over 1.5 × the noise${bad > 5 ? ': try more components' : ''}.` : 'They describe practically every pixel within the noise.'}${raman && broad.length ? ` Component ${broad.join(', ')} is very broad, so it is probably background${curved ? '' : ': try the curved background'}.` : ''}`)
     } catch (e) { st.fail(e) } finally { setBusy('') }
   }
   const doClassify = () => {
@@ -488,6 +495,9 @@ export default function MapPanel() {
           <div className="flex gap-1">{field('From', from, setFrom, 'start')}{field('to', to, setTo, 'end')}</div>
           <button className="btn w-full" onClick={doClassify}>Classify pixels</button>
           <p className="text-[11px] text-slate-500">Groups pixels by spectral shape (area-normalised); each class mean goes to the workspace for identification.</p>
+          {raman && <label className="flex items-center justify-between gap-2">Background for unmixing
+            <select className="field !w-40" value={curved ? 'curved' : 'straight'} onChange={e => setCurved(e.target.value === 'curved')} title="Curved removes fluorescence, but also part of bands wider than about 100 cm⁻¹, such as the carbon D band">
+              <option value="curved">Curved (fluorescence)</option><option value="straight">Straight lines</option></select></label>}
           <button className="btn w-full" disabled={!!busy} onClick={doUnmix}>{busy.startsWith('Unmix') ? busy : 'Unmix into components'}</button>
           <p className="text-[11px] text-slate-500">Describes every pixel as a sum of component spectra, for pixels that hold more than one mineral. The shares are of the signal, not of volume. A component can still be a mixture if no pixel is nearly pure.</p>
         </div>

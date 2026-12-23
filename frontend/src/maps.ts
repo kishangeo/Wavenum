@@ -258,7 +258,7 @@ export function metricProblem(axis: ArrayLike<number>, kind: MetricKind, x1: num
   if (!Number.isFinite(x2)) return 'Enter x₂ as a number, in axis units'
   if (x1 === x2) return 'x₁ and x₂ are the same: enter two different positions'
   if (kind === 'ratio' || kind === 'logratio') return off(x1) || off(x2) ? `x₁ or x₂ is outside the map: ${range}` : ''
-  return Math.max(x1, x2) <= lo || Math.min(x1, x2) >= hi ? `x₁–x₂ is outside the map: ${range}` : ''
+  return Math.max(x1, x2) <= lo || Math.min(x1, x2) >= hi ? `The range is outside the map: ${range}` : ''
 }
 
 /** Band metrics use the height above a straight line through the window ends; for reflectance the depth below it, 1 − R/line. */

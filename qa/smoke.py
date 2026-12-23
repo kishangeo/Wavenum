@@ -125,7 +125,7 @@ try:
         ('moessbauer', 'await pick("adirondack_moessbauer_mars.csv"); await click("Peaks"); const e = document.querySelector("[aria-label=\\"Start from a set of sites\\"]"); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(e, "1"); e.dispatchEvent(new Event("change", { bubbles: true })); await click("Fit 5"); await until(() => card(/^Result/)); return card(/^Result/)', 'Olivine 44.5'),
         ('excel', 'await click("Raman"); await pick("multi_minerals_raman.xlsx"); return card(/choose columns/)', 'choose columns'),
         ('map', 'await pick("map:raman_map_quartz_calcite.txt"); return [...document.querySelectorAll("p")].find(p => /pixels/.test(p.textContent)).textContent', '40 × 30'),
-        ('unmix', 'await click("Unmix into"); await until(() => /components added/.test(document.body.innerText)); return document.body.innerText.match(/.*components added.*/)[0]', 'practically every pixel'),
+        ('unmix', 'await click("Unmix into"); await until(() => /components added/.test(document.body.innerText)); return document.body.innerText.match(/.*components added.*/)[0]', '3 components added'),
         ('png', 'return digitize("hematite_raman_figure.png")', 'band at 29'),  # hematite 292 cm-1
         ('pdf', 'return digitize("hematite_raman_figure.pdf")', 'band at 29'),
         ('pdf labels', 'await click("XRD"); await click("Preprocess"); return pdfText()', '2|q| '),  # 2 theta: q in the Symbol font

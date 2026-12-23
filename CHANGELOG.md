@@ -6,7 +6,7 @@ Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
 New:
 
-- Maps: **Unmix into components** describes every pixel as a sum of a few component spectra (non-negative matrix factorisation), for pixels that hold more than one mineral. It adds a map of the share of each component and a map of the misfit relative to the noise, and sends the component spectra to the workspace for identification.
+- Maps: **Unmix into components** describes every pixel as a sum of a few component spectra (non-negative matrix factorisation), for pixels that hold more than one mineral. It adds a map of the share of each component and a map of the misfit relative to the noise, and sends the component spectra to the workspace for identification. For Raman maps a curved background removes fluorescence first, and a note marks components that are probably background.
 - Peaks: **Choose profile and number of peaks** compares the three profiles, adds bands that the residual shows and removes peaks that the data do not need, by the Bayesian information criterion. It allows for smoothed data.
 
 Improved:
@@ -18,6 +18,7 @@ Improved:
 Fixed:
 
 - On the website, a peak fit could fail with a server error when another fit ran at the same moment.
+- Two marks very close together no longer spoil a fit. Marks on bands that point down, and a region outside the data, now give a clear message instead of a meaningless result.
 
 ## 0.14.0 (2026-12-23)
 
