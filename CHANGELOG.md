@@ -2,7 +2,7 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
-## 0.14.0 (not released yet)
+## 0.14.0 (2026-12-23)
 
 New:
 
