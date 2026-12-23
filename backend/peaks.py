@@ -121,11 +121,11 @@ def _jac(profile, xs, p):
 def _errors(profile, xs, residual, p, lo, hi):
     """Standard errors of each peak's center, height, FWHM and area from the covariance matrix s^2 (J'J)^-1, with s^2
     the residual variance: they hold for independent noise and the right number of peaks. None where a parameter
-    stopped at its limit (its error is then not defined)."""
+    stopped at its limit (its error is then not defined) or the data do not constrain the peak at all."""
     p, lo, hi = (np.asarray(v, float) for v in (p, lo, hi))
     J = _jac(profile, xs, p)
     size = np.sqrt((J ** 2).sum(0))
-    free = size > 1e-12 * size.max()
+    free = size > 0
     for i in range(2, len(p), 3):
         free[i] &= min(p[i] - lo[i], hi[i] - p[i]) > 1e-3 * (hi[i] - lo[i])
         free[i + 1] &= lo[i + 1] * 1.001 < p[i + 1] < hi[i + 1] * 0.999
@@ -143,7 +143,8 @@ def _errors(profile, xs, residual, p, lo, hi):
         h, w = _height_fwhm(profile, p[s], p[a])
         g = np.array([-h / p[s], h / p[a] if p[a] > 0 else np.nan])
         var = dict(center=cov[c, c], height=g @ cov[np.ix_([s, a], [s, a])] @ g, fwhm=cov[s, s] * (w / p[s]) ** 2, area=cov[a, a])
-        out.append({q: float(np.sqrt(v)) if v >= 0 else None for q, v in var.items()})
+        lost = var['area'] > (100 * p[a]) ** 2  # no peak to speak of
+        out.append({q: float(np.sqrt(v)) if v >= 0 and not (lost and q != 'area') else None for q, v in var.items()})
     return out
 
 
@@ -272,6 +273,8 @@ if __name__ == '__main__':  # self-check
     assert abs(t[0]['center'] - 464) < 4 * e['center'] < 0.1 and abs(t[0]['fwhm'] - 8) < 4 * e['fwhm'] < 0.2, t
     down = fit(xs, ys - 60 * np.exp(-((xs - 560) / 8) ** 2), [464, 500, 560], 'lorentzian')['table']
     assert down[2]['err']['center'] is None and down[0]['err']['center'], down
+    small = fit(xs, ys * 1e-9, [464, 500], 'lorentzian')['table'][0]['err']  # the same whatever the intensity unit
+    assert abs(small['center'] / e['center'] - 1) < 0.01, small
     mc = mc_fit(xs, ys, [462, 502], 'lorentzian', runs=20, max_shift=6)
     assert 'err' in mc['best']['table'][0] and 'err' not in mc['runs'][0]['table'][0]
     assert len(mc['runs']) >= 15 and mc['best']['r2'] >= r['r2'] - 1e-6

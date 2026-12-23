@@ -355,7 +355,7 @@ pub struct FitRow {
     pub err: Option<RowErr>,
 }
 
-/// Standard errors of one peak; None where a parameter stopped at its limit.
+/// Standard errors of one peak; None where a parameter stopped at its limit or the data do not constrain the peak.
 #[derive(Serialize, Debug, Clone, Default)]
 pub struct RowErr {
     pub center: Option<f64>,
@@ -368,8 +368,7 @@ pub struct RowErr {
 /// independent noise and the right number of peaks. Same as `_errors` in backend/peaks.py.
 fn errors(prof: Profile, j: &DMatrix<f64>, residual: &[f64], p: &[f64], bounds: &[Bound]) -> Vec<RowErr> {
     let size: Vec<f64> = (0..p.len()).map(|k| j.column(k).norm()).collect();
-    let top = size.iter().cloned().fold(0.0, f64::max);
-    let free: Vec<usize> = (0..p.len()).filter(|&k| size[k] > 1e-12 * top && match bounds[k] {
+    let free: Vec<usize> = (0..p.len()).filter(|&k| size[k] > 0.0 && match bounds[k] {
         Bound::Free => true,
         Bound::Min(lo) => p[k] > lo,
         // a centre has a window around it, a width a smallest and a largest value
@@ -389,10 +388,12 @@ fn errors(prof: Profile, j: &DMatrix<f64>, residual: &[f64], p: &[f64], bounds: 
     (2..p.len()).step_by(3).map(|c| {
         let (s, a) = (c + 1, c + 2);
         let (gs, ga) = (-prof.height(p[a], p[s]) / p[s], prof.height(1.0, p[s]));
+        let lost = cov(a, a) > (100.0 * p[a]).powi(2); // no peak to speak of
+        let sd3 = |v: f64| if lost { None } else { sd(v) };
         RowErr {
-            center: sd(cov(c, c)),
-            height: sd(gs * gs * cov(s, s) + 2.0 * gs * ga * cov(s, a) + ga * ga * cov(a, a)),
-            fwhm: sd(cov(s, s) * prof.fwhm(1.0).powi(2)),
+            center: sd3(cov(c, c)),
+            height: sd3(gs * gs * cov(s, s) + 2.0 * gs * ga * cov(s, a) + ga * ga * cov(a, a)),
+            fwhm: sd3(cov(s, s) * prof.fwhm(1.0).powi(2)),
             area: sd(cov(a, a)),
         }
     }).collect()
@@ -571,6 +572,22 @@ mod tests {
         assert!(c.iter().cloned().fold(f64::MIN, f64::max) - c.iter().cloned().fold(f64::MAX, f64::min) < 1.0);
         assert!(mc.runs.iter().all(|r| (r.table[1].center - 502.0).abs() <= 6.0 + 1e-9));
         assert!((mc.best.table[0].center - 464.0).abs() < 0.2);
+    }
+
+    #[test]
+    fn standard_errors() {
+        let xs: Vec<f64> = (0..601).map(|i| 300.0 + i as f64 * 0.5).collect();
+        let ys: Vec<f64> = xs.iter().enumerate().map(|(i, &x)| 100.0 / (1.0 + ((x - 464.0) / 4.0).powi(2)) + 5.0 + noise(i)).collect();
+        let e = |k: f64| {
+            let y: Vec<f64> = ys.iter().map(|v| v * k).collect();
+            fit(&xs, &y, &[464.0], "lorentzian", None, None).unwrap().table[0].err.clone().unwrap()
+        };
+        let (a, b) = (e(1.0), e(1e-9)); // the same whatever the intensity unit
+        assert!((a.center.unwrap() / b.center.unwrap() - 1.0).abs() < 0.01 && a.center.unwrap() < 0.05, "{a:?} {b:?}");
+        // a dip is no peak: nothing to give an error for
+        let dip: Vec<f64> = xs.iter().map(|&x| 5.0 - 3.0 / (1.0 + ((x - 464.0) / 4.0).powi(2))).collect();
+        let d = fit(&xs, &dip, &[464.0], "lorentzian", None, None).unwrap().table[0].err.clone().unwrap();
+        assert!(d.fwhm.map_or(true, |v| v < 1e4), "{d:?}");
     }
 
     #[test]
