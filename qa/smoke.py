@@ -38,6 +38,13 @@ const digitize = async file => { await pick(file); const c = await until(() => d
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })) }
   await zz(300); if (btn('Send to workspace').disabled) throw new Error(card(/Trace curve/)); await click('Send to workspace'); await zz(1500);
   const t = document.querySelector('.js-plotly-plot').data.at(-1); let m = 0; t.y.forEach((v, i) => { if (v > t.y[m]) m = i }); return `${t.x.length} points, band at ${t.x[m].toFixed(1)}, height ${t.y[m].toFixed(0)}` };
+// exports the figure as PDF without a Save dialog and returns the text written into it
+const pdfText = async () => { const I = window.__TAURI_INTERNALS__; const file = new Promise(done => {
+    if (I) { const old = I.invoke; I.invoke = (c, a, o) => c === 'save_file' ? (done(a), Promise.resolve('')) : old(c, a, o); if (I.invoke === old) throw new Error('cannot catch the file') }
+    else { URL.createObjectURL = b => { b.arrayBuffer().then(done); return '#' }; HTMLAnchorElement.prototype.click = () => {} } });
+  await click('Figure export'); await pick('pdf'); await click('Export PDF');
+  const t = new TextDecoder('latin1').decode(await Promise.race([file, zz(20000).then(() => { throw new Error('no PDF: ' + [...__seen]) })]));
+  return [...t.matchAll(/\((.*?)\) Tj/g)].map(m => m[1]).join('|') };
 const card = re => [...document.querySelectorAll('.card')].find(c => re.test(c.innerText))?.innerText.replace(/\s+/g, ' ');
 '''
 
@@ -120,6 +127,7 @@ try:
         ('map', 'await pick("map:raman_map_quartz_calcite.txt"); return [...document.querySelectorAll("p")].find(p => /pixels/.test(p.textContent)).textContent', '40 × 30'),
         ('png', 'return digitize("hematite_raman_figure.png")', 'band at 29'),  # hematite 292 cm-1
         ('pdf', 'return digitize("hematite_raman_figure.pdf")', 'band at 29'),
+        ('pdf labels', 'await click("XRD"); await click("Preprocess"); return pdfText()', '2|q| '),  # 2 theta: q in the Symbol font
         ('painted', 'return String(await Promise.race([new Promise(r => requestAnimationFrame(() => r(true))), zz(3000).then(() => false)]))', ''),  # is the window drawn at all? (screenshots)
     ):
         got = call('POST', S + '/execute/async', {'args': [], 'script':

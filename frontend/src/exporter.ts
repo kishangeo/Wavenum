@@ -2,6 +2,7 @@
 // DPI written into the file), SVG and PDF (vector). Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 import Plotly from 'plotly.js-cartesian-dist-min'
 import { saveBlob } from './store'
+import { pdfParts } from './pdfText'
 
 export type ExportFormat = 'png' | 'jpg' | 'tiff' | 'eps' | 'svg' | 'pdf'
 export const FORMATS: { id: ExportFormat; label: string; vector: boolean }[] = [
@@ -179,6 +180,48 @@ async function eps(w: number, h: number, rgb: Uint8Array, wPt: number, hPt: numb
 
 const PDF_FONTS: Record<string, string> = { Arial: 'helvetica', Helvetica: 'helvetica', 'Times New Roman': 'times', Georgia: 'times', 'Courier New': 'courier' }
 
+function pdfText(el: Element, font: string) {
+  const bad = new Set<string>()
+  for (const text of el.querySelectorAll('text')) {
+    text.style.fontFamily = font // svg2pdf does not know Courier New and would take Times
+    // svg2pdf reads sizes in px only, Plotly writes 70% and em
+    const spans = [...text.querySelectorAll('tspan')].map(t => [t, parseFloat(getComputedStyle(t).fontSize)] as const)
+    for (const [t, px] of spans) {
+      t.style.fontSize = `${px}px`
+      const dy = t.getAttribute('dy')
+      if (dy?.endsWith('em')) t.setAttribute('dy', String(parseFloat(dy) * px))
+    }
+    // Plotly ends a <sup> or <sub> with a zero-width space that moves the pen back; the PDF fonts have none, so the text after it moves instead
+    for (const t of text.querySelectorAll('tspan[dy]')) {
+      if (t.textContent !== '\u200b') continue
+      const next = t.nextSibling
+      if (next?.nodeType === Node.TEXT_NODE) { t.textContent = next.textContent; next.remove() }
+      else if (next) t.textContent = ' '
+      else t.remove()
+    }
+    const nodes: Text[] = [], walk = document.createTreeWalker(text, NodeFilter.SHOW_TEXT)
+    while (walk.nextNode()) nodes.push(walk.currentNode as Text)
+    for (const node of nodes) {
+      const r = pdfParts(node.data)
+      r.bad.forEach(c => bad.add(c))
+      if (r.parts.every(p => p.kind === 'plain')) { node.data = r.parts.map(p => p.text).join(''); continue }
+      const size = parseFloat(getComputedStyle(node.parentElement!).fontSize)
+      let level = 0 // how far the pen is below the line
+      node.replaceWith(...r.parts.map(p => {
+        const t = document.createElementNS('http://www.w3.org/2000/svg', 'tspan')
+        const to = p.kind === 'sup' ? -0.35 * size : p.kind === 'sub' ? 0.15 * size : 0
+        if (to !== level) t.setAttribute('dy', String(to - level))
+        level = to
+        if (p.kind === 'sup' || p.kind === 'sub') t.style.fontSize = `${size * 0.7}px`
+        if (p.kind === 'greek') { t.style.fontFamily = 'symbol'; t.style.fontWeight = t.style.fontStyle = 'normal' }
+        t.textContent = p.text
+        return t
+      }))
+    }
+  }
+  if (bad.size) throw new Error(`A PDF figure cannot show the characters ${[...bad].join(' ')}. Change the label or the spectrum name, or export as SVG or PNG.`)
+}
+
 async function pdf(svg: string, wPx: number, hPx: number, font: string): Promise<Blob> {
   const [{ jsPDF }, { svg2pdf }] = await Promise.all([import('jspdf'), import('svg2pdf.js')])
   const wPt = (wPx * 72) / CSS_DPI, hPt = (hPx * 72) / CSS_DPI
@@ -192,6 +235,7 @@ async function pdf(svg: string, wPx: number, hPx: number, font: string): Promise
   host.appendChild(el)
   document.body.appendChild(host)
   try {
+    pdfText(el, PDF_FONTS[font] ?? 'helvetica')
     await svg2pdf(el as unknown as Element, doc, { x: 0, y: 0, width: wPt, height: hPt })
   } finally {
     host.remove()
@@ -204,6 +248,9 @@ export type ExportOptions = { format: ExportFormat; widthMm: number; heightMm: n
 /** Render a Plotly figure off-screen at its print size and save it in the chosen format. */
 export async function exportFigure(data: any[], layout: any, o: ExportOptions) {
   const w = mmToCss(o.widthMm), h = mmToCss(o.heightMm)
+  // with a standoff Plotly makes room for the whole axis title; without it the lowest pixels can fall off the figure
+  layout = { ...layout }
+  for (const k of Object.keys(layout)) if (/^xaxis/.test(k) && layout[k].title?.text) layout[k] = { ...layout[k], title: { ...layout[k].title, standoff: 8 } }
   const tmp = document.createElement('div')
   tmp.style.cssText = `position:fixed;left:-99999px;top:0;width:${w}px;height:${h}px`
   document.body.appendChild(tmp)

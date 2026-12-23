@@ -122,8 +122,8 @@ spectra (maps, line and depth scans) load their first non-empty spectrum in the 
 with the wavenumber axis reversed, as usual. <b>VNIR</b> takes reflectance spectra (0.35–4 µm): wavelengths in nanometres are converted to µm,
 wavenumbers from instrument files too, and fill values of deleted channels (−1.23e34, −999, 65535) are left out.</p>
 <h3>Spectrum arithmetic</h3>
-<p>Under <span class="ui">Arithmetic</span>: average the visible spectra, or subtract one spectrum from another with a scale factor
-(for example to remove a mounting-medium or host-mineral contribution). <span class="ui">Duplicate selected spectrum</span> makes a copy with the same processing steps, to compare two sets of settings side by side.</p>
+<p>Under <span class="ui">Arithmetic</span>: average the visible spectra, or subtract one spectrum from another (or divide by it) with a scale factor
+(for example to remove a mounting-medium or host-mineral contribution). Dividing a reflectance spectrum from orbit by a spectrum without bands from the same image brings out weak bands and cancels instrument and atmosphere effects common to both. <span class="ui">Duplicate selected spectrum</span> makes a copy with the same processing steps, to compare two sets of settings side by side.</p>
 
 <h2 id="pre">5. Preprocessing</h2>
 <p>Each spectrum has its own pipeline of steps, shown in the sidebar. The raw data are never changed: steps can be
@@ -151,7 +151,7 @@ Clicking a legend entry does the same.</p>
 <h3>Figure export</h3>
 <table>
   <tr><th>Setting</th><th>Options</th></tr>
-  <tr><td>Format</td><td>PNG, JPG, TIFF (raster); SVG and PDF (vector); EPS (high-resolution image inside an EPS file).</td></tr>
+  <tr><td>Format</td><td>PNG, JPG, TIFF (raster); SVG and PDF (vector); EPS (high-resolution image inside an EPS file). PDF labels can hold Western European and Greek letters, superscripts and subscripts; for other scripts use SVG or PNG.</td></tr>
   <tr><td>Resolution</td><td>150, 300, 600 or 1200 DPI. The DPI is stored in PNG, JPG and TIFF files so they print at the right size.</td></tr>
   <tr><td>Size</td><td>Width and height in mm, with presets for single column (85 mm), 1.5 column (120 mm), double column (180 mm) and slides.</td></tr>
   <tr><td>Text</td><td>Font family and size in points, axis labels, tick direction, legend on/off.</td></tr>

@@ -16,6 +16,7 @@ export default function Sidebar() {
   const [over, setOver] = useState(false)
   const [subId, setSubId] = useState('')
   const [subK, setSubK] = useState('1')
+  const [op, setOp] = useState<'−' | '÷'>('−')
   const mine = st.spectra.filter(s => s.technique === st.technique)
   const [dragging, setDragging] = useState(false)
   const others = st.spectra.length - mine.length
@@ -153,11 +154,13 @@ export default function Sidebar() {
   const subtract = () => {
     const b = mine.find(s => s.id === subId)
     const k = decimal(subK)
-    if (!active || !b || !Number.isFinite(k)) return st.fail('Pick a spectrum to subtract and a numeric factor')
+    if (!active || !b || !Number.isFinite(k)) return st.fail('Pick a second spectrum and a numeric factor')
+    if (op === '÷' && !k) return st.fail('The factor cannot be 0 in a division')
     const a = dataOf(active), bi = interp(dataOf(b).x, dataOf(b).y, a.x)
-    const keep = bi.map(v => !Number.isNaN(v))
+    const y = a.y.map((v, i) => (op === '−' ? v - k * bi[i] : v / (k * bi[i])))
+    const keep = y.map(Number.isFinite) // outside the common range, or divided by zero
     if (keep.filter(Boolean).length < 2) return st.fail(`“${active.name}” and “${b.name}” have no common x range`)
-    st.addSpectrum(`${active.name} − ${k}×${b.name}`, a.x.filter((_, i) => keep[i]), a.y.map((v, i) => v - k * bi[i]).filter((_, i) => keep[i]))
+    st.addSpectrum(`${active.name} ${op} ${k === 1 ? '' : `${k}×`}${b.name}`, a.x.filter((_, i) => keep[i]), y.filter((_, i) => keep[i]))
   }
   const saveSession = saveSessionFile
   // One wide CSV: each spectrum contributes its own x and y column pair (grids may differ).
@@ -272,7 +275,8 @@ export default function Sidebar() {
             <button className="btn w-full" disabled={!active} title="A copy with the same processing steps, to try other settings side by side"
               onClick={() => { if (!active) return; st.addSpectrum(`${active.name} copy`, active.x, active.y); st.setPipeline(useStore.getState().activeId!, structuredClone(active.pipeline)) }}>Duplicate selected spectrum</button>
             <div className="flex items-center gap-1">
-              <span className="shrink-0">Active −</span>
+              <span className="shrink-0">Active</span>
+              <select className="field !w-11" aria-label="Operation" title="Subtract, or divide (ratio to a neutral spectrum)" value={op} onChange={e => setOp(e.target.value as typeof op)}><option>−</option><option>÷</option></select>
               <input className="field !w-12" title="Scale factor" value={subK} onChange={e => setSubK(e.target.value)} />
               <span>×</span>
               <select className="field" value={subId} onChange={e => setSubId(e.target.value)}>

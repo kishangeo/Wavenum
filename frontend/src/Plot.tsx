@@ -79,10 +79,11 @@ export function figure(st: S, print: boolean) {
         if (on('baseline')) data.push({ x: b.x, y: b.y.map(v => v + off), name: continuumOf(s) ? 'continuum' : 'baseline', meta: 'baseline', line: { color: '#f59e0b', width: 1.5, dash: 'dash' } })
       }
       if (s.fit) {
+        const site = SITE.filter(c => c !== s.color) // no site in the colour of the spectrum itself
         if (on('comps'))
           s.fit.components.forEach((c, i) => data.push({
             x: s.fit!.x, y: c.map(v => v + off), name: s.fit!.names?.[i] ?? `peak ${i + 1}`, meta: 'comps', showlegend: !!s.fit!.names,
-            line: { width: s.fit!.names ? 1.5 : 1, color: s.fit!.names ? SITE[i % SITE.length] : '#8b5cf6' }, fill: i === 0 || s.fit!.names ? 'none' : 'tonexty', fillcolor: 'rgba(139,92,246,0.12)', hoverinfo: 'skip',
+            line: { width: s.fit!.names ? 1.5 : 1, color: s.fit!.names ? site[i % site.length] : '#8b5cf6' }, fill: i === 0 || s.fit!.names ? 'none' : 'tonexty', fillcolor: 'rgba(139,92,246,0.12)', hoverinfo: 'skip',
           }))
         if (on('fit')) data.push({ x: s.fit.x, y: s.fit.fit.map(v => v + off), name: `fit (R² ${s.fit.r2.toFixed(4)})`, meta: 'fit', line: { color: fg, width: 1.5, dash: 'dash' } })
         if (on('resid')) {

@@ -283,7 +283,9 @@ export const useStore = create<State>((set, get) => {
       }
       if (x.length < 2) return get().fail(`“${name}” needs at least 2 points with both an x and a y value`)
       const id = uid()
-      const color = COLORS[get().spectra.length % COLORS.length]
+      // the first colour no spectrum of this technique has yet; all taken: go round
+      const same = get().spectra.filter(s => s.technique === t)
+      const color = COLORS.find(c => !same.some(s => s.color === c)) ?? COLORS[same.length % COLORS.length]
       const names = new Set(get().spectra.map(s => s.name))
       for (let k = 2; names.has(name); k++) if (!names.has(`${name} (${k})`)) name = `${name} (${k})`
       set(st => ({

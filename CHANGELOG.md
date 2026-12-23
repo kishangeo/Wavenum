@@ -11,6 +11,7 @@ New:
 - ENVI image cubes open as maps (CRISM, Moon Mineralogy Mapper, Chandrayaan-2 IIRS, airborne), with band depth and 1/2 µm band maps. ENVI spectral libraries and ASD spectrometer files open too.
 - Reference libraries: USGS Spectral Library 7 minerals (1,266), RELAB minerals, meteorites and lunar samples (5,223), CRISM type spectra (31), the Moon from orbit (242 spectra of 49 places) and Mars rover Mössbauer spectra (235).
 - Mineral ID: a note marks a weak match (best score under 80 %, for XRD under 65 %). The library search also finds sample numbers, meteorites and places.
+- Arithmetic can divide one spectrum by another, for example an orbital spectrum by a neutral one.
 - Linux and macOS can be built from the source, with instructions in DESKTOP.md.
 
 Corrected:
@@ -18,6 +19,9 @@ Corrected:
 - UXD files with several ranges were joined on a wrong axis; UXD, RAS, XRDML and JCAMP files with several scans now open the first one and say so.
 - XRDML counts are corrected for the beam attenuator; JCAMP spectra in µm are converted to cm⁻¹; maps in long tables with missing points stay aligned.
 - Example maps load under their own technique. Peak settings and Monte Carlo results stay when you change tabs, and a fit made before a processing change is dropped.
+- Figures exported as PDF: cm⁻¹, 2θ, minus signs, superscripts, subscripts and Greek letters were written as wrong characters (cm{¹, 2¸). Please export such figures again. Courier New is used when chosen, and characters a PDF cannot hold give a message.
+- Exported figures: the lowest pixels of the x-axis title could be cut off.
+- New spectra take a colour that is still free, and fitted Mössbauer sites never have the colour of the spectrum.
 - Digitizer: PDF pages open in Safari and in a background tab.
 - Maps: opening a pixel spectrum no longer hides the bottom of the map, and k-means class spectra have the colour of their class on the map.
 - The window and header fit small screens.
