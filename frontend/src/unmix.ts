@@ -36,12 +36,18 @@ export function overHull(x: ArrayLike<number>, y: ArrayLike<number>, reflectance
 /** Smooth background by asymmetrically reweighted penalised least squares (arPLS; Baek et al. 2015, Analyst 140, 250):
  *  it follows curved fluorescence but not bands narrower than about 6 x `len` (units of x). */
 export function background(x: ArrayLike<number>, y: ArrayLike<number>, len: number) {
-  // strong fluorescence first by a polynomial: the ends of a steep curve would otherwise pass for bands
-  const p = polynomial(y, Math.min(20, Math.floor(Math.abs(x[y.length - 1] - x[0]) / (3.2 * len))))
-  let rest = Float64Array.from(y, (v, i) => v - p[i])
   // one pass is too stiff at the ends of a curved background; two more on the remainder correct that
-  for (let pass = 0; pass < 3; pass++) { const z = smooth(x, rest, len); rest = rest.map((v, i) => v - z[i]) }
-  return rest.map((v, i) => y[i] - v)
+  const passes = (rest: Float64Array) => {
+    const w = new Float64Array(rest.length).fill(1) // kept from pass to pass, which saves most of the time
+    for (let pass = 0; pass < 3; pass++) { const z = smooth(x, rest, len, w); rest = rest.map((v, i) => v - z[i]) }
+    return rest
+  }
+  const size = (r: Float64Array) => r.reduce((t, v) => t + Math.abs(v), 0)
+  // Strong fluorescence: the ends of a steep curve pass for bands unless a polynomial is taken off first. But a polynomial
+  // swings out where bands stand at the ends of the range, so it is used only where it leaves clearly less.
+  const p = polynomial(y, Math.min(20, Math.floor(Math.abs(x[y.length - 1] - x[0]) / (3.2 * len))))
+  const plain = passes(Float64Array.from(y)), bent = passes(Float64Array.from(y, (v, i) => v - p[i]))
+  return (size(bent) < 0.7 * size(plain) ? bent : plain).map((v, i) => y[i] - v)
 }
 
 const bases = new Map<string, Float64Array[]>()
@@ -73,12 +79,12 @@ function polynomial(y: ArrayLike<number>, degree: number) {
     return z[a] + (q - a) * (z[a + 1] - z[a])
   })
 }
-function smooth(x: ArrayLike<number>, y: ArrayLike<number>, len: number) {
+function smooth(x: ArrayLike<number>, y: ArrayLike<number>, len: number, w: Float64Array) {
   const n = y.length, lam = (len / (Math.abs(x[n - 1] - x[0]) / (n - 1))) ** 4
   // second-difference penalty lam D'D: main diagonal and the two above it
   const p0 = new Float64Array(n), p1 = new Float64Array(n), p2 = new Float64Array(n)
   for (let i = 0; i < n - 2; i++) { p0[i] += lam; p0[i + 1] += 4 * lam; p0[i + 2] += lam; p1[i] -= 2 * lam; p1[i + 1] -= 2 * lam; p2[i] += lam }
-  const w = new Float64Array(n).fill(1), z = new Float64Array(n), d = new Float64Array(n), e = new Float64Array(n), f = new Float64Array(n)
+  const z = new Float64Array(n), d = new Float64Array(n), e = new Float64Array(n), f = new Float64Array(n)
   for (let it = 0; it < 30; it++) {
     // LDL' of the five-diagonal system (W + P) z = W y
     for (let i = 0; i < n; i++) {

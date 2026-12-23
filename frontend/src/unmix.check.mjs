@@ -43,6 +43,18 @@ assert(Math.abs(Math.max(...d) - 0.3) < 0.01 && Math.min(...d) > -0.01)
   console.log('fluorescence | similarity', s.map(v => v.toFixed(3)).join(' '), '| broad components', r.broad.join(), '| with straight lines', line.broad.join())
   assert(Math.min(...s) > 0.98 && !r.broad.includes(true) && line.broad.includes(true))
 }
+// bands at both ends of the range (hematite), without and with strong fluorescence
+{
+  const ax = Array.from({ length: 301 }, (_, i) => 100 + 4 * i), band = (v, [c, h, w]) => h / (1 + ((v - c) / (w / 2)) ** 2)
+  const two = [[[128, 60, 12], [464, 100, 10], [206, 30, 14]], [[226, 100, 10], [292, 120, 12], [410, 60, 18], [1320, 150, 80]]].map(l => ax.map(v => l.reduce((t, b) => t + band(v, b), 0)))
+  for (const [amp, least] of [[0, 0.94], [4000, 0.8]]) {
+    const rows = Array.from({ length: 200 }, () => { const q = u(), h = amp * u(), c = 500 + 600 * u(), w = 300 + 300 * u(); return ax.map((v, i) => 50 + q * two[0][i] + (1 - q) * two[1][i] + h * Math.exp(-(((v - c) / w) ** 2)) + 2 * gauss()) })
+    const r = await unmix(ax, p => { const z = background(ax, rows[p], 50); return z.map((v, i) => rows[p][i] - v) }, rows.map((_, i) => i), 200, 2)
+    const s = two.map(p => Math.max(...r.spectra.map(q => cos(q, p))))
+    console.log('bands at the ends, fluorescence', amp, '| similarity', s.map(v => v.toFixed(3)).join(' '))
+    assert(Math.min(...s) > least)
+  }
+}
 // every second pixel only noise on a curved background: no shares there
 {
   const rows = Array.from({ length: 600 }, (_, i) => { const h = 400 * u(), q = u(); return x.map((v, c) => 50 + (i % 2 ? q * pure[0][c] + (1 - q) * pure[1][c] : 0) + h * Math.exp(-(((v - 800) / 450) ** 2)) + 2 * gauss()) })
