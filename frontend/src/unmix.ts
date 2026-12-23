@@ -4,9 +4,10 @@
 
 export type Unmixed = {
   x: number[]; spectra: number[][]  // one spectrum per component, on the axis of the window
-  share: Float32Array[]             // per component and pixel: its share (%) of the fitted signal; NaN where not used
+  share: Float32Array[]             // per component and pixel: its share (%) of the fitted signal; NaN where not used or without signal
   misfit: Float32Array              // per pixel: rms misfit divided by the noise; near 1 where the components suffice
   broad: boolean[]                  // per component: above half its maximum over a quarter of the range, like leftover background
+  alike: [number, number][]         // pairs of components with nearly the same spectrum
 }
 
 const mid = (v: Float64Array) => v.sort()[v.length >> 1] ?? 0
@@ -35,6 +36,12 @@ export function overHull(x: ArrayLike<number>, y: ArrayLike<number>, reflectance
 /** Smooth background by asymmetrically reweighted penalised least squares (arPLS; Baek et al. 2015, Analyst 140, 250):
  *  it follows curved fluorescence but not bands narrower than about 6 x `len` (units of x). */
 export function background(x: ArrayLike<number>, y: ArrayLike<number>, len: number) {
+  // one pass is too stiff at the ends of a strongly curved background; two more on the remainder correct that
+  let rest = Float64Array.from(y)
+  for (let pass = 0; pass < 3; pass++) { const z = smooth(x, rest, len); rest = rest.map((v, i) => v - z[i]) }
+  return rest.map((v, i) => y[i] - v)
+}
+function smooth(x: ArrayLike<number>, y: ArrayLike<number>, len: number) {
   const n = y.length, lam = (len / (Math.abs(x[n - 1] - x[0]) / (n - 1))) ** 4
   // second-difference penalty lam D'D: main diagonal and the two above it
   const p0 = new Float64Array(n), p1 = new Float64Array(n), p2 = new Float64Array(n)
@@ -66,6 +73,7 @@ export function background(x: ArrayLike<number>, y: ArrayLike<number>, len: numb
   return z
 }
 
+const ALIKE = 0.9
 const dot = (a: Float64Array, b: Float64Array) => { let t = 0; for (let i = 0; i < a.length; i++) t += a[i] * b[i]; return t }
 
 /** Non-negative least squares of V = A B for A (rows of V are independent), by coordinate descent on B's Gram matrix. */
@@ -85,6 +93,15 @@ const flip = (A: Float64Array[], k: number) => Array.from({ length: k }, (_, j) 
 export async function unmix(x: number[], at: (p: number) => Float64Array, pixels: number[], n: number, k: number,
                             tick: (done: number) => Promise<void> = async () => {}): Promise<Unmixed> {
   const s = x.length, bins = Math.min(256, s)
+  // every pixel is needed three times; keep the background-free spectra when they fit in 120 MB
+  const raw = at, slot = new Map<number, number>(), kept = pixels.length * s < 3e7 ? new Float32Array(pixels.length * s) : null
+  at = p => {
+    const i = slot.get(p)
+    if (i !== undefined) return Float64Array.from(kept!.subarray(i * s, i * s + s))
+    const v = raw(p)
+    if (kept) { kept.set(v, slot.size * s); slot.set(p, slot.size) }
+    return v
+  }
   const bin = (v: Float64Array) => {
     if (bins === s) return v
     const f = new Float64Array(bins), w = new Float64Array(bins)
@@ -150,14 +167,20 @@ export async function unmix(x: number[], at: (p: number) => Float64Array, pixels
     // smoothed data have almost no noise: not below 1 % of the signal then
     const floor = Math.max(noiseOf(rest), 0.01 * Math.sqrt(dot(v, v) / s))
     misfit[pixels[i]] = floor > 0 ? Math.sqrt(dot(rest, rest) / s) / floor : NaN
-    if (sum > 0) order.forEach((j, r) => { share[r][pixels[i]] = (100 * w[j] * area[j]) / sum })
+    // the fitted signal has to stand out from what the components pick up in pure noise
+    let fitted = 0
+    for (let c = 0; c < s; c++) fitted += (v[c] - rest[c]) ** 2
+    if (sum > 0 && fitted > 9 * k * noiseOf(rest) ** 2) order.forEach((j, r) => { share[r][pixels[i]] = (100 * w[j] * area[j]) / sum })
     if (i % 200 === 199) await tick(0.85 + 0.15 * (i / pixels.length))
   }
+  if (share[0].every(Number.isNaN)) throw new Error('No pixel has signal that stands out from the noise in this range')
   // spectra in the units of the map: as in the pixels that hold most of the component
   const spectra = order.map(j => {
     const top = W.map(w => w[j]).sort((a, b) => b - a)[Math.floor(0.003 * W.length)] || 1
     return Array.from(full[j], v => v * top)
   })
   const broad = spectra.map(y => { const top = Math.max(...y) / 2; return y.filter(v => v > top).length > 0.25 * s })
-  return { x, spectra, share, misfit, broad }
+  const alike: [number, number][] = [], unit = spectra.map(y => { const v = Float64Array.from(y), r = Math.sqrt(dot(v, v)) || 1; return v.map(q => q / r) })
+  for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) if (dot(unit[i], unit[j]) > ALIKE) alike.push([i, j])
+  return { x, spectra, share, misfit, broad, alike }
 }

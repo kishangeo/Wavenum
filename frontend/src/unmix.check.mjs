@@ -43,4 +43,13 @@ assert(Math.abs(Math.max(...d) - 0.3) < 0.01 && Math.min(...d) > -0.01)
   console.log('fluorescence | similarity', s.map(v => v.toFixed(3)).join(' '), '| broad components', r.broad.join(), '| with straight lines', line.broad.join())
   assert(Math.min(...s) > 0.98 && !r.broad.includes(true) && line.broad.includes(true))
 }
+// every second pixel only noise on a curved background: no shares there
+{
+  const rows = Array.from({ length: 600 }, (_, i) => { const h = 400 * u(), q = u(); return x.map((v, c) => 50 + (i % 2 ? q * pure[0][c] + (1 - q) * pure[1][c] : 0) + h * Math.exp(-(((v - 800) / 450) ** 2)) + 2 * gauss()) })
+  const go = keep => unmix(x, p => { const z = background(x, rows[p], 50); return z.map((v, i) => rows[p][i] - v) }, rows.map((_, i) => i).filter(keep), 600, 2)
+  const r = await go(() => true), given = o => r.share[0].filter((v, i) => i % 2 === o && v >= 0).length / 300
+  console.log('empty pixels | given a share', given(0).toFixed(3), '| with bands', given(1).toFixed(3))
+  assert(given(0) < 0.1 && given(1) === 1 && !r.alike.length)
+  console.log('only noise |', await go(i => i % 2 === 0).then(r => r.share[0].filter(v => v >= 0).length + ' pixels given a share', e => e.message))
+}
 console.log('unmix ok', Date.now() - time, 'ms')

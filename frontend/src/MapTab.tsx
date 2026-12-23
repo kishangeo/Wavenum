@@ -356,8 +356,9 @@ export default function MapPanel() {
         st.patch(useStore.getState().activeId!, { color: CLASS_COLORS[i % CLASS_COLORS.length] })
       })
       const broad = r.broad.flatMap((b, i) => (b ? [i + 1] : []))
+      const empty = Math.round((100 * px.filter(p => Number.isNaN(r.share[0][p])).length) / px.length)
       const bad = Math.round((100 * px.filter(p => r.misfit[p] > 1.5).length) / px.length)
-      st.done(`${k} components added; their spectra are in the ${TECH[m.technique].label} workspace. ${bad ? `In ${bad} % of the pixels the misfit is over 1.5 × the noise${bad > 5 ? ': try more components' : ''}.` : 'They describe practically every pixel within the noise.'}${raman && broad.length ? ` Component ${broad.join(', ')} is very broad, so it is probably background${curved ? '' : ': try the curved background'}.` : ''}`)
+      st.done(`${k} components added; their spectra are in the ${TECH[m.technique].label} workspace. ${bad ? `In ${bad} % of the pixels the misfit is over 1.5 × the noise${bad > 5 ? ': try more components' : ''}.` : 'They describe practically every pixel within the noise.'}${raman && broad.length ? ` Component ${broad.join(', ')} is very broad, so it is probably background${curved ? '' : ': try the curved background'}.` : ''}${empty ? ` ${empty} % of the pixels have no signal above the noise and stay empty.` : ''}${r.alike.map(([i, j]) => ` Components ${i + 1} and ${j + 1} have similar spectra: they may be one mineral, so also try fewer components.`).join('')}`)
     } catch (e) { st.fail(e) } finally { setBusy('') }
   }
   const doClassify = () => {
