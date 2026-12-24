@@ -119,6 +119,7 @@ k = next(i for i, e in enumerate(meta['entries']) if e['name'] == 'Calcite')
 e = meta['entries'][k]
 m = (gf >= e['lo']) & (gf <= e['hi'])
 queries['ftir_calcite'] = dict(x=gf[m] + 2, y=M[k][m] / 255.0, technique='ftir')
+queries['ftir_background'] = dict(x=gf[m], y=M[k][m] / 255.0 + 0.8 * (gf[m] / 4000) ** 2 + 0.1, technique='ftir', auto_baseline=True)
 meta, _ = L.load('cod_minerals_xrd')
 e = next(e for e in meta['entries'] if e['name'] == 'Forsterite')
 xx = np.arange(10, 80, 0.02)
@@ -139,7 +140,7 @@ for k, e in enumerate(meta['entries']):
 mres = {}
 for name, qd in queries.items():
     kw = dict(tol=qd.get('tolerance', 8.0), mixture=qd.get('mixture', False), auto_baseline=qd.get('auto_baseline', False),
-              weights=qd.get('weights', [0.4, 0.2, 0.4]), elements=qd.get('elements'))
+              weights=qd.get('weights', [0.4, 0.6, 0] if qd['technique'] == 'ftir' else [0.4, 0.2, 0.4]), elements=qd.get('elements'))
     r = matching.match(qd['x'], qd['y'], qd['technique'], libs, **kw)
     mres[name] = dict(
         query=dict(x=np.asarray(qd['x']).tolist(), y=np.asarray(qd['y']).tolist(), technique=qd['technique'], **kw),

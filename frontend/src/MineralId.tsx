@@ -79,7 +79,7 @@ export default function MineralId() {
   const tolMax = +(tech.tol * 2).toFixed(2) // beyond ~2x the default window wrong phases overtake the right one (quartz example at 24 cm-1)
   const tolOk = tol >= tolMin && tol <= tolMax
   const [ws, setWs] = useState(keep.w)
-  const wOf = (t: Technique) => ws[t] ?? (t === 'raman' ? [0.4, 0.4, 0.2] : [0.4, 0.2, 0.4]) // Raman: best in tests with RRUFF and ROD spectra
+  const wOf = (t: Technique) => ws[t] ?? (t === 'raman' ? [0.4, 0.4, 0.2] : t === 'ftir' ? [0.4, 0.6, 0] : [0.4, 0.2, 0.4]) // Raman and FTIR: best in tests with spectra of RRUFF and other laboratories
   const w = wOf(st.technique), setW = (v: number[]) => setWs({ ...ws, [st.technique]: v })
   const [mixture, setMixture] = useState(keep.mixture)
   const [autoBase, setAutoBase] = useState(keep.autoBase)
@@ -131,8 +131,9 @@ export default function MineralId() {
   const own = !!a && st.matchOf?.id === a.id
   const searched = own ? null : st.spectra.find(s => s.id === st.matchOf?.id)
   const rival = st.matches.slice(1).find(m => !samePhase(st.matches[0].name, m.name))
-  const close = rival && st.matches[0].peak > 0 && st.matches[0].score - rival.score < (st.technique === 'raman' || st.technique === 'xrd' ? 3 : 2) ? rival : null
-  // 410 Raman, 410 FTIR and 250 reflectance spectra searched without themselves: a best score under 80 was the right mineral in 19 % (22 of 115), otherwise in 68-84 %
+  const close = rival && st.matches[0].peak > 0 && st.matches[0].score - rival.score < (['raman', 'ftir', 'xrd'].includes(st.technique) ? 3 : 2) ? rival : null
+  // 410 Raman and 250 reflectance spectra searched without themselves: a best score under 80 was the right mineral in 19 % (22 of 115), otherwise in 68-84 %
+  // 549 RRUFF and 75 Kimmel Center FTIR spectra: under 80 right in 35 % (29 of 84), otherwise in 85 %
   // 600 calculated XRD patterns (zero shift, noise, width) searched without themselves: under 75 right in 12 % (15 of 128), otherwise in 74 %
   const shortXrd = st.technique === 'xrd' && !!a && a.x[a.x.length - 1] - a.x[0] < 30 // degrees 2-theta
   const weakBelow = st.technique === 'xrd' ? 75 : st.technique === 'raman' ? 70 : 80
@@ -239,7 +240,7 @@ export default function MineralId() {
         )}
         <details open={!w.some(x => x > 0)}>
           <summary className="label cursor-pointer">Score weights</summary>
-          <div className="mt-1 space-y-1.5">{weight(0, 'Cosine similarity')}{weight(1, st.technique === 'raman' ? 'Correlation of slopes' : 'Pearson correlation')}{weight(2, 'Peak matching')}</div>
+          <div className="mt-1 space-y-1.5">{weight(0, 'Cosine similarity')}{weight(1, st.technique === 'raman' || st.technique === 'ftir' ? 'Correlation of slopes' : 'Pearson correlation')}{weight(2, 'Peak matching')}</div>
         </details>
         {moss && <p className="text-[11px] text-slate-500">Finds the Mars rocks and soils whose spectrum looks most like yours, with their published mineral shares. To identify minerals, fit the sites in the Peaks tab.</p>}
         {!vnir && !moss && <label className="flex items-center gap-2 text-xs" title="Removes the background from a copy of the spectrum for the search only; for Raman it also follows strong fluorescence">
@@ -255,6 +256,7 @@ export default function MineralId() {
         </label>}
         {!vnir && !moss && elWrong.length > 0 && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Not an element symbol: {elWrong.join(', ')}</p>}
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={usePeaks} onChange={e => setUsePeaks(e.target.checked)} /> Use my Peak Analyzer peaks ({a?.peaks.length ?? 0})</label>
+        {usePeaks && w.some(x => x > 0) && !w[2] && <p className="text-[11px] text-amber-700 dark:text-amber-400">Peak matching has no weight now, so your peaks do not count. Raise it under Score weights.</p>}
         {st.technique === 'ftir' && mine.some(l => l.id === 'rruff_ftir') && <p className="text-[11px] text-slate-500">The RRUFF infrared references are ATR spectra. In transmission (KBr) spectra strong bands lie higher, e.g. calcite 1420 instead of 1394 cm⁻¹{mine.some(l => l.id === 'kimmel_ftir') ? '; for those also tick the Kimmel Center library, which has KBr spectra.' : '.'}</p>}
         {mine.length > 0 && !picked && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Tick at least one library to search.</p>}
         {!w.some(x => x > 0) && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">Set at least one weight above 0.</p>}
@@ -337,7 +339,7 @@ export default function MineralId() {
           Match score: how closely the spectrum resembles each reference, not a probability. It combines cos (cosine similarity), r ({st.technique === 'raman' ? 'correlation of the slopes' : 'Pearson correlation'}) and peaks (share of peaks matched).
           {(keep.ran && keep.ran !== settings || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}
           {st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
-          {weak && <p className="text-amber-700 dark:text-amber-400">Weak match: in tests, a best score under {weakBelow} % was the right mineral only about 1 time in {st.technique === 'xrd' ? 8 : 5}. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture (tick the mixture search above) or need a better baseline'}.</p>}
+          {weak && <p className="text-amber-700 dark:text-amber-400">Weak match: in tests, a best score under {weakBelow} % was the right mineral only about 1 time in {st.technique === 'xrd' ? 8 : st.technique === 'ftir' ? 3 : 5}. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture (tick the mixture search above) or need a better baseline'}.</p>}
           {(st.matches[st.selMatch ?? 0]?.outside ?? 0) > 0.2 && <p className="text-amber-700 dark:text-amber-400">{st.matches[st.selMatch ?? 0].name}: this reference covers only {st.matches[st.selMatch ?? 0].ref.x[0]}–{st.matches[st.selMatch ?? 0].ref.x.at(-1)} cm⁻¹, so bands of your spectrum beyond that were not compared. Check them against the other candidates.</p>}
           {st.matches.filter(m => m.score >= 99.95).length > 2 && <p className="text-amber-700 dark:text-amber-400">Several candidates tie at 100%: lower the peak tolerance or give cosine or Pearson some weight.</p>}
         </div>

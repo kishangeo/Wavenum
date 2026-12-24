@@ -6,9 +6,11 @@ Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
 Improved:
 
+- Mineral ID for FTIR is much more accurate. As for Raman, the search now compares the square root of the intensity and the slopes, and a reference may move by up to the peak tolerance. Bands above 1800 cm⁻¹ count less, because adsorbed water and organic traces have bands there. In a test with 549 RRUFF spectra, without references of the same specimen, the right mineral came first for 79 % instead of 65 %; for 75 KBr spectra from another laboratory, for 61 % instead of 32 %. Scores differ from those of earlier versions, and the default weights for FTIR are now 0.4, 0.6 and 0.
+- Mineral ID for FTIR: the automatic baseline follows broad bands less. In a test with 90 mixtures of two spectra, both minerals were named for 52 % instead of 46 %.
 - Mineral ID for XRD allows for a zero-point error: the lines of a reference may move by up to 0.2° 2θ, and the shift is shown. In a test with 160 calculated patterns, each searched without its own structure, the right mineral came first for 81 % instead of 34 % with an error of 0.2°, for 82 % instead of 69 % with 0.1°, and for 81 % instead of 78 % without an error.
 - On the website, the XRD search is about four times faster.
-- Mineral ID for XRD: the **Weak match** note appears for scores below 75 (before: 65), and the **Close call** note when another mineral scores within 3 points (before: 2). In a test with 600 calculated patterns, the first match was right in only 12 % and 36 % of such cases.
+- Mineral ID for XRD: the **Weak match** note appears for scores below 75 (before: 65), and the **Close call** note when another mineral scores within 3 points (before: 2; the same now holds for FTIR). In a test with 600 calculated patterns, the first match was right in only 12 % and 36 % of such cases.
 
 ## 0.15.1 (2026-12-24)
 

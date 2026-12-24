@@ -20,6 +20,7 @@ const SECOND: usize = 8;
 const BEAM: usize = 20;
 const FIRST: usize = 8;
 const REPORT: usize = 5;
+const FTIR_HIGH: f64 = 0.3; // weight of FTIR bands above 1800 cm-1, where adsorbed water and C-H of organic traces add bands
 const SHIFT_COST: f64 = 0.005; // per cm-1 a reference is moved to fit the calibration of the sample
 const ELEMENTS: &str = " Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr \
 Nb Mo Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Th U "; // H to F are hardly seen by EDS: never used to exclude a phase
@@ -232,15 +233,16 @@ fn match_spectra(store: &Store, x: &[f64], y: &[f64], technique: &str, libs: &[S
     };
     // blur sample and references over about the tolerance window so correlation survives calibration drift
     let blur = blur_size(tol, technique, 2.0);
-    let raman = technique == "raman";
-    if raman {
+    let use_slopes = matches!(technique, "raman" | "ftir");
+    let high: Vec<f64> = g[i0..i1].iter().map(|&v| if technique == "ftir" && v > 1800.0 { FTIR_HIGH } else { 1.0 }).collect();
+    if use_slopes {
         q.iter_mut().for_each(|v| *v = v.sqrt()); // square root: weak bands count too, one strong band does not decide alone
     }
     let qb = uniform_filter_nearest(&q[i0..i1], blur);
     q[i0..i1].copy_from_slice(&qb);
     let step = grid_spec(technique).unwrap().2;
-    // Raman: the sample moved against the references: (shift, values, their sums, slopes, their sums)
-    let views: Vec<View> = if raman { shifts(tol, technique).into_iter().map(|k| view(&qb, k, step)).collect() } else { Vec::new() };
+    // Raman and FTIR: the sample moved against the references: (shift, values, their sums, slopes, their sums)
+    let views: Vec<View> = if use_slopes { shifts(tol, technique).into_iter().map(|k| view(&qb, k, step, &high)).collect() } else { Vec::new() };
     let mut c1 = vec![0.0; q.len() + 1];
     let mut c2 = vec![0.0; q.len() + 1];
     for i in 0..q.len() {
@@ -262,8 +264,13 @@ fn match_spectra(store: &Store, x: &[f64], y: &[f64], technique: &str, libs: &[S
             if n < need || !allowed(&l.meta.id, e, elements) {
                 continue;
             }
-            let raw: Vec<f64> = m.row(k)[i0..i1].iter().map(|&v| if raman { (v as f64 / 255.0).sqrt() } else { v as f64 / 255.0 }).collect();
-            let mf = uniform_filter_nearest(&raw, blur);
+            let raw: Vec<f64> = m.row(k)[i0..i1].iter().map(|&v| if use_slopes { (v as f64 / 255.0).sqrt() } else { v as f64 / 255.0 }).collect();
+            let mut mf = uniform_filter_nearest(&raw, blur);
+            let mut d = Vec::new();
+            if use_slopes {
+                d = weighted(gradient(&mf), &high);
+                mf = weighted(mf, &high);
+            }
             let (mut sm, mut smm, mut smq) = (0.0, 0.0, 0.0);
             // reference sums over the same overlap as the sample sums, or the blur leaks reference
             // intensity outside it and cosine/Pearson can exceed 1 (wide tolerance)
@@ -276,8 +283,8 @@ fn match_spectra(store: &Store, x: &[f64], y: &[f64], technique: &str, libs: &[S
             let (sq, sqq) = (c1[b] - c1[a], c2[b] - c2[a]);
             // a very wide blur flattens rows and the Pearson denominator cancels: keep both in [-1, 1]
             let (mut cos, mut pear, mut by) = (smq / (smm * sqq).sqrt(), (n * smq - sm * sq) / ((n * smm - sm * sm) * (n * sqq - sq * sq)).sqrt(), 0);
-            if raman {
-                (cos, pear, by) = best_view(&mf[..], &gradient(&mf), smm, &views, a - i0, b - i0);
+            if use_slopes {
+                (cos, pear, by) = best_view(&mf[..], &d, smm, &views, a - i0, b - i0);
             }
             let (cos, pear) = (cos.clamp(-1.0, 1.0), pear.clamp(-1.0, 1.0));
             if cos.is_finite() && pear.is_finite() {
@@ -343,9 +350,15 @@ fn cum_sq(y: &[f64]) -> Vec<f64> {
 /// The sample (or what is left of it) moved by -shift points: shift, its cost, values, their sums, slopes, their sums.
 type View = (isize, f64, Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>);
 
-fn view(q: &[f64], k: isize, step: f64) -> View {
+fn weighted(mut v: Vec<f64>, h: &[f64]) -> Vec<f64> {
+    v.iter_mut().zip(h).for_each(|(a, b)| *a *= b);
+    v
+}
+
+fn view(q: &[f64], k: isize, step: f64, h: &[f64]) -> View {
     let v = moved(q, -k);
-    let d = gradient(&v);
+    let d = weighted(gradient(&v), h);
+    let v = weighted(v, h);
     let (c, dc) = (cum_sq(&v), cum_sq(&d));
     (k, SHIFT_COST * k.unsigned_abs() as f64 * step, v, c, d, dc)
 }
@@ -387,7 +400,8 @@ fn search(store: &Store, left: &[Vec<f64>], technique: &str, libs: &[String], g:
     let n = i1 - i0;
     let step = grid_spec(technique).unwrap().2;
     let root = |v: &[f64]| uniform_filter_nearest(&v.iter().map(|a| a.sqrt()).collect::<Vec<_>>(), blur);
-    let views: Vec<Vec<View>> = left.iter().map(|v| { let q = root(v); sh.iter().map(|&k| view(&q, k, step)).collect() }).collect();
+    let even = vec![1.0; n];
+    let views: Vec<Vec<View>> = left.iter().map(|v| { let q = root(v); sh.iter().map(|&k| view(&q, k, step, &even)).collect() }).collect();
     let s2 = cum_sq(y);
     let mut found: Vec<Vec<(f64, usize, usize, isize)>> = vec![Vec::new(); left.len()];
     for (li, lid) in libs.iter().enumerate() {
@@ -913,7 +927,11 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
     if qr.auto_baseline && y.len() > 20 {
         // search copy only; the workspace spectrum is untouched
         // Raman: cut, not lifted by its deepest dip, which the square root would enlarge
-        let (b, floor) = if qr.technique == "raman" { (background(&x, &y, 50.0), 0.0) } else { (asls(&y, 1e6, 0.01), f64::NEG_INFINITY) };
+        // FTIR: a stiffer baseline, because its bands are broad
+        let (b, floor) = match qr.technique {
+            "raman" => (background(&x, &y, 50.0), 0.0),
+            t => (asls(&y, if t == "ftir" { 1e8 } else { 1e6 }, 0.01), f64::NEG_INFINITY),
+        };
         y = y.iter().zip(&b).map(|(a, c)| (a - c).max(floor)).collect();
     }
     if qr.technique == "moss" {

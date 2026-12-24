@@ -23,6 +23,7 @@ COMMON_BONUS = 0.02  # Raman and XRD: a common mineral goes before a rare one th
 COMMON = frozenset((Path(__file__).parent / 'common_minerals.txt').read_text(encoding='utf-8').split())
 # minerals named by Rubin and Ma (2017), Meteoritic minerals and their origins, doi:10.1016/j.chemer.2017.01.005, that the libraries hold
 METEORITIC = frozenset((Path(__file__).parent / 'meteorite_minerals.txt').read_text(encoding='utf-8').split())
+FTIR_HIGH = 0.3  # weight of FTIR bands above 1800 cm-1, where adsorbed water and C-H of organic traces add bands
 SHIFT_COST = 0.005  # per cm-1 a reference is moved to fit the calibration of the sample
 ELEMENTS = set("""H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr
 Nb Mo Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Th U""".split())
@@ -121,13 +122,15 @@ def _match_spectra(x, y, technique, lib_ids, tol, w, peaks, elements=None):
     # Blur sample and references over ~the tolerance window so that the correlation scores
     # survive calibration drift instead of collapsing on sharp, slightly shifted peaks.
     blur = 2 * max(1, round(tol / 2 / L.GRIDS[technique][2])) + 1
-    raman = technique == 'raman'
-    q = np.sqrt(q) if raman else q.copy()  # square root: weak bands count too, one strong band does not decide alone
+    slopes = technique in ('raman', 'ftir')
+    q = np.sqrt(q) if slopes else q.copy()  # square root: weak bands count too, one strong band does not decide alone
     q[i0:i1] = uniform_filter1d(q[i0:i1], blur, mode='nearest')
-    # Raman: the sample moved against the references, as one column per shift
-    sh = _shifts(tol, technique) if raman else np.zeros(1, int)
+    # Raman and FTIR: the sample moved against the references, as one column per shift
+    sh = _shifts(tol, technique) if slopes else np.zeros(1, int)
     qs = np.stack([_shift(q[i0:i1], -k) for k in sh], 1)
-    dq = np.gradient(qs, axis=0)
+    h = np.where(g[i0:i1] > 1800, FTIR_HIGH, 1).astype(np.float32) if technique == 'ftir' else np.ones(i1 - i0, np.float32)
+    dq = np.gradient(qs, axis=0) * h[:, None]
+    qs = qs * h[:, None]
     c3 = np.concatenate([np.zeros((1, len(sh))), np.cumsum(qs.astype(float) ** 2, 0)])
     cost = SHIFT_COST * np.abs(sh) * L.GRIDS[technique][2]
     c1, c2 = np.concatenate([[0], np.cumsum(q)]), np.concatenate([[0], np.cumsum(q * q)])
@@ -139,7 +142,7 @@ def _match_spectra(x, y, technique, lib_ids, tol, w, peaks, elements=None):
             continue
         ent = meta['entries']
         Mf = M[:, i0:i1].astype(np.float32) / 255
-        Mf = uniform_filter1d(np.sqrt(Mf) if raman else Mf, blur, axis=1, mode='nearest')
+        Mf = uniform_filter1d(np.sqrt(Mf) if slopes else Mf, blur, axis=1, mode='nearest')
         # overlap of each entry's valid range with the sample's
         a = np.maximum(np.searchsorted(g, [e['lo'] for e in ent]), i0)
         b = np.minimum(np.searchsorted(g, [e['hi'] for e in ent]) + 1, i1)
@@ -151,12 +154,15 @@ def _match_spectra(x, y, technique, lib_ids, tol, w, peaks, elements=None):
         if len(part):
             j = np.arange(i0, i1)
             Mf[part] *= (j >= a[part, None]) & (j < b[part, None])
+        if slopes:
+            a2 = np.clip(a - i0, 0, i1 - i0)
+            b2 = np.clip(b - i0, a2, i1 - i0)
+            ps = _slopes(Mf, dq, a2, b2, h)
+            Mf *= h
         sm, smm, smq = Mf.sum(1, dtype=np.float64), np.einsum('ij,ij->i', Mf, Mf, dtype=np.float64), Mf @ q[i0:i1]
         with np.errstate(divide='ignore', invalid='ignore'):
-            if raman:
-                a2 = np.clip(a - i0, 0, i1 - i0)
-                b2 = np.clip(b - i0, a2, i1 - i0)
-                cs, ps = (Mf @ qs) / np.sqrt(smm[:, None] * (c3[b2] - c3[a2])), _slopes(Mf, dq, a2, b2)
+            if slopes:
+                cs = (Mf @ qs) / np.sqrt(smm[:, None] * (c3[b2] - c3[a2]))
                 best = np.nan_to_num(cs + ps - 2 * cost, nan=-9).argmax(1)
                 r = np.arange(len(Mf))
                 cos, pear, moved = cs[r, best] - cost[best], ps[r, best] - cost[best], sh[best]
@@ -189,10 +195,11 @@ def _match_spectra(x, y, technique, lib_ids, tol, w, peaks, elements=None):
     return out, g, q, (i0, i1)
 
 
-def _slopes(Mf, dq, a, b):
+def _slopes(Mf, dq, a, b, h=1):
     """Correlation of the slopes of every (blurred) reference with those of the samples dq (points x samples),
-    over the overlap [a, b) of each reference. Slopes ignore what is left of the background."""
-    D = np.gradient(Mf, axis=1)
+    over the overlap [a, b) of each reference. Slopes ignore what is left of the background. h: weight of each point,
+    already in dq."""
+    D = np.gradient(Mf, axis=1) * h
     a = np.clip(a, 0, D.shape[1])
     b = np.clip(b, a, D.shape[1])
     j = np.arange(D.shape[1])
@@ -610,7 +617,7 @@ def _distinct(res, n, technique=''):
 
 def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=None,
           wavelength=CU_KA, n=10, auto_baseline=False, elements=None):
-    weights = weights or ((0.4, 0.4, 0.2) if technique == 'raman' else (0.4, 0.2, 0.4))
+    weights = weights or {'raman': (0.4, 0.4, 0.2), 'ftir': (0.4, 0.6, 0)}.get(technique, (0.4, 0.2, 0.4))
     x, y = np.asarray(x, float), np.asarray(y, float)
     o = np.argsort(x)
     x, y = x[o], y[o]
@@ -619,8 +626,8 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=
     if auto_baseline and len(y) > 20 and technique != 'vnir':  # search copy only; the workspace spectrum is untouched
         if technique == 'raman':
             y = np.clip(y - background(x, y), 0, None)  # cut, not lifted by its deepest dip: the square root would enlarge that
-        else:
-            y = y - Baseline(x_data=x).asls(y, lam=1e6, p=0.01)[0]
+        else:  # stiffer for FTIR, whose bands are broad
+            y = y - Baseline(x_data=x).asls(y, lam=1e8 if technique == 'ftir' else 1e6, p=0.01)[0]
     if technique == 'moss' and np.median(y) - y.min() > y.max() - np.median(y):
         y = y.max() - y  # transmission: absorption points down, the references point up
     peaks = np.array(peaks, float).reshape(-1, 2) if peaks else None
