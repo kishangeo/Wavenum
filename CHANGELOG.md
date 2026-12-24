@@ -10,7 +10,7 @@ New:
 - Peaks: **Choose profile and number of peaks** compares the three profiles, adds bands that the residual shows and removes peaks that the data do not need, by the Bayesian information criterion. It allows for smoothed data.
 - Mineral ID: **Look for a mixture** finds up to four minerals (before: two) and stops when another one no longer helps. It lists minerals that fit nearly as well, and other combinations. In tests with mixtures of one to four Raman spectra from other laboratories, about 6 of 10 minerals named were present.
 - Mineral ID for XRD: **Look for a mixture** finds up to four phases in a powder pattern. In 72 simulated patterns of two to four minerals it found 72 % of them; the best matches of the plain list held 45 %.
-- Mineral ID: **Meteorite minerals only** limits the search to about 340 minerals known from meteorites (after Rubin 2017) and to your own libraries. In a test with 371 measured spectra of shocked meteorites, the right mineral came first for 50 % instead of 44 %, and was among the first five for 70 % instead of 59 %.
+- Mineral ID: **Meteorite minerals only** limits the search to about 340 minerals known from meteorites (after Rubin and Ma 2017) and to your own libraries. In a test with 371 measured spectra of shocked meteorites, the right mineral came first for 50 % instead of 44 %, and was among the first five for 70 % instead of 59 %.
 - Mineral ID: **Elements in the sample** limits the search to minerals made of the elements you enter, e.g. from EDS. In a test with 294 RRUFF spectra, the right mineral came first for 85 % instead of 77 %.
 
 Improved:

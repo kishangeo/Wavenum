@@ -66,7 +66,7 @@ saved as a JSON preset and batch-applied to all spectra.
   (adjustable weights and tolerance), with a mirror plot of sample against reference.
 - Automatic baseline correction of the search copy, so raw spectra can be searched directly.
 - Mixture search for Raman, FTIR and XRD: up to four minerals, with alternatives for each and other combinations that fit.
-- Optional limits: elements in the sample (e.g. from EDS), or only minerals known from meteorites (after Rubin 2017).
+- Optional limits: elements in the sample (e.g. from EDS), or only minerals known from meteorites (after Rubin and Ma 2017).
 - **Cross-technique identification:** load Raman, FTIR, XRD and/or reflectance data of the same sample and list the
   phases supported by more than one technique.
 - Library browser: look up any reference by mineral name or formula and overlay it.

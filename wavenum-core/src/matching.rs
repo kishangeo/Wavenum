@@ -33,7 +33,7 @@ fn is_common(name: &str) -> bool {
     listed(name, COMMON.get_or_init(|| include_str!("../../backend/common_minerals.txt").split_whitespace().collect()))
 }
 
-/// Minerals named by Rubin (2017), Meteoritic minerals and their origins, that the libraries hold.
+/// Minerals named by Rubin and Ma (2017), Meteoritic minerals and their origins, that the libraries hold.
 fn is_meteoritic(name: &str) -> bool {
     static METEORITIC: std::sync::OnceLock<HashSet<&str>> = std::sync::OnceLock::new();
     listed(name.split('(').next().unwrap(), METEORITIC.get_or_init(|| include_str!("../../backend/meteorite_minerals.txt").split_whitespace().collect()))
