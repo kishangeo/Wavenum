@@ -151,14 +151,14 @@
 
     <section id="accuracy" class="wrap section" aria-labelledby="acc-title">
       <h2 id="acc-title">How often it finds the right mineral</h2>
-      <p class="section-lead">Measured with version 0.13.1. Each test hides the query from the library (the whole specimen for RRUFF) so the answer cannot simply be the same spectrum. The right mineral is sometimes second behind a near twin such as quartz and quartz low, which is why the mirror plot is always shown.</p>
+      <p class="section-lead">Measured with version 0.15.1. Each test hides the query from the library (the whole specimen for RRUFF) so the answer cannot simply be the same spectrum. The right mineral is sometimes second behind a near twin such as quartz and quartz low, which is why the mirror plot is always shown.</p>
       <div class="acc-wrap reveal">
         <table class="acc">
           <thead><tr><th scope="col">Test</th><th scope="col">First</th><th scope="col">Top 3</th><th scope="col">Top 10</th></tr></thead>
           <tbody>
-            <tr><td>Raman, RRUFF spectra<small>1,500 spectra, all spectra of the same specimen removed from the library</small></td><td class="n">71.8 %</td><td class="n">85.7 %</td><td class="n">90.8 %</td></tr>
-            <tr><td>Raman, other laboratories<small>112 Raman Open Database spectra (52 minerals) searched in RRUFF</small></td><td class="n">67.0 %</td><td class="n">73.2 %</td><td class="n">77.7 %</td></tr>
-            <tr><td>XRD, calculated patterns<small>1,000 patterns with counting noise, the same structure removed from the library</small></td><td class="n">73.7 %</td><td class="n">87.5 %</td><td class="n">92.3 %</td></tr>
+            <tr><td>Raman, RRUFF spectra<small>1,500 spectra, all spectra of the same specimen removed from the library</small></td><td class="n">77.3 %</td><td class="n">88.9 %</td><td class="n">92.8 %</td></tr>
+            <tr><td>Raman, other laboratories<small>112 Raman Open Database spectra (52 minerals) searched in RRUFF</small></td><td class="n">75.0 %</td><td class="n">80.4 %</td><td class="n">83.9 %</td></tr>
+            <tr><td>XRD, calculated patterns<small>1,000 patterns of structures at ordinary conditions with counting noise, the same structure removed from the library</small></td><td class="n">79.1 %</td><td class="n">91.0 %</td><td class="n">94.2 %</td></tr>
             <tr><td>FTIR, RRUFF infrared spectra<small>549 spectra of 166 minerals, leave one out</small></td><td class="n">65.4 %</td><td class="n">78.3 %</td><td class="n">86.3 %</td></tr>
           </tbody>
         </table>
