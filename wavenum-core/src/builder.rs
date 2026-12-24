@@ -180,6 +180,26 @@ pub fn build_starter_ftir(store: &Store, lib: &Path) -> Res<usize> {
     store.save_spectra(lib, "starter_ftir", "Starter minerals (synthetic FTIR)", "ftir", "Synthetic Lorentzian profiles at band positions of RRUFF infrared spectra (Lafuente et al. 2015).", items)
 }
 
+/// "6.14 GPa" or "900 K" for a structure above 0.5 GPa or 450 K, else "".
+// ponytail: tags only; backend/build_library.py, which makes the bundled library, also reads the title
+fn conditions(cif: &str) -> String {
+    let num = |tag: &str| cif.lines().find_map(|l| l.strip_prefix("_diffrn_ambient_").or_else(|| l.strip_prefix("_cell_measurement_"))?.strip_prefix(tag)?.trim().split('(').next()?.parse::<f64>().ok());
+    let mut out = Vec::new();
+    if let Some(p) = num("pressure").map(|kpa| kpa / 1e6).filter(|&p| p > 0.5) {
+        out.push(format!("{p:.2} GPa"));
+    }
+    if let Some(t) = num("temperature").filter(|&t| t > 450.0) {
+        out.push(format!("{t:.0} K"));
+    }
+    out.join(", ")
+}
+
+#[test]
+fn reads_conditions() {
+    assert_eq!(conditions("_diffrn_ambient_pressure 6.14e+06\n_diffrn_ambient_temperature 900\n"), "6.14 GPa, 900 K");
+    assert_eq!(conditions("_cell_measurement_temperature 298\n_diffrn_ambient_pressure 100"), "");
+}
+
 pub fn build_cod(raw: &Path, lib: &Path, p: &Progress) -> Res<usize> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(raw.join("cod_amcsd")).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).filter(|p| p.extension().map(|e| e == "cif").unwrap_or(false)).collect();
     files.sort();
@@ -196,7 +216,9 @@ pub fn build_cod(raw: &Path, lib: &Path, p: &Progress) -> Res<usize> {
             return None;
         }
         let pat = xrd_pattern(&c, CU_KA, 4.0, 90.0).ok()?;
-        Some(Entry { name: c.mineral, formula: c.formula, system: c.system, info: format!("COD {}", f.file_stem()?.to_string_lossy()), lo: None, hi: None, peaks: top_xrd_peaks(&pat, 40) })
+        let cond = conditions(&text);
+        let info = format!("COD {}{}{cond}", f.file_stem()?.to_string_lossy(), if cond.is_empty() { "" } else { ", " });
+        Some(Entry { name: c.mineral, formula: c.formula, system: c.system, info, lo: None, hi: None, peaks: top_xrd_peaks(&pat, 40), cond })
     }).collect();
     let entries: Vec<Entry> = res.into_iter().flatten().collect();
     let mut minerals: HashMap<String, [String; 2]> = HashMap::new();
@@ -341,7 +363,7 @@ pub fn build_community(store: &Store, pack: &Path, lib: &Path) -> Res<usize> {
             let mut pk: Vec<[f64; 2]> = peaks.iter().filter(|(d, _)| *d > 0.78)
                 .map(|(d, i)| [((2.0 * (CU_KA / (2.0 * d)).asin().to_degrees()) * 1000.0).round() / 1000.0, *i]).collect();
             pk.sort_by(|a, b| a[0].partial_cmp(&b[0]).unwrap());
-            xrd.push(Entry { name: s(m, "name"), formula: s(m, "formula"), system: s(m, "system"), info, lo: None, hi: None, peaks: pk });
+            xrd.push(Entry { name: s(m, "name"), formula: s(m, "formula"), system: s(m, "system"), info, lo: None, hi: None, peaks: pk, cond: String::new() });
             continue;
         }
         let (g, w) = if t == "ftir" { (grid("ftir"), 16.0_f64) } else { (grid("raman"), 8.0_f64) };

@@ -40,6 +40,9 @@ pub struct Entry {
     pub hi: Option<f64>,
     #[serde(default)]
     pub peaks: Vec<[f64; 2]>,
+    /// Pressure or temperature of a structure that does not show the mineral at ordinary conditions.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cond: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -330,7 +333,7 @@ impl Store {
             let Some((row, lo, hi)) = to_grid(&it.x, &it.y, technique) else { continue };
             let peaks = top_peaks(&row, technique, 15);
             rows.extend(&row);
-            entries.push(Entry { name: it.name, formula: it.formula, system: it.system, info: it.info, lo: Some(lo), hi: Some(hi), peaks });
+            entries.push(Entry { name: it.name, formula: it.formula, system: it.system, info: it.info, lo: Some(lo), hi: Some(hi), peaks, cond: String::new() });
         }
         if entries.is_empty() {
             return Ok(0);

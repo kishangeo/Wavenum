@@ -44,11 +44,12 @@ def elements_of(formula):
 
 
 def _allowed(entries, elements):
-    """Which entries consist of the given elements only; entries without a formula stay."""
-    if not elements:
-        return np.ones(len(entries), bool)
-    known = set(elements)
-    return np.array([elements_of(e['formula']) <= known for e in entries], bool)
+    """Which entries consist of the given elements only; entries without a formula stay. Structures under pressure,
+    at high temperature or from theory ('cond') count only for minerals without an ordinary entry."""
+    known = set(elements or ())
+    normal = {e['name'] for e in entries if not e.get('cond')}
+    return np.array([(not e.get('cond') or e['name'] not in normal) and (not known or elements_of(e['formula']) <= known)
+                     for e in entries], bool)
 
 
 def _shifts(tol, technique):
@@ -241,12 +242,13 @@ def _spectra_mixture(rng, x, y, technique, lib_ids, tol, elements=None):
     sh = _shifts(tol, technique)
     allowed = {lid: _allowed(L.load(lid)[0]['entries'], elements) for lid in lib_ids}
     yq = L.to_grid(x, y, technique)[0][i0:i1].astype(np.float32) / 255
-    return _mixture(yq, technique, lambda a: uniform_filter1d(a, blur, axis=-1, mode='nearest'),
+    return _mixture(yq, lambda pool: _bonus(technique, [t[0] for t in pool]), lambda a: uniform_filter1d(a, blur, axis=-1, mode='nearest'),
                     lambda Y: _search(Y, technique, lib_ids, rng, blur, sh, allowed, yq),
                     lambda t: _shift(L.load(t[1])[1][t[2], i0:i1].astype(np.float32) / 255, t[3]))
 
 
 XRD_STEP = 0.04  # degrees 2-theta
+FEW = 0.06  # XRD: score taken off a phase with a single reflection in the range, half of it for two
 
 
 def _gauss(x, fwhm):
@@ -287,7 +289,10 @@ def _xrd_mixture(x, y, lib_ids, tol, wavelength, elements=None):
     for d in range(1, 12):  # overlapping reflections
         near = own[d:] == own[:-d]
         norm += 2 * np.bincount(own[d:], near * amp[d:] * amp[:-d] * _gauss(th[d:] - th[:-d], w2 * 2 ** 0.5), len(ent))
-    common = _bonus('xrd', [e[0] for e in ent])
+    # a phase with one or two strong reflections in the range can explain any single peak: weak evidence
+    lines = np.bincount(own, amp ** 2) ** 2 / np.bincount(own, amp ** 4)  # effective number of reflections
+    common = _bonus('xrd', [e[0] for e in ent]) - FEW / lines
+    extra = {e[1:]: c for e, c in zip(ent, common)}
     kern2 = _gauss(np.arange(-round(1.5 * w2 / XRD_STEP), round(1.5 * w2 / XRD_STEP) + 1) * XRD_STEP, w2)
     if len(kern2) > len(g):
         return None
@@ -315,10 +320,10 @@ def _xrd_mixture(x, y, lib_ids, tol, wavelength, elements=None):
         f = (rp[:, 1, None] * _gauss(g - rp[:, 0, None] - t[3], width)).sum(0)
         return (f / (f.max() or 1)).astype(np.float32)
 
-    return _mixture(yq, 'xrd', lambda a: a, search, row)
+    return _mixture(yq, lambda pool: np.array([extra[t[1:3]] for t in pool]), lambda a: a, search, row)
 
 
-def _mixture(yq, technique, smooth, search, row):
+def _mixture(yq, bonus, smooth, search, row):
     """Phases of a mixture, up to MOST. Phases are added one at a time: candidates are the best phases of the
     sample and of what the best combinations so far leave unexplained (all of them taken out, or 60 %). Every
     combination is fitted by least squares and scored like a single reference (cosine of the square roots and
@@ -338,7 +343,7 @@ def _mixture(yq, technique, smooth, search, row):
     if not pool:
         return None
     C = np.array([row(t) for t in pool])
-    common = _bonus(technique, [t[0] for t in pool])
+    common = bonus(pool)
     v = score(C) + common
     B = smooth(C).astype(float)
     levels = [[(float(v[k]), (int(k),), np.array([B[k] @ b / (B[k] @ B[k] or 1)])) for k in np.argsort(-v, kind='stable')]]
@@ -350,7 +355,7 @@ def _mixture(yq, technique, smooth, search, row):
             new = [t for t in dict.fromkeys(t for r in search(np.array(left)) for t in r[:SECOND]) if t not in have]
             if new:
                 pool += new
-                common = _bonus(technique, [t[0] for t in pool])
+                common = bonus(pool)
                 C = np.vstack([C, [row(t) for t in new]])
                 B = smooth(C).astype(float)
         names = [t[0].lower() for t in pool]

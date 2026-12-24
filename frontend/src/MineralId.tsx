@@ -132,6 +132,7 @@ export default function MineralId() {
   const close = rival && st.matches[0].peak > 0 && st.matches[0].score - rival.score < (st.technique === 'raman' ? 3 : 2) ? rival : null
   // 410 Raman, 410 FTIR and 250 reflectance spectra searched without themselves: a best score under 80 was the right mineral in 19 % (22 of 115), otherwise in 68-84 %
   // 400 calculated XRD patterns (zero shift, noise, width) searched without themselves: under 65 right in 21 % (6 of 29), otherwise in 81 %
+  const shortXrd = st.technique === 'xrd' && !!a && a.x[a.x.length - 1] - a.x[0] < 30 // degrees 2-theta
   const weakBelow = st.technique === 'xrd' ? 65 : st.technique === 'raman' ? 70 : 80
   const weak = st.technique !== 'moss' && st.matches[0]?.peak > 0 && st.matches[0].score < weakBelow && !tagOf(st.matches[0].library, libs ?? [])
   // has the user already baseline-corrected this spectrum?
@@ -309,6 +310,7 @@ export default function MineralId() {
             {st.mixture!.likely && !!c.alternatives?.length && <div className="ml-3 text-slate-500">or {c.alternatives.join(', ')}</div>}
           </div>)}
           <div className="text-slate-500">R² {st.mixture.r2.toFixed(3)} vs {st.mixture.single_r2.toFixed(3)} for the best single phase. {st.technique === 'xrd' ? 'Fractions compare peak heights, not weight percent; use a Rietveld refinement for amounts.' : 'Fractions are spectral weights, not modal abundances.'}</div>
+          {st.mixture.likely && shortXrd && <p className="text-amber-700 dark:text-amber-400">Short 2θ range: in tests with patterns from 20 to 40°, only 60 % of the minerals named were present (81 % from 5 to 80°). Measure a wider range or enter the elements in the sample.</p>}
           {st.mixture.others.length > 0 && <details className="mt-1">
             <summary className="cursor-pointer text-slate-500">Other combinations that fit</summary>
             {st.mixture.others.map(p => <div key={p.components.map(c => c.name).join()} className="flex justify-between gap-2"><span>{p.components.map(c => `${c.name} ${(c.fraction * 100).toFixed(0)}%`).join(' + ')}</span><span className="tabular-nums text-slate-500">{p.score.toFixed(1)}%</span></div>)}

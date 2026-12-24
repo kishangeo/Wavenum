@@ -331,6 +331,27 @@ def _sg_system(n):
     return ''
 
 
+def conditions(text):
+    """'61 GPa', '900 K' or 'theoretical structure' for a CIF that does not show the mineral at ordinary conditions
+    (above 0.5 GPa or 450 K), else ''. The search leaves such entries out if the mineral has an ordinary one."""
+    num = lambda tag: re.search(rf'^_(?:diffrn_ambient|cell_measurement)_{tag}\s+([\d.]+(?:[eE][+-]?\d+)?)', text, re.M)  # noqa: E731
+    title = re.search(r'^_publ_section_title\s*\n;(.*?)\n;', text, re.S | re.M)
+    title = ' '.join(title.group(1).split()) if title else ''
+    if re.search('hypothetical structure|density-functional theory|theoretical structure', title, re.I):
+        return 'theoretical structure'
+    p, t = num('pressure'), num('temperature')
+    p = float(p.group(1)) / 1e6 if p else None  # kPa
+    t = float(t.group(1)) if t else None
+    a = re.search(r'\bP\s*=\s*([\d.]*\d)\s*(kbar|GPa)', title, re.I)
+    b = re.search(r'\bT\s*=\s*([\d.]*\d)\s*(?:deg\s*)?(K|C)\b', title)
+    if a and p is None:
+        p = float(a.group(1)) / (10 if a.group(2).lower() == 'kbar' else 1)
+    if b and t is None:
+        t = float(b.group(1)) + (273 if b.group(2) == 'C' else 0)
+    p, t = p or 0, t or 0
+    return ', '.join([f'{p:.3g} GPa'] * (p > 0.5) + [f'{t:.0f} K'] * (t > 450))
+
+
 def _xrd_one(path):
     from pymatgen.analysis.diffraction.xrd import XRDCalculator
     from pymatgen.io.cif import CifParser
@@ -346,12 +367,13 @@ def _xrd_one(path):
         pat = XRDCalculator('CuKa').get_pattern(s, two_theta_range=(4, 90))
         k = np.argsort(pat.y)[::-1][:40]
         peaks = sorted([round(float(pat.x[i]), 3), round(float(pat.y[i]), 1)] for i in k if pat.y[i] >= 1)
+        cond = conditions(text)
         try:
             system = _sg_system(s.get_space_group_info()[1])
         except Exception:
             system = ''
         return dict(name=name, formula=_cif_tag(text, '_chemical_formula_sum'), system=system,
-                    info=f'COD {Path(path).stem}', peaks=peaks)
+                    info=f'COD {Path(path).stem}' + (f', {cond}' if cond else ''), peaks=peaks, **(dict(cond=cond) if cond else {}))
     except Exception:
         return None
 

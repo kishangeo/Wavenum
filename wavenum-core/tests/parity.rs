@@ -190,7 +190,7 @@ fn cif_xrd_matches_pymatgen() {
         return;
     }
     let l = s.load("cod_minerals_xrd").unwrap();
-    let by_id: HashMap<&str, &library::Entry> = l.meta.entries.iter().map(|e| (e.info.trim_start_matches("COD "), e)).collect();
+    let by_id: HashMap<&str, &library::Entry> = l.meta.entries.iter().map(|e| (e.info[4..].split(',').next().unwrap(), e)).collect();
     let (mut n, mut same_top, mut good, mut sys_same, mut sys_n, mut failed) = (0, 0, 0, 0, 0, Vec::new());
     let mut ids: Vec<&&str> = by_id.keys().collect();
     ids.sort();

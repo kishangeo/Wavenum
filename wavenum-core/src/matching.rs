@@ -7,7 +7,7 @@ use crate::processing::{asls, background, despike};
 use crate::util::{min_max, round_half_even, searchsorted, sort_xy, uniform_filter_nearest, Res};
 use rayon::prelude::*;
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// Wavelength the XRD library was computed at: pymatgen's 'CuKa', the weighted K-alpha average.
 pub const CU_KA: f64 = 1.54184;
@@ -455,10 +455,11 @@ fn spectra_mixture(store: &Store, g: &[f64], range: (usize, usize), x: &[f64], y
         let m = l.matrix.as_ref().ok_or("Library without spectra")?;
         Ok(moved(&m.row(t.2)[i0..i1].iter().map(|&v| v as f64 / 255.0).collect::<Vec<_>>(), t.3))
     };
-    mixture(&yq, technique, &|v| uniform_filter_nearest(v, blur), &|left| search(store, left, technique, libs, g, range, blur, &sh, &yq, elements), &row)
+    mixture(&yq, &|t| bonus(technique, &t.0), &|v| uniform_filter_nearest(v, blur), &|left| search(store, left, technique, libs, g, range, blur, &sh, &yq, elements), &row)
 }
 
 const XRD_STEP: f64 = 0.04; // degrees 2-theta
+const FEW: f64 = 0.06; // XRD: score taken off a phase with a single reflection in the range, half of it for two
 
 fn gauss(x: f64, fwhm: f64) -> f64 {
     (-4.0 * std::f64::consts::LN_2 * (x / fwhm).powi(2)).exp()
@@ -523,7 +524,8 @@ fn xrd_mixture(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w
         if l.meta.kind != "peaks" || l.meta.technique != "xrd" {
             continue;
         }
-        refs.extend(l.meta.entries.par_iter().enumerate().filter(|(_, e)| allowed(&e.formula, elements)).filter_map(|(k, e)| {
+        let use_it = usable(&l.meta.entries, elements);
+        refs.extend(l.meta.entries.par_iter().enumerate().filter(|(k, _)| use_it[*k]).filter_map(|(k, e)| {
             let rp = reflections(&e.peaks, wavelength, g[0], end);
             let mut norm: f64 = rp.iter().map(|p| p[1]).sum();
             for i in 0..rp.len() {
@@ -531,7 +533,9 @@ fn xrd_mixture(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w
                     norm += 2.0 * (rp[i][1] * q[1]).sqrt() * gauss(q[0] - rp[i][0], w2 * 2f64.sqrt()); // overlapping reflections
                 }
             }
-            (norm > 0.0).then(|| Ref { name: e.name.clone(), lid: lid.clone(), k, norm: norm.sqrt(), extra: bonus("xrd", &e.name),
+            // a phase with one or two strong reflections in the range can explain any single peak: weak evidence
+            let lines = rp.iter().map(|p| p[1]).sum::<f64>().powi(2) / rp.iter().map(|p| p[1] * p[1]).sum::<f64>(); // effective number
+            (norm > 0.0).then(|| Ref { name: e.name.clone(), lid: lid.clone(), k, norm: norm.sqrt(), extra: bonus("xrd", &e.name) - FEW / lines,
                 at: rp.iter().map(|p| (round_half_even((p[0] - g[0]) / XRD_STEP) as isize, p[1].sqrt())).collect() })
         }).collect::<Vec<_>>());
     }
@@ -575,7 +579,8 @@ fn xrd_mixture(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w
         f.iter_mut().for_each(|v| *v /= if m > 0.0 { m } else { 1.0 });
         Ok(f)
     };
-    mixture(&yq, "xrd", &|v| v.to_vec(), &find, &row)
+    let extra: HashMap<(&str, usize), f64> = refs.iter().map(|r| ((r.lid.as_str(), r.k), r.extra)).collect();
+    mixture(&yq, &|t| extra[&(t.1.as_str(), t.2)], &|v| v.to_vec(), &find, &row)
 }
 
 /// Phases of a mixture, up to MOST. Phases are added one at a time: candidates are the best phases of the sample
@@ -583,7 +588,7 @@ fn xrd_mixture(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w
 /// is fitted by least squares and scored like a single reference (cosine of the square roots and correlation of
 /// the slopes). Another phase counts only when it raises the score clearly.
 #[allow(clippy::type_complexity)]
-fn mixture(yq: &[f64], technique: &str, smooth: &(dyn Fn(&[f64]) -> Vec<f64> + Sync), find: &dyn Fn(&[Vec<f64>]) -> Res<Vec<Vec<Phase>>>, row: &dyn Fn(&Phase) -> Res<Vec<f64>>) -> Res<Option<Mixture>> {
+fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -> Vec<f64> + Sync), find: &dyn Fn(&[Vec<f64>]) -> Res<Vec<Vec<Phase>>>, row: &dyn Fn(&Phase) -> Res<Vec<f64>>) -> Res<Option<Mixture>> {
     let root = |v: &[f64]| smooth(&v.iter().map(|a| a.sqrt()).collect::<Vec<_>>());
     let qs = root(yq);
     let qd = gradient(&qs);
@@ -601,7 +606,7 @@ fn mixture(yq: &[f64], technique: &str, smooth: &(dyn Fn(&[f64]) -> Vec<f64> + S
         return Ok(None);
     }
     let mut c: Vec<Vec<f64>> = pool.iter().map(row).collect::<Res<_>>()?;
-    let mut common: Vec<f64> = pool.iter().map(|t| bonus(technique, &t.0)).collect();
+    let mut common: Vec<f64> = pool.iter().map(bonus).collect();
     let mut cs: Vec<Vec<f64>> = c.iter().map(|v| smooth(v)).collect();
     type Level = Vec<(f64, Vec<usize>, Vec<f64>)>; // score, phases, weights
     let mut first: Level = (0..pool.len()).map(|k| (score(&c[k]) + common[k], vec![k], vec![dot(&cs[k], &b) / dot(&cs[k], &cs[k]).max(f64::MIN_POSITIVE)])).collect();
@@ -623,7 +628,7 @@ fn mixture(yq: &[f64], technique: &str, smooth: &(dyn Fn(&[f64]) -> Vec<f64> + S
             if !pool.contains(&t) {
                 c.push(row(&t)?);
                 cs.push(smooth(c.last().unwrap()));
-                common.push(bonus(technique, &t.0));
+                common.push(bonus(&t));
                 pool.push(t);
             }
         }
@@ -697,6 +702,13 @@ fn mixture(yq: &[f64], technique: &str, smooth: &(dyn Fn(&[f64]) -> Vec<f64> + S
     Ok(Some(Mixture { score: top.score, r2: top.r2, single_r2, gain: gain[0], likely: k > 0, components: top.components, others: best }))
 }
 
+/// Which entries to search: those made of the given elements; structures under pressure, at high temperature or
+/// from theory only for minerals without an ordinary entry.
+fn usable(entries: &[crate::library::Entry], elements: &[String]) -> Vec<bool> {
+    let normal: HashSet<&str> = entries.iter().filter(|e| e.cond.is_empty()).map(|e| e.name.as_str()).collect();
+    entries.par_iter().map(|e| (e.cond.is_empty() || !normal.contains(e.name.as_str())) && allowed(&e.formula, elements)).collect()
+}
+
 fn reflections(peaks: &[[f64; 2]], wavelength: f64, lo: f64, hi: f64) -> Vec<[f64; 2]> {
     let map = (wavelength - CU_KA).abs() > 1e-4; // the library has Cu Ka: re-map 2-theta via d-spacing
     peaks.iter().filter_map(|p| {
@@ -718,8 +730,9 @@ fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: 
         if l.meta.kind != "peaks" || l.meta.technique != "xrd" {
             continue;
         }
+        let use_it = usable(&l.meta.entries, elements);
         for (k, e) in l.meta.entries.iter().enumerate() {
-            if !allowed(&e.formula, elements) {
+            if !use_it[k] {
                 continue;
             }
             let rp = reflections(&e.peaks, wavelength, x[0], x[x.len() - 1]);
