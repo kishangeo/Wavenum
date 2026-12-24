@@ -45,6 +45,20 @@ async function picture(f: File): Promise<HTMLCanvasElement> {
 
 const pixels = (c: HTMLCanvasElement) => g2(c).getImageData(0, 0, c.width, c.height)
 
+// The colour that differs most from the paper (the most frequent colour) within r pixels of a click: on a thin curve
+// in a reduced picture the click itself often meets only its pale edge.
+function curveColor(im: ImageData, x: number, y: number, r: number): [number, number, number] {
+  const n = new Map<number, number>(), a = im.data
+  for (let i = 0; i < a.length; i += 28) { const k = (a[i] << 16) | (a[i + 1] << 8) | a[i + 2]; n.set(k, (n.get(k) || 0) + 1) }
+  let paper = 0, most = 0, far = -1, best: [number, number, number] = [0, 0, 0]
+  n.forEach((v, k) => { if (v > most) { most = v; paper = k } })
+  for (let v = Math.max(0, y - r); v <= Math.min(im.height - 1, y + r); v++) for (let u = Math.max(0, x - r); u <= Math.min(im.width - 1, x + r); u++) {
+    const i = (v * im.width + u) * 4, d = Math.hypot(a[i] - (paper >> 16), a[i + 1] - ((paper >> 8) & 255), a[i + 2] - (paper & 255))
+    if (d > far) { far = d; best = [a[i], a[i + 1], a[i + 2]] }
+  }
+  return best
+}
+
 // For every pixel column between the X calibration points, the mean row of pixels close to the picked colour.
 function trace(img: HTMLCanvasElement, pts: [number, number][], color: [number, number, number], tol: number) {
   const im = pixels(img)
@@ -92,8 +106,7 @@ export function DigitizerCanvas() {
     const c = ref.current!, b = c.getBoundingClientRect()
     const x = ((e.clientX - b.left) / b.width) * c.width, y = ((e.clientY - b.top) / b.height) * c.height
     if (d.pts.length < 4) return d.set({ pts: [...d.pts, [x, y]] })
-    const im = pixels(d.img), i = (Math.round(y) * im.width + Math.round(x)) * 4
-    d.set({ color: [im.data[i], im.data[i + 1], im.data[i + 2]] })
+    d.set({ color: curveColor(pixels(d.img), Math.round(x), Math.round(y), Math.ceil(c.width / b.width) + 1) })
   }
   const step = !d.img ? 'Upload a PNG / JPG / PDF of a spectrum plot in the Digitizer tab.'
     : d.pts.length < 4 ? `Click the ${NAMES[d.pts.length]} calibration point on the axis (${d.pts.length + 1}/4).`
