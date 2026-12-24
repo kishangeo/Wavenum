@@ -78,7 +78,8 @@ jobs:
       - name: Start the app
         shell: bash
         run: |
-          reg query "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" //v pv || { curl -sSLo wv2.exe "https://go.microsoft.com/fwlink/p/?LinkId=2124703" && ./wv2.exe //silent //install; }
+# the machine runs as administrator, where WebView2 reads its arguments from the policy only
+          reg add 'HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' //v wavenum.exe //d '--remote-debugging-port=9333' //f
           pip install -q websockets && python -X utf8 qa/smoke.py --windows target/release/wavenum.exe
       - uses: actions/upload-artifact@v4
         if: always()
