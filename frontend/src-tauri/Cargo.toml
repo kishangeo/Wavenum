@@ -1,6 +1,6 @@
 [package]
 name = "wavenum"
-version = "0.15.0"
+version = "0.15.1"
 edition = "2021"
 authors = ["Kishan Tiwari <kishantiwari@iitkgp.ac.in>"]
 license = "MIT"

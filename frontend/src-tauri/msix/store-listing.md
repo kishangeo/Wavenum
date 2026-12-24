@@ -35,7 +35,7 @@ PCA, plot digitizing from published figures, and figure export as PNG, TIFF, SVG
 Wavenum is free and open source under the MIT License. Created by Kishan Tiwari, Indian Institute of Technology Kharagpur.
 
 ## What's new
-Version 0.15.0
+Version 0.15.1
 - Mixtures of up to four minerals (Raman, FTIR and XRD), with alternatives for each.
 - More accurate Raman search, also for spectra with fluorescence or a calibration shift.
 - Limit the search to the elements in the sample, or to minerals known from meteorites.
