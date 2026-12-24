@@ -78,7 +78,7 @@ jobs:
       - name: Start the app
         shell: bash
         run: |
-# the machine runs as administrator, where WebView2 reads its arguments from the policy only
+          # the machine runs as administrator, where WebView2 reads its arguments from the policy only
           reg add 'HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' //v wavenum.exe //d '--remote-debugging-port=9333' //f
           pip install -q websockets && python -X utf8 qa/smoke.py --windows target/release/wavenum.exe
       - uses: actions/upload-artifact@v4
