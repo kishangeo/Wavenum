@@ -21,16 +21,23 @@ PREFILTER = 300  # ponytail: peak scoring only for the best N by first-pass scor
 MOST, POOL, SECOND, BEAM, FIRST, REPORT = 4, 30, 8, 20, 8, 5
 COMMON_BONUS = 0.02  # Raman and XRD: a common mineral goes before a rare one that scores up to this much better
 COMMON = frozenset((Path(__file__).parent / 'common_minerals.txt').read_text(encoding='utf-8').split())
+# minerals named by Rubin (2017), Meteoritic minerals and their origins, doi:10.1016/j.chemer.2017.01.005, that the libraries hold
+METEORITIC = frozenset((Path(__file__).parent / 'meteorite_minerals.txt').read_text(encoding='utf-8').split())
 SHIFT_COST = 0.005  # per cm-1 a reference is moved to fit the calibration of the sample
 ELEMENTS = set("""H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr
 Nb Mo Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Th U""".split())
 LIGHT = set('H He Li Be B C N O F'.split())  # hardly seen by EDS: never used to exclude a phase
 
 
-def is_common(name):
-    """Common rock-forming, ore, alteration and meteorite minerals, also with a suffix such as in Allanite-(Ce)."""
+def _listed(name, names):
+    """Whether a list holds a mineral, also with a suffix such as in Allanite-(Ce)."""
     n = re.sub('[^a-z]', '', name.lower())
-    return n in COMMON or re.sub('(ce|la|nd|y|ca|na|k|mg|fe)$', '', n) in COMMON
+    return n in names or re.sub('(ce|la|nd|y|ca|na|k|mg|fe)$', '', n) in names
+
+
+def is_common(name):
+    """Common rock-forming, ore, alteration and meteorite minerals."""
+    return _listed(name, COMMON)
 
 
 def _bonus(technique, names):
@@ -43,12 +50,17 @@ def elements_of(formula):
             if e in ELEMENTS - LIGHT and (n in ('', '.') or float(n) >= 0.15)}
 
 
-def _allowed(entries, elements):
+def _allowed(meta, elements):
     """Which entries consist of the given elements only; entries without a formula stay. Structures under pressure,
-    at high temperature or from theory ('cond') count only for minerals without an ordinary entry."""
+    at high temperature or from theory ('cond') count only for minerals without an ordinary entry. The word
+    'meteorite' among the elements leaves only minerals known from meteorites."""
+    entries = meta['entries']
     known = set(elements or ())
+    meteorite = 'meteorite' in known and not meta['id'].startswith('user_')  # own libraries stay
+    known.discard('meteorite')
     normal = {e['name'] for e in entries if not e.get('cond')}
     return np.array([(not e.get('cond') or e['name'] not in normal) and (not known or elements_of(e['formula']) <= known)
+                     and (not meteorite or _listed(e['name'].split('(')[0], METEORITIC))
                      for e in entries], bool)
 
 
@@ -153,7 +165,7 @@ def _match_spectra(x, y, technique, lib_ids, tol, w, peaks, elements=None):
                 pear = (n * smq - sm * sq) / np.sqrt((n * smm - sm ** 2) * (n * sqq - sq ** 2))
         # a very wide blur flattens rows and the Pearson denominator cancels: keep both in [-1, 1]
         cos, pear = np.clip(cos, -1, 1), np.clip(pear, -1, 1)
-        ok = (n >= max(100, 0.25 * (i1 - i0))) & np.isfinite(cos) & np.isfinite(pear) & _allowed(ent, elements)
+        ok = (n >= max(100, 0.25 * (i1 - i0))) & np.isfinite(cos) & np.isfinite(pear) & _allowed(meta, elements)
         for k in np.flatnonzero(ok):
             cands.append((float(cos[k]), float(pear[k]), lid, int(k), int(moved[k])))
     cands.sort(key=lambda c: -(w[0] * c[0] + w[1] * max(c[1], 0)))
@@ -240,7 +252,7 @@ def _spectra_mixture(rng, x, y, technique, lib_ids, tol, elements=None):
     i0, i1 = rng
     blur = 2 * max(1, round(tol / 2 / L.GRIDS[technique][2])) + 1
     sh = _shifts(tol, technique)
-    allowed = {lid: _allowed(L.load(lid)[0]['entries'], elements) for lid in lib_ids}
+    allowed = {lid: _allowed(L.load(lid)[0], elements) for lid in lib_ids}
     yq = L.to_grid(x, y, technique)[0][i0:i1].astype(np.float32) / 255
     return _mixture(yq, lambda pool: _bonus(technique, [t[0] for t in pool]), lambda a: uniform_filter1d(a, blur, axis=-1, mode='nearest'),
                     lambda Y: _search(Y, technique, lib_ids, rng, blur, sh, allowed, yq),
@@ -277,7 +289,7 @@ def _xrd_mixture(x, y, lib_ids, tol, wavelength, elements=None):
         meta, _ = L.load(lid)
         if meta['kind'] != 'peaks' or meta['technique'] != 'xrd':
             continue
-        for j, (e, use) in enumerate(zip(meta['entries'], _allowed(meta['entries'], elements))):
+        for j, (e, use) in enumerate(zip(meta['entries'], _allowed(meta, elements))):
             rp = _reflections(e, wavelength, g[0], g[-1]) if use else ()
             if len(rp):
                 th.append(rp[:, 0]); amp.append(np.sqrt(rp[:, 1])); own.append(np.full(len(rp), len(ent))); ent.append((e['name'], lid, j))
@@ -426,7 +438,7 @@ def _match_xrd(x, y, lib_ids, tol, w, peaks, wavelength, elements=None):
         meta, _ = L.load(lid)
         if meta['kind'] != 'peaks' or meta['technique'] != 'xrd':
             continue
-        for e, use in zip(meta['entries'], _allowed(meta['entries'], elements)):
+        for e, use in zip(meta['entries'], _allowed(meta, elements)):
             if not use:
                 continue
             rp = _reflections(e, wavelength, x[0], x[-1])
@@ -605,6 +617,8 @@ if __name__ == '__main__':
         mix = match(G, sum(ref[p] for p in part), 'raman', libs, 8, mixture=True)['mixture']
         assert mix['likely'] == (len(part) > 1) and (len(part) == 1 or {c['name'] for c in mix['components']} == set(part)), (part, mix)
     assert all(elements_of(m['formula']) <= {'Ca'} for m in match(G, ref['Calcite'], 'raman', libs, 8, elements=['Ca'])['matches'])
+    names = [m['name'] for m in match(G, ref['Calcite'], 'raman', libs, 8, elements=['meteorite', 'Ca'])['matches']]
+    assert names[0] == 'Calcite' and all(_listed(n.split('(')[0], METEORITIC) for n in names), names
     olivine = L.load('usgs_splib07_vnir')
     k = next(i for i, e in enumerate(olivine[0]['entries']) if e['info'].startswith('KI3054 Fo66'))
     r = match(L.grid('vnir')[10:431], olivine[1][k][10:431] / 255 * (1 + 0.3 * L.grid('vnir')[10:431]), 'vnir', ['usgs_splib07_vnir'], 0.02)

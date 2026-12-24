@@ -108,6 +108,7 @@ queries = {
     'spikes': dict(x=g, y=qz + 0.5 * noise(len(g), 9) + 500 * (g == 612) + 150 * (g == 613) + 300 * (g == 1400), technique='raman', auto_baseline=True),
     'moved': dict(x=g + 6, y=qz + 0.5 * noise(len(g), 8), technique='raman'),
     'elements': dict(x=g, y=fo + 0.7 * cc + 0.5 * noise(len(g), 4), technique='raman', mixture=True, elements=['Ca', 'Mg', 'Si', 'Fe']),
+    'meteorite': dict(x=g, y=fo + 0.7 * cc + 0.5 * noise(len(g), 4), technique='raman', mixture=True, elements=['meteorite']),
     'quartz_peaks': dict(x=g, y=qz + 0.5 * noise(len(g), 3), technique='raman', weights=[0.0, 0.0, 1.0]),
     'quartz_bg': dict(x=g, y=qz + 200 + 0.1 * g + 0.5 * noise(len(g), 5), technique='raman', auto_baseline=True),
     'quartz_fluorescent': dict(x=g, y=qz + 30 * np.max(qz) * np.exp(-((g - 900) / 700) ** 2) + 0.5 * noise(len(g), 6), technique='raman', auto_baseline=True),

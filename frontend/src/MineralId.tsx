@@ -43,7 +43,7 @@ function BuildLibraries({ onDone }: { onDone: () => void }) {
 // the tab unmounts when another tab is picked; keep the list so coming back shows it at once
 let libCache: Lib[] | null = null
 // matching settings outlive the tab too, so the results on screen keep matching the settings shown
-const keep = { off: new Set<string>(), seen: new Set<string>(), tol: {} as Partial<Record<Technique, number>>, w: {} as Partial<Record<Technique, number[]>>, mixture: false, elements: '', autoBase: true, usePeaks: false, ran: '' }
+const keep = { off: new Set<string>(), seen: new Set<string>(), tol: {} as Partial<Record<Technique, number>>, w: {} as Partial<Record<Technique, number[]>>, mixture: false, meteorite: false, elements: '', autoBase: true, usePeaks: false, ran: '' }
 // non-mineral reference sets: off until chosen, and their matches carry a tag
 const OTHER: Record<string, string> = {
   chsos_raman_pigments: 'pigment', ucl_raman_pigments: 'pigment', archaeometrielabor: 'artwork material',
@@ -84,12 +84,13 @@ export default function MineralId() {
   const [mixture, setMixture] = useState(keep.mixture)
   const [autoBase, setAutoBase] = useState(keep.autoBase)
   const [usePeaks, setUsePeaks] = useState(keep.usePeaks)
+  const [meteorite, setMeteorite] = useState(keep.meteorite)
   const [elText, setElText] = useState(keep.elements)
   const elWords = elText.split(/[^A-Za-z]+/).filter(Boolean).map(e => e[0].toUpperCase() + e.slice(1).toLowerCase())
   const elWrong = elWords.filter(e => !isElement(e))
   const wl = st.wl, setWl = (wl: number) => st.set({ wl })
-  useEffect(() => { Object.assign(keep, { off, w: ws, mixture, autoBase, usePeaks, elements: elText }) }, [off, ws, mixture, autoBase, usePeaks, elText])
-  const settings = JSON.stringify([st.technique, tol, w, [...off].sort(), mixture, autoBase, usePeaks, wl, elWords.join()])
+  useEffect(() => { Object.assign(keep, { off, w: ws, mixture, meteorite, autoBase, usePeaks, elements: elText }) }, [off, ws, mixture, meteorite, autoBase, usePeaks, elText])
+  const settings = JSON.stringify([st.technique, tol, w, [...off].sort(), mixture, meteorite, autoBase, usePeaks, wl, elWords.join()])
   const [folder, setFolder] = useState('')
   const [busy, setBusy] = useState('')
   const [q, setQ] = useState('')
@@ -141,7 +142,7 @@ export default function MineralId() {
 
   const body = (t: Technique, d: { x: number[]; y: number[] }, extra: object) => ({
     x: d.x, y: d.y, technique: t, libraries: (libs ?? []).filter(l => l.technique === t && !off.has(l.id)).map(l => l.id),
-    tolerance: t === st.technique ? tol : TECH[t].tol, weights: wOf(t), wavelength: wl, elements: t === 'vnir' || t === 'moss' ? null : elWords, ...extra,
+    tolerance: t === st.technique ? tol : TECH[t].tol, weights: wOf(t), wavelength: wl, elements: t === 'vnir' || t === 'moss' ? null : meteorite ? [...elWords, 'meteorite'] : elWords, ...extra,
   })
   const search = async () => {
     if (!a) return
@@ -246,6 +247,7 @@ export default function MineralId() {
         </label>}
         {vnir && <p className="text-[11px] text-slate-500">Reflectance is compared as band depths after continuum removal, so brightness and slope do not count. Minerals without bands here (quartz, feldspar, opaque phases) are found poorly. For a rock or meteorite, tick the meteorite library above and untick the minerals.</p>}
         {!vnir && !moss && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Look for a mixture (up to 4 minerals)</label>}
+        {!vnir && !moss && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={meteorite} onChange={e => setMeteorite(e.target.checked)} /> Meteorite minerals only</label>}
         {!vnir && !moss && <label className="flex items-center justify-between gap-2 text-xs" title="From EDS or EPMA, for example. Only references made of these elements are compared; H, He, Li, Be, B, C, N, O and F are always allowed, and references without a formula stay in">Elements in the sample
           <input className="field !w-40" value={elText} onChange={e => setElText(e.target.value)} placeholder="any, or e.g. Mg Fe Si" aria-invalid={elWrong.length > 0} />
         </label>}

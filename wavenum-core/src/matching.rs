@@ -27,10 +27,20 @@ Nb Mo Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Sm Eu Gd Tb Dy Ho Er Tm 
 /// Raman and XRD: a common mineral goes before a rare one that scores up to this much better.
 const COMMON_BONUS: f64 = 0.02;
 
-/// Common rock-forming, ore, alteration and meteorite minerals, also with a suffix such as in Allanite-(Ce).
+/// Common rock-forming, ore, alteration and meteorite minerals.
 fn is_common(name: &str) -> bool {
     static COMMON: std::sync::OnceLock<HashSet<&str>> = std::sync::OnceLock::new();
-    let c = COMMON.get_or_init(|| include_str!("../../backend/common_minerals.txt").split_whitespace().collect());
+    listed(name, COMMON.get_or_init(|| include_str!("../../backend/common_minerals.txt").split_whitespace().collect()))
+}
+
+/// Minerals named by Rubin (2017), Meteoritic minerals and their origins, that the libraries hold.
+fn is_meteoritic(name: &str) -> bool {
+    static METEORITIC: std::sync::OnceLock<HashSet<&str>> = std::sync::OnceLock::new();
+    listed(name.split('(').next().unwrap(), METEORITIC.get_or_init(|| include_str!("../../backend/meteorite_minerals.txt").split_whitespace().collect()))
+}
+
+/// Whether a list holds a mineral, also with a suffix such as in Allanite-(Ce).
+fn listed(name: &str, c: &HashSet<&str>) -> bool {
     let n: String = name.to_lowercase().chars().filter(char::is_ascii_lowercase).collect();
     c.contains(n.as_str()) || ["ce", "la", "nd", "y", "ca", "na", "k", "mg", "fe"].iter().any(|s| n.strip_suffix(s).is_some_and(|m| c.contains(m)))
 }
@@ -67,9 +77,12 @@ fn elements_of(formula: &str) -> HashSet<String> {
     out
 }
 
-/// Whether a phase consists of the given elements only; phases without a formula stay.
-fn allowed(formula: &str, elements: &[String]) -> bool {
-    elements.is_empty() || elements_of(formula).iter().all(|e| elements.contains(e))
+/// Whether a phase consists of the given elements only; phases without a formula stay. The word "meteorite" among
+/// the elements leaves only minerals known from meteorites; own libraries stay.
+fn allowed(lib: &str, e: &crate::library::Entry, elements: &[String]) -> bool {
+    let meteorite = elements.iter().any(|w| w == "meteorite");
+    (elements.len() == meteorite as usize || elements_of(&e.formula).iter().all(|e| elements.contains(e)))
+        && (!meteorite || lib.starts_with("user_") || is_meteoritic(&e.name))
 }
 
 /// Grid steps by which a reference may move to meet the calibration of the sample.
@@ -246,7 +259,7 @@ fn match_spectra(store: &Store, x: &[f64], y: &[f64], technique: &str, libs: &[S
             let a = searchsorted(&g, e.lo.unwrap_or(g[0])).max(i0);
             let b = (searchsorted(&g, e.hi.unwrap_or(g[g.len() - 1])) + 1).min(i1);
             let n = b.saturating_sub(a) as f64;
-            if n < need || !allowed(&e.formula, elements) {
+            if n < need || !allowed(&l.meta.id, e, elements) {
                 continue;
             }
             let raw: Vec<f64> = m.row(k)[i0..i1].iter().map(|&v| if raman { (v as f64 / 255.0).sqrt() } else { v as f64 / 255.0 }).collect();
@@ -386,7 +399,7 @@ fn search(store: &Store, left: &[Vec<f64>], technique: &str, libs: &[String], g:
         let rows: Vec<Vec<(f64, isize)>> = l.meta.entries.par_iter().enumerate().map(|(k, e)| {
             let lo = searchsorted(g, e.lo.unwrap_or(g[0])).clamp(i0, i1) - i0;
             let hi = ((searchsorted(g, e.hi.unwrap_or(g[g.len() - 1])) + 1).clamp(i0, i1) - i0).max(lo);
-            if (s2[hi] - s2[lo]) / s2[n].max(f64::MIN_POSITIVE) < 0.8 || !allowed(&e.formula, elements) {
+            if (s2[hi] - s2[lo]) / s2[n].max(f64::MIN_POSITIVE) < 0.8 || !allowed(&l.meta.id, e, elements) {
                 return Vec::new();
             }
             let mf = root(&m.row(k)[i0..i1].iter().map(|&v| v as f64 / 255.0).collect::<Vec<_>>());
@@ -524,7 +537,7 @@ fn xrd_mixture(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w
         if l.meta.kind != "peaks" || l.meta.technique != "xrd" {
             continue;
         }
-        let use_it = usable(&l.meta.entries, elements);
+        let use_it = usable(&l.meta, elements);
         refs.extend(l.meta.entries.par_iter().enumerate().filter(|(k, _)| use_it[*k]).filter_map(|(k, e)| {
             let rp = reflections(&e.peaks, wavelength, g[0], end);
             let mut norm: f64 = rp.iter().map(|p| p[1]).sum();
@@ -704,9 +717,9 @@ fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -
 
 /// Which entries to search: those made of the given elements; structures under pressure, at high temperature or
 /// from theory only for minerals without an ordinary entry.
-fn usable(entries: &[crate::library::Entry], elements: &[String]) -> Vec<bool> {
-    let normal: HashSet<&str> = entries.iter().filter(|e| e.cond.is_empty()).map(|e| e.name.as_str()).collect();
-    entries.par_iter().map(|e| (e.cond.is_empty() || !normal.contains(e.name.as_str())) && allowed(&e.formula, elements)).collect()
+fn usable(meta: &crate::library::Meta, elements: &[String]) -> Vec<bool> {
+    let normal: HashSet<&str> = meta.entries.iter().filter(|e| e.cond.is_empty()).map(|e| e.name.as_str()).collect();
+    meta.entries.par_iter().map(|e| (e.cond.is_empty() || !normal.contains(e.name.as_str())) && allowed(&meta.id, e, elements)).collect()
 }
 
 fn reflections(peaks: &[[f64; 2]], wavelength: f64, lo: f64, hi: f64) -> Vec<[f64; 2]> {
@@ -730,7 +743,7 @@ fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: 
         if l.meta.kind != "peaks" || l.meta.technique != "xrd" {
             continue;
         }
-        let use_it = usable(&l.meta.entries, elements);
+        let use_it = usable(&l.meta, elements);
         for (k, e) in l.meta.entries.iter().enumerate() {
             if !use_it[k] {
                 continue;
@@ -920,6 +933,10 @@ mod tests {
     use super::*;
     #[test]
     fn peak_score_and_slopes() {
+        let entry = |name: &str, formula: &str| crate::library::Entry { name: name.into(), formula: formula.into(), system: String::new(), info: String::new(), lo: None, hi: None, peaks: vec![], cond: String::new() };
+        let may = |formula: &str, el: &[String]| allowed("rod_raman", &entry("Calcite", formula), el);
+        let met = ["meteorite".to_string()];
+        assert!(allowed("rod_raman", &entry("Forsterite (Olivine)", "Mg2SiO4"), &met) && !allowed("rod_raman", &entry("Berlinite", "AlPO4"), &met) && allowed("user_mine", &entry("Berlinite", "AlPO4"), &met));
         let (s, pairs) = peak_score(&[[464.0, 1.0], [206.0, 0.3]], &[[466.0, 100.0], [128.0, 25.0]], 8.0);
         assert!((s - 2.0 * 0.8 * (1.0 / 1.3) / (0.8 + 1.0 / 1.3)).abs() < 1e-12);
         assert_eq!(pairs, vec![[464.0, 466.0]]);
@@ -934,6 +951,6 @@ mod tests {
         assert!(w.iter().zip([1.0, 2.0, 3.0]).all(|(a, b)| (a - b).abs() < 1e-12), "{w:?}");
         let known = ["Mg".to_string(), "Si".to_string()];
         assert!(is_common("Quartz") && is_common("AllaniteCe") && !is_common("Petersenite-(Ce)"));
-        assert!(allowed("Mg1.9 Fe0.1 Si O4", &known) && !allowed("Mg1.8 Fe0.2 Si O4", &known) && allowed("", &known) && !allowed("CaMg(CO3)2", &known));
+        assert!(may("Mg1.9 Fe0.1 Si O4", &known) && !may("Mg1.8 Fe0.2 Si O4", &known) && may("", &known) && !may("CaMg(CO3)2", &known));
     }
 }
