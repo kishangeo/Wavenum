@@ -649,7 +649,8 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=
     x, y = x[o], y[o]
     if technique == 'raman':
         y = despike(x, y, {})[1]  # one cosmic ray would shrink every band
-    if auto_baseline and len(y) > 20 and technique != 'vnir':  # search copy only; the workspace spectrum is untouched
+    cut = auto_baseline and len(y) > 20 and technique != 'vnir'
+    if cut:  # search copy only; the workspace spectrum is untouched
         if technique == 'raman':
             y = np.clip(y - background(x, y), 0, None)  # cut, not lifted by its deepest dip: the square root would enlarge that
         else:  # stiffer for FTIR, whose bands are broad
@@ -659,8 +660,10 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=
     peaks = np.array(peaks, float).reshape(-1, 2) if peaks else None
     if technique == 'vnir':
         return _match_vnir(x, y, lib_ids, tol, weights, peaks, n)
+    # what was compared, 0 to 1, for the mirror plot; left out when it is the spectrum as sent
+    sample = dict(x=x.tolist(), y=((y - y.min()) / (np.ptp(y) or 1.0)).round(4).tolist()) if cut or technique == 'moss' else None
     if technique == 'xrd':
-        return dict(matches=_distinct(_match_xrd(x, y, lib_ids, tol, weights, peaks, wavelength, elements), n, technique),
+        return dict(sample=sample, matches=_distinct(_match_xrd(x, y, lib_ids, tol, weights, peaks, wavelength, elements), n, technique),
                     mixture=_xrd_mixture(x, y, lib_ids, tol, wavelength, elements) if mixture else None)
     res, g, q, rng = _match_spectra(x, y, technique, lib_ids, tol, weights, peaks, elements)
     top = _distinct(res, n, technique)
@@ -670,10 +673,7 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=
         j0, j1 = t.pop('_range')
         ry = M[t.pop('_k'), j0:j1].astype(float)
         t['ref'] = dict(x=g[j0:j1].tolist(), y=(ry / (ry.max() or 1.0)).round(4).tolist())
-    out = dict(matches=top, mixture=mix)
-    if technique == 'moss':
-        out['sample'] = dict(x=x.tolist(), y=((y - y.min()) / ((y.max() - y.min()) or 1.0)).round(4).tolist())
-    return out
+    return dict(matches=top, mixture=mix, sample=sample)
 
 
 if __name__ == '__main__':
@@ -685,7 +685,9 @@ if __name__ == '__main__':
         assert ms and all(0 <= m['score'] <= 100 and abs(m['pearson']) <= 1 and abs(m['cosine']) <= 1 for m in ms), tol
     assert match(d[:, 0], d[:, 1], 'raman', libs, 8)['matches'][0]['name'].lower().startswith('quartz')
     strong = d[:, 1] + 30 * d[:, 1].max() * np.exp(-((d[:, 0] - 700) / 500) ** 2)  # fluorescence 30 times the bands
-    assert match(d[:, 0], strong, 'raman', libs, 8, auto_baseline=True)['matches'][0]['name'].lower().startswith('quartz')
+    r = match(d[:, 0], strong, 'raman', libs, 8, auto_baseline=True)
+    assert r['matches'][0]['name'].lower().startswith('quartz')
+    assert abs(r['sample']['x'][int(np.argmax(r['sample']['y']))] - 464) < 5  # drawn without the fluorescence
     c = np.genfromtxt(Path(__file__).parent.parent / 'samples/examples/graphite_cm_raman.csv', delimiter=',', skip_header=1)
     for m in match(c[:, 0], c[:, 1], 'raman', libs, 8, auto_baseline=True)['matches']:  # G band beyond the end of some references
         assert (m['outside'] > 0.5) == (m['ref']['x'][-1] < 1560), (m['name'], m['outside'], m['ref']['x'][-1])

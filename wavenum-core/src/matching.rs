@@ -962,7 +962,8 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
     if qr.technique == "raman" {
         y = despike(&y, 7.0, 3); // one cosmic ray would shrink every band
     }
-    if qr.auto_baseline && y.len() > 20 {
+    let cut = qr.auto_baseline && y.len() > 20;
+    if cut {
         // search copy only; the workspace spectrum is untouched
         // Raman: cut, not lifted by its deepest dip, which the square root would enlarge
         // FTIR: a stiffer baseline, because its bands are broad
@@ -980,10 +981,16 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
             y.iter_mut().for_each(|v| *v = hi - *v);
         }
     }
+    // what was compared, 0 to 1, for the mirror plot; left out when it is the spectrum as sent
+    let sample = (cut || qr.technique == "moss").then(|| {
+        let (lo, hi) = min_max(&y);
+        let r = if hi > lo { hi - lo } else { 1.0 };
+        RefCurve { x: x.clone(), y: y.iter().map(|v| ((v - lo) / r * 1e4).round() / 1e4).collect() }
+    });
     if qr.technique == "xrd" {
         let m = match_xrd(store, &x, &y, qr.libraries, qr.tolerance, qr.weights, qr.peaks, qr.wavelength, qr.elements);
         let mix = if qr.mixture { xrd_mixture(store, &x, &y, qr.libraries, qr.tolerance, qr.wavelength, qr.elements)? } else { None };
-        return Ok(MatchResult { matches: distinct(m, qr.n, "xrd"), mixture: mix, sample: None });
+        return Ok(MatchResult { matches: distinct(m, qr.n, "xrd"), mixture: mix, sample });
     }
     if grid_spec(qr.technique).is_none() {
         return Err(format!("Unknown technique '{}'", qr.technique));
@@ -1003,11 +1010,6 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
         let mx = { let v = min_max(&ry).1; if v != 0.0 { v } else { 1.0 } };
         t.reference = Some(RefCurve { x: s.g[j0..j1].to_vec(), y: ry.iter().map(|v| (v / mx * 1e4).round() / 1e4).collect() });
     }
-    let sample = (qr.technique == "moss").then(|| {
-        let (lo, hi) = min_max(&y);
-        let r = if hi > lo { hi - lo } else { 1.0 };
-        RefCurve { x: x.clone(), y: y.iter().map(|v| ((v - lo) / r * 1e4).round() / 1e4).collect() }
-    });
     Ok(MatchResult { matches: top, mixture: mix, sample })
 }
 

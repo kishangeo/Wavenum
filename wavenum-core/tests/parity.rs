@@ -152,6 +152,13 @@ fn library_matching() {
         assert!((got[0].1 - want[0]["score"].as_f64().unwrap()).abs() < 1.0, "{name}: top score");
         let common = got.iter().filter(|g| want.iter().any(|w| w["name"].as_str().unwrap() == g.0)).count();
         assert!(common >= 4, "{name}: only {common} of the top 5 agree");
+        let drawn = r.sample.as_ref().map(|s| (s.y.len() as f64, s.y.iter().sum::<f64>()));
+        assert_eq!(drawn.is_some(), case["sample"].is_array(), "{name}: drawn spectrum");
+        if let Some((n, sum)) = drawn {
+            let want = case["sample"][1].as_f64().unwrap();
+            // one point more or less where the spectrum ends on a grid point
+            assert!((n - case["sample"][0].as_f64().unwrap()).abs() <= 1.0 && (sum - want).abs() < 0.02 * want, "{name}: drawn spectrum {sum} / {want}");
+        }
         if let Some(wm) = case["mixture"].as_object() {
             let m = r.mixture.as_ref().expect("mixture expected");
             let names: Vec<&str> = m.components.iter().map(|c| c.name.as_str()).collect();

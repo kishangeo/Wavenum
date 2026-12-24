@@ -4,8 +4,13 @@ Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
 ## Unreleased
 
+Fixed:
+
+- Long file names no longer run off the edge of the plot on a phone: the legend shortens them in the middle. Exported figures keep the full name.
+
 New:
 
+- The mirror plot shows your spectrum as it was compared, with the background removed, so weak bands on strong fluorescence can be seen next to the reference. The legend says so, and your data stay as they are.
 - The plot shows the result of a mixture search: your spectrum above, the fit below, one colour per mineral, so you can see which bands each mineral explains. The panel opens at this result, a shift against the reference is given with each mineral, and the saved .csv names the mixture.
 
 Improved:

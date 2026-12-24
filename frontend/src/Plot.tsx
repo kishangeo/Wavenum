@@ -67,7 +67,7 @@ export function figure(st: S, print: boolean) {
     // Mirror plot: sample up, reference inverted, guide lines at matched peaks.
     const d = st.sample ? st.sample : dataOf(active)
     const [lo, top] = extent(d.y), r = top - lo || 1
-    data.push({ x: d.x, y: d.y.map(v => (v - lo) / r), name: active.name, meta: `spec:${active.id}`, line: { color: active.color, width: 1.5 } })
+    data.push({ x: d.x, y: d.y.map(v => (v - lo) / r), name: st.sample && ['raman', 'ftir', 'xrd'].includes(st.technique) ? `${active.name} (background removed)` : active.name, meta: `spec:${active.id}`, line: { color: active.color, width: 1.5 } })
     if (mix) {
       const site = SITE.filter(c => c !== active.color)
       if (on('mixfit')) data.push({ x: mix.x, y: mix.x!.map((_, k) => -mix.components.reduce((a, c) => a + (c.y?.[k] ?? 0), 0)), name: 'mixture fit', meta: 'mixfit', line: { color: fg, width: 1.5, dash: 'dot' } })
@@ -113,6 +113,12 @@ export function figure(st: S, print: boolean) {
           textfont: { size: fontPx * 0.8, color: fg }, marker: { color: s.color, size: 7, symbol: 'triangle-down' }, cliponaxis: false,
         })
     }
+  }
+
+  if (!print) {
+    // a legend wider than the plot is cut off: long names lose their middle on screen
+    const most = Math.floor((Math.min(innerWidth, 560) - 60) / (fontPx * 0.53)), tail = Math.ceil(most * 0.6)
+    for (const t of data) if (t.name?.length > most) t.name = `${t.name.slice(0, most - tail - 1)}…${t.name.slice(-tail)}`
   }
 
   const axis = {

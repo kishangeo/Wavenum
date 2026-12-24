@@ -197,7 +197,7 @@ type State = {
   saved?: Saved | null  // autosaved session offered for restore at start-up
   spectra: Spectrum[]; activeId: string | null
   plotMode: 'overlay' | 'stacked'; showBaseline: boolean; peakEdit: boolean
-  sample?: { x: number[]; y: number[] }  // reflectance: the band depths that were compared, for the mirror plot
+  sample?: { x: number[]; y: number[] }  // what was compared (background removed, band depths), for the mirror plot
   matches: Match[]; mixture: Mixture | null; selMatch: number | null // -1: the fit of the mixture
   matchOf?: { id: string; proc?: Proc }  // the spectrum (and its processing) the matches belong to
   wl: number  // X-ray wavelength of the tube (a TUBES weighted average)
