@@ -101,7 +101,7 @@
           <p class="kicker">Tools → Mineral ID</p>
           <h3>Which mineral is it?</h3>
           <p>Load a spectrum and press Identify. Wavenum corrects the baseline of a search copy, compares it with every reference by shape (cosine and Pearson) and by peak positions within a tolerance, and ranks the phases. The best match is drawn upside down under your spectrum with the matched peaks joined, so a wrong answer is easy to spot.</p>
-          <p>A note warns when a different phase scores within two points of the top one, and one click shows that rival instead. A two-phase check fits pairs of references to the spectrum for mixtures.</p>
+          <p>A note warns when a different phase scores within two points of the top one, and one click shows that rival instead. For mixtures it looks for up to four minerals, and you can limit the search to the elements in the sample or to minerals known from meteorites.</p>
           <p class="small">Example file <em>Quartz Raman (CSV)</em>: Quartz 95.2, Quartz low 94.3, Edgarbaileyite 82.4.</p>
         </div>
         <figure class="spot-shot"><img src="/assets/shots/mineral-id.webp" width="2000" height="1194" loading="lazy" alt="Mineral ID: mirror plot of a quartz spectrum against the quartz reference and the ranked candidate list"></figure>
@@ -222,7 +222,8 @@
             <li>Library search by cosine, Pearson and peak matching, with adjustable weights and tolerance</li>
             <li>Mirror plot of sample against reference, close-call note</li>
             <li>Automatic baseline of the search copy: raw spectra can be searched</li>
-            <li>Two-phase mixture check (non-negative least squares)</li>
+            <li>Mixture search for up to four minerals (Raman, FTIR, XRD), with alternatives</li>
+            <li>Search limited to known elements or to meteorite minerals</li>
             <li>Cross-technique: phases supported by Raman, FTIR, XRD and reflectance of the same sample</li>
             <li>Library browser by mineral name or formula; import your own RRUFF-style folders <span class="win">Windows app</span></li>
           </ul></div>

@@ -42,7 +42,7 @@ bundled reference libraries.
 
 **Processing** — a non-destructive pipeline per spectrum: every step can be toggled, reordered, undone,
 saved as a JSON preset and batch-applied to all spectra.
-- Crop, cosmic-ray despiking (paired up/down jumps in the modified z-score, so narrow real peaks are kept), baseline (ALS, airPLS, iterative polynomial, rubberband,
+- Crop, cosmic-ray despiking (narrow spikes that stand on flat ground, so narrow real peaks are kept), baseline (ALS, airPLS, iterative polynomial, rubberband,
   with baseline overlay), Savitzky–Golay or moving-average smoothing, normalization (min–max, vector,
   area, SNV), derivatives, unit conversion (transmittance ↔ absorbance, nm → Raman shift), resampling,
   x-axis calibration shift.
@@ -65,7 +65,8 @@ saved as a JSON preset and batch-applied to all spectra.
 - Library search scored by cosine similarity, Pearson correlation and shift-tolerant peak matching
   (adjustable weights and tolerance), with a mirror plot of sample against reference.
 - Automatic baseline correction of the search copy, so raw spectra can be searched directly.
-- Two-phase mixture check: pairs of candidate phases are fitted by non-negative least squares and scored like a single reference.
+- Mixture search for Raman, FTIR and XRD: up to four minerals, with alternatives for each and other combinations that fit.
+- Optional limits: elements in the sample (e.g. from EDS), or only minerals known from meteorites (after Rubin 2017).
 - **Cross-technique identification:** load Raman, FTIR, XRD and/or reflectance data of the same sample and list the
   phases supported by more than one technique.
 - Library browser: look up any reference by mineral name or formula and overlay it.
@@ -266,7 +267,7 @@ the interface summarises these next to the result.
 | `backend/processing.py` | text parsing and the preprocessing pipeline |
 | `backend/formats.py` | instrument file readers |
 | `backend/peaks.py` | peak finding and fitting |
-| `backend/matching.py` | library matching and mixture check |
+| `backend/matching.py` | library matching and mixture search |
 | `backend/library.py` | library storage, search and folder import |
 | `backend/analysis.py` | PCA and k-means |
 | `backend/sgd.py` | Spectragryph `.sgdr` reader |
@@ -280,7 +281,7 @@ For interface work run `npm run dev` in `frontend/` (it proxies `/api` to the ba
 
 If Wavenum helps your research, please cite it as:
 
-> Tiwari, K. (2026). *Wavenum: local-first Raman, FTIR and XRD processing and mineral identification* (version 0.14.0).
+> Tiwari, K. (2026). *Wavenum: local-first Raman, FTIR and XRD processing and mineral identification* (version 0.15.0).
 > Zenodo. https://doi.org/10.5281/zenodo.24421170
 
 This DOI always resolves to the latest version; each release also has its own DOI on Zenodo
