@@ -244,7 +244,7 @@ export default function MineralId() {
           Auto-baseline for the search {corrected && <span className="text-slate-500">(already corrected)</span>}
         </label>}
         {vnir && <p className="text-[11px] text-slate-500">Reflectance is compared as band depths after continuum removal, so brightness and slope do not count. Minerals without bands here (quartz, feldspar, opaque phases) are found poorly. For a rock or meteorite, tick the meteorite library above and untick the minerals.</p>}
-        {st.technique !== 'xrd' && !vnir && !moss && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Look for a mixture (up to 4 minerals)</label>}
+        {!vnir && !moss && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Look for a mixture (up to 4 minerals)</label>}
         {!vnir && !moss && <label className="flex items-center justify-between gap-2 text-xs" title="From EDS or EPMA, for example. Only references made of these elements are compared; H, He, Li, Be, B, C, N, O and F are always allowed, and references without a formula stay in">Elements in the sample
           <input className="field !w-40" value={elText} onChange={e => setElText(e.target.value)} placeholder="any, or e.g. Mg Fe Si" aria-invalid={elWrong.length > 0} />
         </label>}
@@ -308,12 +308,12 @@ export default function MineralId() {
             <div className="flex justify-between"><span>{c.name}</span><span className="tabular-nums">{(c.fraction * 100).toFixed(0)}%</span></div>
             {st.mixture!.likely && !!c.alternatives?.length && <div className="ml-3 text-slate-500">or {c.alternatives.join(', ')}</div>}
           </div>)}
-          <div className="text-slate-500">R² {st.mixture.r2.toFixed(3)} vs {st.mixture.single_r2.toFixed(3)} for the best single phase. Fractions are spectral weights, not modal abundances.</div>
+          <div className="text-slate-500">R² {st.mixture.r2.toFixed(3)} vs {st.mixture.single_r2.toFixed(3)} for the best single phase. {st.technique === 'xrd' ? 'Fractions compare peak heights, not weight percent; use a Rietveld refinement for amounts.' : 'Fractions are spectral weights, not modal abundances.'}</div>
           {st.mixture.others.length > 0 && <details className="mt-1">
             <summary className="cursor-pointer text-slate-500">Other combinations that fit</summary>
             {st.mixture.others.map(p => <div key={p.components.map(c => c.name).join()} className="flex justify-between gap-2"><span>{p.components.map(c => `${c.name} ${(c.fraction * 100).toFixed(0)}%`).join(' + ')}</span><span className="tabular-nums text-slate-500">{p.score.toFixed(1)}%</span></div>)}
           </details>}
-          {st.mixture.likely && <p className="text-slate-500">Match of this combination: {st.mixture.score.toFixed(1)}%. In tests with one to four minerals, about 6 to 7 of 10 minerals named were present. Check the bands of each; entering the elements of the sample makes the result more reliable.</p>}
+          {st.mixture.likely && <p className="text-slate-500">Match of this combination: {st.mixture.score.toFixed(1)}%. {st.technique === 'xrd' ? 'In tests with simulated patterns of one to four phases, about 3 of 4 minerals named were present; minerals with the same structure are easily confused. Check the peaks of each;' : 'In tests with one to four minerals, about 6 to 7 of 10 minerals named were present. Check the bands of each;'} entering the elements of the sample makes the result more reliable.</p>}
         </div>
       )}
 

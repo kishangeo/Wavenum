@@ -124,6 +124,11 @@ xx = np.arange(10, 80, 0.02)
 rp = np.array(e['peaks'])
 queries['xrd_fo'] = dict(x=xx, y=(rp[:, 1, None] * np.exp(-0.5 * ((xx[None, :] - rp[:, 0, None] - 0.05) / 0.07) ** 2)).sum(0)
                          + 0.5 * noise(len(xx), 6) + 5, technique='xrd', tolerance=0.2)
+ys = 60.0 + 0.5 * noise(len(xx), 11)
+for name, f in (('Forsterite', 1000), ('Magnetite', 600), ('Calcite', 400)):
+    rp = np.array(next(e for e in meta['entries'] if e['name'] == name)['peaks'])
+    ys = ys + f / 100 * (rp[:, 1, None] * np.exp(-0.5 * ((xx[None, :] - rp[:, 0, None] - 0.03) / 0.05) ** 2)).sum(0)
+queries['xrd_three'] = dict(x=xx, y=ys, technique='xrd', tolerance=0.2, mixture=True, elements=['Mg', 'Si', 'Fe', 'Ca'])
 meta, M = L.load('usgs_splib07_vnir')
 gv = L.grid('vnir')
 for k, e in enumerate(meta['entries']):

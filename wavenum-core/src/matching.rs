@@ -24,7 +24,7 @@ const SHIFT_COST: f64 = 0.005; // per cm-1 a reference is moved to fit the calib
 const ELEMENTS: &str = " Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr \
 Nb Mo Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Th U "; // H to F are hardly seen by EDS: never used to exclude a phase
 
-/// Raman: a common mineral goes before a rare one that scores up to this much better.
+/// Raman and XRD: a common mineral goes before a rare one that scores up to this much better.
 const COMMON_BONUS: f64 = 0.02;
 
 /// Common rock-forming, ore, alteration and meteorite minerals, also with a suffix such as in Allanite-(Ce).
@@ -36,7 +36,7 @@ fn is_common(name: &str) -> bool {
 }
 
 fn bonus(technique: &str, name: &str) -> f64 {
-    if technique == "raman" && is_common(name) { COMMON_BONUS } else { 0.0 }
+    if matches!(technique, "raman" | "xrd") && is_common(name) { COMMON_BONUS } else { 0.0 }
 }
 
 /// Elements of a formula, without light ones and traces (fewer than 0.15 atoms).
@@ -442,26 +442,150 @@ fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Vec<f64> {
     b
 }
 
-/// Phases of a mixture, up to MOST. Phases are added one at a time: candidates are the best phases of the sample
-/// and of what the best combinations so far leave unexplained (all of them taken out, or 60 %). Every combination
-/// is fitted by least squares and scored like a single reference (cosine of the square roots and correlation of
-/// the slopes). Another phase counts only when it raises the score clearly.
+/// Mixture search in a spectrum on the library grid.
 #[allow(clippy::too_many_arguments)]
-fn mixture(store: &Store, g: &[f64], range: (usize, usize), x: &[f64], y: &[f64], technique: &str, libs: &[String], tol: f64, elements: &[String]) -> Res<Option<Mixture>> {
+fn spectra_mixture(store: &Store, g: &[f64], range: (usize, usize), x: &[f64], y: &[f64], technique: &str, libs: &[String], tol: f64, elements: &[String]) -> Res<Option<Mixture>> {
     let (i0, i1) = range;
     let blur = blur_size(tol, technique, 2.0);
-    let smooth = |v: &[f64]| uniform_filter_nearest(v, blur);
-    let root = |v: &[f64]| smooth(&v.iter().map(|a| a.sqrt()).collect::<Vec<_>>());
     let sh = shifts(tol, technique);
     let sample = to_grid(x, y, technique).ok_or("Spectrum does not overlap the library range")?.0;
     let yq: Vec<f64> = sample[i0..i1].iter().map(|&v| v as f64 / 255.0).collect();
-    let find = |left: &[Vec<f64>]| search(store, left, technique, libs, g, range, blur, &sh, &yq, elements);
     let row = |t: &Phase| -> Res<Vec<f64>> {
         let l = store.load(&t.1)?;
         let m = l.matrix.as_ref().ok_or("Library without spectra")?;
         Ok(moved(&m.row(t.2)[i0..i1].iter().map(|&v| v as f64 / 255.0).collect::<Vec<_>>(), t.3))
     };
-    let qs = root(&yq);
+    mixture(&yq, technique, &|v| uniform_filter_nearest(v, blur), &|left| search(store, left, technique, libs, g, range, blur, &sh, &yq, elements), &row)
+}
+
+const XRD_STEP: f64 = 0.04; // degrees 2-theta
+
+fn gauss(x: f64, fwhm: f64) -> f64 {
+    (-4.0 * std::f64::consts::LN_2 * (x / fwhm).powi(2)).exp()
+}
+
+/// Gaussian of the given width out to `half` steps on each side.
+fn kernel(half: usize, fwhm: f64) -> Vec<f64> {
+    (0..=2 * half).map(|i| gauss((i as f64 - half as f64) * XRD_STEP, fwhm)).collect()
+}
+
+/// Convolution with a symmetric kernel, zeros beyond the ends, same length.
+fn convolve(v: &[f64], k: &[f64]) -> Vec<f64> {
+    let (n, h) = (v.len(), k.len() / 2);
+    (0..n).map(|i| (i.saturating_sub(h)..(i + h + 1).min(n)).map(|j| v[j] * k[j + h - i]).sum()).collect()
+}
+
+/// Mixture search in a powder pattern. The references are lists of reflections, drawn with the width of the
+/// sample's own peaks after both are broadened by the tolerance.
+fn xrd_mixture(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, wavelength: f64, elements: &[String]) -> Res<Option<Mixture>> {
+    let steps = |v: f64| round_half_even(v / XRD_STEP) as usize;
+    let g = crate::util::arange(x[0], x[x.len() - 1], XRD_STEP);
+    if g.len() < (2 * steps(2.0 * tol) + 1).max(100) {
+        return Ok(None);
+    }
+    let mut kern = kernel(steps(2.0 * tol), tol);
+    let ks: f64 = kern.iter().sum();
+    kern.iter_mut().for_each(|v| *v /= ks);
+    let mut yq = convolve(&crate::util::interp(&g, x, y), &kern);
+    let mut d = vec![0.0];
+    d.extend(crate::util::diff(&yq).iter().map(|v| v.abs()));
+    let (noise, mid) = (crate::util::median(&d), crate::util::median(&yq).max(0.0));
+    yq.iter_mut().for_each(|v| *v = (*v - mid - 3.0 * noise).max(0.0));
+    let top = min_max(&yq).1;
+    if top <= 0.0 {
+        return Ok(None);
+    }
+    yq.iter_mut().for_each(|v| *v /= top);
+    let found = find_peaks(&yq, Some(0.05), None, None);
+    let w = crate::peaks::widths(&yq, &found);
+    if w.is_empty() {
+        return Ok(None);
+    }
+    let width = (crate::util::median(&w) * XRD_STEP).clamp(tol, 5.0 * tol);
+    let w2 = width * 2f64.sqrt(); // the square root of a Gaussian peak is wider
+    let kern2 = kernel(steps(1.5 * w2), w2);
+    if kern2.len() > g.len() {
+        return Ok(None);
+    }
+    let kn = dot(&kern2, &kern2).sqrt();
+    let end = g[g.len() - 1];
+    struct Ref {
+        name: String,
+        lid: String,
+        k: usize,
+        at: Vec<(isize, f64)>, // grid position and square root of the intensity
+        norm: f64,
+        extra: f64,
+    }
+    let mut refs: Vec<Ref> = Vec::new();
+    for lid in libs {
+        let Ok(l) = store.load(lid) else { continue };
+        if l.meta.kind != "peaks" || l.meta.technique != "xrd" {
+            continue;
+        }
+        refs.extend(l.meta.entries.par_iter().enumerate().filter(|(_, e)| allowed(&e.formula, elements)).filter_map(|(k, e)| {
+            let rp = reflections(&e.peaks, wavelength, g[0], end);
+            let mut norm: f64 = rp.iter().map(|p| p[1]).sum();
+            for i in 0..rp.len() {
+                for q in rp[i + 1..].iter().take(11) {
+                    norm += 2.0 * (rp[i][1] * q[1]).sqrt() * gauss(q[0] - rp[i][0], w2 * 2f64.sqrt()); // overlapping reflections
+                }
+            }
+            (norm > 0.0).then(|| Ref { name: e.name.clone(), lid: lid.clone(), k, norm: norm.sqrt(), extra: bonus("xrd", &e.name),
+                at: rp.iter().map(|p| (round_half_even((p[0] - g[0]) / XRD_STEP) as isize, p[1].sqrt())).collect() })
+        }).collect::<Vec<_>>());
+    }
+    let by = steps(tol / 4.0) as isize;
+    let last = g.len() as isize - 1;
+    let find = |left: &[Vec<f64>]| -> Res<Vec<Vec<Phase>>> {
+        Ok(left.par_iter().map(|r| {
+            let q: Vec<f64> = r.iter().map(|v| v.sqrt()).collect();
+            let v = convolve(&q, &kern2);
+            let den = dot(&q, &q).sqrt() * kn;
+            let mut s: Vec<(f64, usize, isize)> = refs.iter().enumerate().map(|(i, e)| {
+                let mut best = (f64::NEG_INFINITY, 0);
+                for k in [-by, 0, by] {
+                    let t: f64 = e.at.iter().map(|&(p, a)| a * v[(p + k).clamp(0, last) as usize]).sum();
+                    if t > best.0 {
+                        best = (t, k);
+                    }
+                }
+                (best.0 / e.norm / if den > 0.0 { den } else { 1.0 } + e.extra, i, best.1)
+            }).collect();
+            s.sort_by(|p, q| q.0.total_cmp(&p.0));
+            let mut seen = HashSet::new();
+            let mut out: Vec<Phase> = Vec::new();
+            for &(t, i, k) in s.iter().take(400) {
+                if out.len() < POOL && t > 0.0 && seen.insert(refs[i].name.to_lowercase()) {
+                    out.push((refs[i].name.clone(), refs[i].lid.clone(), refs[i].k, k));
+                }
+            }
+            out
+        }).collect())
+    };
+    let row = |t: &Phase| -> Res<Vec<f64>> {
+        let l = store.load(&t.1)?;
+        let mut f = vec![0.0; g.len()];
+        for p in reflections(&l.meta.entries[t.2].peaks, wavelength, g[0], end) {
+            for (f, x) in f.iter_mut().zip(&g) {
+                *f += p[1] * gauss(x - p[0] - t.3 as f64 * XRD_STEP, width);
+            }
+        }
+        let m = min_max(&f).1;
+        f.iter_mut().for_each(|v| *v /= if m > 0.0 { m } else { 1.0 });
+        Ok(f)
+    };
+    mixture(&yq, "xrd", &|v| v.to_vec(), &find, &row)
+}
+
+/// Phases of a mixture, up to MOST. Phases are added one at a time: candidates are the best phases of the sample
+/// and of what the best combinations so far leave unexplained (all of them taken out, or 60 %). Every combination
+/// is fitted by least squares and scored like a single reference (cosine of the square roots and correlation of
+/// the slopes). Another phase counts only when it raises the score clearly.
+#[allow(clippy::type_complexity)]
+fn mixture(yq: &[f64], technique: &str, smooth: &(dyn Fn(&[f64]) -> Vec<f64> + Sync), find: &dyn Fn(&[Vec<f64>]) -> Res<Vec<Vec<Phase>>>, row: &dyn Fn(&Phase) -> Res<Vec<f64>>) -> Res<Option<Mixture>> {
+    let root = |v: &[f64]| smooth(&v.iter().map(|a| a.sqrt()).collect::<Vec<_>>());
+    let qs = root(yq);
     let qd = gradient(&qs);
     let (ns, nd) = (dot(&qs, &qs).sqrt(), dot(&qd, &qd).sqrt());
     let score = |fit: &[f64]| -> f64 {
@@ -471,8 +595,8 @@ fn mixture(store: &Store, g: &[f64], range: (usize, usize), x: &[f64], y: &[f64]
         if v.is_finite() { v } else { 0.0 }
     };
     let sum = |c: &[usize], w: &[f64], m: &[Vec<f64>]| -> Vec<f64> { (0..yq.len()).map(|p| c.iter().zip(w).map(|(&i, w)| w * m[i][p]).sum()).collect() };
-    let b = smooth(&yq);
-    let mut pool: Vec<Phase> = find(std::slice::from_ref(&yq))?.remove(0);
+    let b = smooth(yq);
+    let mut pool: Vec<Phase> = find(&[yq.to_vec()])?.remove(0);
     if pool.is_empty() {
         return Ok(None);
     }
@@ -573,6 +697,14 @@ fn mixture(store: &Store, g: &[f64], range: (usize, usize), x: &[f64], y: &[f64]
     Ok(Some(Mixture { score: top.score, r2: top.r2, single_r2, gain: gain[0], likely: k > 0, components: top.components, others: best }))
 }
 
+fn reflections(peaks: &[[f64; 2]], wavelength: f64, lo: f64, hi: f64) -> Vec<[f64; 2]> {
+    let map = (wavelength - CU_KA).abs() > 1e-4; // the library has Cu Ka: re-map 2-theta via d-spacing
+    peaks.iter().filter_map(|p| {
+        let s = if map { (p[0] / 2.0).to_radians().sin() * wavelength / CU_KA } else { 0.0 };
+        (s < 1.0).then(|| if map { [2.0 * s.asin().to_degrees(), p[1]] } else { *p })
+    }).filter(|p| p[0] >= lo && p[0] <= hi).collect()
+}
+
 fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: &[f64], peaks: Option<&[[f64; 2]]>, wavelength: f64, elements: &[String]) -> Vec<Match> {
     let (lo, hi) = min_max(y);
     let yn: Vec<f64> = y.iter().map(|v| (v - lo) / if hi > lo { hi - lo } else { 1.0 }).collect();
@@ -590,15 +722,7 @@ fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: 
             if !allowed(&e.formula, elements) {
                 continue;
             }
-            let mut rp: Vec<[f64; 2]> = e.peaks.clone();
-            if (wavelength - CU_KA).abs() > 1e-4 {
-                // re-map 2-theta via d-spacing
-                rp = rp.into_iter().filter_map(|p| {
-                    let s = (p[0] / 2.0).to_radians().sin() * wavelength / CU_KA;
-                    (s < 1.0).then(|| [2.0 * s.asin().to_degrees(), p[1]])
-                }).collect();
-            }
-            rp.retain(|p| p[0] >= x[0] && p[0] <= x[x.len() - 1]);
+            let rp = reflections(&e.peaks, wavelength, x[0], x[x.len() - 1]);
             let (ps, pairs) = peak_score(&sp, &rp, tol);
             scored.push((ps, pairs, rp, lid.clone(), k, l.meta.title.clone()));
         }
@@ -749,14 +873,15 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
     }
     if qr.technique == "xrd" {
         let m = match_xrd(store, &x, &y, qr.libraries, qr.tolerance, qr.weights, qr.peaks, qr.wavelength, qr.elements);
-        return Ok(MatchResult { matches: distinct(m, qr.n, ""), mixture: None, sample: None });
+        let mix = if qr.mixture { xrd_mixture(store, &x, &y, qr.libraries, qr.tolerance, qr.wavelength, qr.elements)? } else { None };
+        return Ok(MatchResult { matches: distinct(m, qr.n, "xrd"), mixture: mix, sample: None });
     }
     if grid_spec(qr.technique).is_none() {
         return Err(format!("Unknown technique '{}'", qr.technique));
     }
     let s = match_spectra(store, &x, &y, qr.technique, qr.libraries, qr.tolerance, qr.weights, qr.peaks, qr.elements)?;
     let mix = if qr.mixture && !s.out.is_empty() {
-        mixture(store, &s.g, s.range, &x, &y, qr.technique, qr.libraries, qr.tolerance, qr.elements)?
+        spectra_mixture(store, &s.g, s.range, &x, &y, qr.technique, qr.libraries, qr.tolerance, qr.elements)?
     } else {
         None
     };

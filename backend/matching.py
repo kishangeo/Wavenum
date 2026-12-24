@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from pybaselines import Baseline
 from scipy.ndimage import uniform_filter1d
-from scipy.signal import find_peaks
+from scipy.signal import find_peaks, peak_widths
 
 import library as L
 from processing import background, despike
@@ -19,7 +19,7 @@ PREFILTER = 300  # ponytail: peak scoring only for the best N by first-pass scor
 # mixture search: most phases, phases of the sample, phases of each residual, combinations taken further and
 # subtracted at each step, combinations reported
 MOST, POOL, SECOND, BEAM, FIRST, REPORT = 4, 30, 8, 20, 8, 5
-COMMON_BONUS = 0.02  # Raman: a common mineral goes before a rare one that scores up to this much better
+COMMON_BONUS = 0.02  # Raman and XRD: a common mineral goes before a rare one that scores up to this much better
 COMMON = frozenset((Path(__file__).parent / 'common_minerals.txt').read_text(encoding='utf-8').split())
 SHIFT_COST = 0.005  # per cm-1 a reference is moved to fit the calibration of the sample
 ELEMENTS = set("""H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr
@@ -34,7 +34,7 @@ def is_common(name):
 
 
 def _bonus(technique, names):
-    return COMMON_BONUS * np.array([is_common(n) for n in names], float) if technique == 'raman' else np.zeros(len(names))
+    return COMMON_BONUS * np.array([is_common(n) for n in names], float) if technique in ('raman', 'xrd') else np.zeros(len(names))
 
 
 def elements_of(formula):
@@ -235,24 +235,98 @@ def _search(Y, technique, lib_ids, rng, blur, sh, allowed, y):
     return out
 
 
-def _mixture(rng, x, y, technique, lib_ids, tol, elements=None):
+def _spectra_mixture(rng, x, y, technique, lib_ids, tol, elements=None):
+    i0, i1 = rng
+    blur = 2 * max(1, round(tol / 2 / L.GRIDS[technique][2])) + 1
+    sh = _shifts(tol, technique)
+    allowed = {lid: _allowed(L.load(lid)[0]['entries'], elements) for lid in lib_ids}
+    yq = L.to_grid(x, y, technique)[0][i0:i1].astype(np.float32) / 255
+    return _mixture(yq, technique, lambda a: uniform_filter1d(a, blur, axis=-1, mode='nearest'),
+                    lambda Y: _search(Y, technique, lib_ids, rng, blur, sh, allowed, yq),
+                    lambda t: _shift(L.load(t[1])[1][t[2], i0:i1].astype(np.float32) / 255, t[3]))
+
+
+XRD_STEP = 0.04  # degrees 2-theta
+
+
+def _gauss(x, fwhm):
+    return np.exp(-4 * np.log(2) * (x / fwhm) ** 2)
+
+
+def _xrd_mixture(x, y, lib_ids, tol, wavelength, elements=None):
+    """Mixture search in a powder pattern. The references are lists of reflections, drawn with the width of the
+    sample's own peaks after both are broadened by the tolerance."""
+    g = np.arange(x[0], x[-1], XRD_STEP)
+    k = np.arange(-round(2 * tol / XRD_STEP), round(2 * tol / XRD_STEP) + 1) * XRD_STEP
+    if len(g) < max(100, len(k)):
+        return None
+    kern = _gauss(k, tol)
+    yq = np.convolve(np.interp(g, x, y), kern / kern.sum(), 'same')
+    noise = np.median(np.abs(np.diff(yq, prepend=yq[0])))
+    yq = yq - np.median(yq) if np.median(yq) > 0 else yq
+    yq = np.clip(yq - 3 * noise, 0, None)
+    yq = (yq / (yq.max() or 1)).astype(np.float32)
+    top = find_peaks(yq, height=0.05)[0]
+    if not len(top):
+        return None
+    width = float(np.clip(np.median(peak_widths(yq, top)[0]) * XRD_STEP, tol, 5 * tol))
+    th, amp, own, ent = [], [], [], []
+    for lid in lib_ids:
+        meta, _ = L.load(lid)
+        if meta['kind'] != 'peaks' or meta['technique'] != 'xrd':
+            continue
+        for j, (e, use) in enumerate(zip(meta['entries'], _allowed(meta['entries'], elements))):
+            rp = _reflections(e, wavelength, g[0], g[-1]) if use else ()
+            if len(rp):
+                th.append(rp[:, 0]); amp.append(np.sqrt(rp[:, 1])); own.append(np.full(len(rp), len(ent))); ent.append((e['name'], lid, j))
+    if not ent:
+        return None
+    th, amp, own = map(np.concatenate, (th, amp, own))
+    w2 = width * 2 ** 0.5  # the square root of a Gaussian peak is wider
+    norm = np.bincount(own, amp ** 2)
+    for d in range(1, 12):  # overlapping reflections
+        near = own[d:] == own[:-d]
+        norm += 2 * np.bincount(own[d:], near * amp[d:] * amp[:-d] * _gauss(th[d:] - th[:-d], w2 * 2 ** 0.5), len(ent))
+    common = _bonus('xrd', [e[0] for e in ent])
+    kern2 = _gauss(np.arange(-round(1.5 * w2 / XRD_STEP), round(1.5 * w2 / XRD_STEP) + 1) * XRD_STEP, w2)
+    if len(kern2) > len(g):
+        return None
+    at = np.round((th - g[0]) / XRD_STEP).astype(int)
+    sh = np.array([-1, 0, 1]) * round(tol / 4 / XRD_STEP)
+
+    def search(Y):
+        out = []
+        for r in Y:
+            q = np.sqrt(r)
+            v = np.convolve(q, kern2, 'same')
+            S = np.stack([np.bincount(own, amp * v[np.clip(at + s, 0, len(g) - 1)], len(ent)) for s in sh])
+            by, S = S.argmax(0), S.max(0) / np.sqrt(norm) / (np.linalg.norm(q) * np.linalg.norm(kern2) or 1) + common
+            seen, best = set(), []
+            for n in np.argsort(-S, kind='stable')[:400]:
+                name = ent[n][0].lower()
+                if len(best) < POOL and S[n] > 0 and name not in seen:
+                    seen.add(name)
+                    best.append((*ent[n], float(sh[by[n]] * XRD_STEP)))
+            out.append(best)
+        return out
+
+    def row(t):
+        rp = _reflections(L.load(t[1])[0]['entries'][t[2]], wavelength, g[0], g[-1])
+        f = (rp[:, 1, None] * _gauss(g - rp[:, 0, None] - t[3], width)).sum(0)
+        return (f / (f.max() or 1)).astype(np.float32)
+
+    return _mixture(yq, 'xrd', lambda a: a, search, row)
+
+
+def _mixture(yq, technique, smooth, search, row):
     """Phases of a mixture, up to MOST. Phases are added one at a time: candidates are the best phases of the
     sample and of what the best combinations so far leave unexplained (all of them taken out, or 60 %). Every
     combination is fitted by least squares and scored like a single reference (cosine of the square roots and
     correlation of the slopes). Another phase counts only when it raises the score clearly."""
-    i0, i1 = rng
-    n = i1 - i0
-    blur = 2 * max(1, round(tol / 2 / L.GRIDS[technique][2])) + 1
-    smooth = lambda a: uniform_filter1d(a, blur, axis=-1, mode='nearest')  # noqa: E731
-    sh = _shifts(tol, technique)
-    allowed = {lid: _allowed(L.load(lid)[0]['entries'], elements) for lid in lib_ids}
-    yq = L.to_grid(x, y, technique)[0][i0:i1].astype(np.float32) / 255
-    search = lambda Y: _search(Y, technique, lib_ids, rng, blur, sh, allowed, yq)  # noqa: E731
     qs = smooth(np.sqrt(yq))
     qd = np.gradient(qs)
     qs, qd = qs / np.linalg.norm(qs), qd / (np.linalg.norm(qd) or 1)
     b = smooth(yq).astype(float)
-    row = lambda t: _shift(L.load(t[1])[1][t[2], i0:i1].astype(np.float32) / 255, t[3])  # noqa: E731
 
     def score(fit):
         f = smooth(np.sqrt(fit))
@@ -329,6 +403,16 @@ def _mixture(rng, x, y, technique, lib_ids, tol, elements=None):
     return dict(best[0], single_r2=float(single), gain=gain[0], others=best[1:], likely=k > 0)
 
 
+def _reflections(e, wavelength, lo, hi):
+    """Reflections of a reference within lo to hi, for the wavelength of the sample (the library has Cu Ka)."""
+    rp = np.array(e['peaks'], float).reshape(-1, 2)
+    if abs(wavelength - CU_KA) > 1e-4 and len(rp):  # re-map 2-theta via d-spacing
+        s = np.sin(np.radians(rp[:, 0] / 2)) * wavelength / CU_KA
+        rp = rp[s < 1]
+        rp[:, 0] = 2 * np.degrees(np.arcsin(s[s < 1]))
+    return rp[(rp[:, 0] >= lo) & (rp[:, 0] <= hi)]
+
+
 def _match_xrd(x, y, lib_ids, tol, w, peaks, wavelength, elements=None):
     yn = (y - y.min()) / ((y.max() - y.min()) or 1.0)
     sp = peaks if peaks is not None else _sample_peaks(x, yn, n=25)
@@ -340,12 +424,7 @@ def _match_xrd(x, y, lib_ids, tol, w, peaks, wavelength, elements=None):
         for e, use in zip(meta['entries'], _allowed(meta['entries'], elements)):
             if not use:
                 continue
-            rp = np.array(e['peaks'], float).reshape(-1, 2)
-            if abs(wavelength - CU_KA) > 1e-4 and len(rp):  # re-map 2-theta via d-spacing
-                s = np.sin(np.radians(rp[:, 0] / 2)) * wavelength / CU_KA
-                rp = rp[s < 1]
-                rp[:, 0] = 2 * np.degrees(np.arcsin(s[s < 1]))
-            rp = rp[(rp[:, 0] >= x[0]) & (rp[:, 0] <= x[-1])]
+            rp = _reflections(e, wavelength, x[0], x[-1])
             ps, pairs = peak_score(sp, rp, tol)
             out.append((ps, pairs, rp, e, meta['title']))
     out.sort(key=lambda t: -t[0])
@@ -470,10 +549,11 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=
     if technique == 'vnir':
         return _match_vnir(x, y, lib_ids, tol, weights, peaks, n)
     if technique == 'xrd':
-        return dict(matches=_distinct(_match_xrd(x, y, lib_ids, tol, weights, peaks, wavelength, elements), n), mixture=None)
+        return dict(matches=_distinct(_match_xrd(x, y, lib_ids, tol, weights, peaks, wavelength, elements), n, technique),
+                    mixture=_xrd_mixture(x, y, lib_ids, tol, wavelength, elements) if mixture else None)
     res, g, q, rng = _match_spectra(x, y, technique, lib_ids, tol, weights, peaks, elements)
     top = _distinct(res, n, technique)
-    mix = _mixture(rng, x, y, technique, lib_ids, tol, elements) if mixture and top else None
+    mix = _spectra_mixture(rng, x, y, technique, lib_ids, tol, elements) if mixture and top else None
     for t in top:
         _, M = L.load(t.pop('_lid'))
         j0, j1 = t.pop('_range')
@@ -501,6 +581,11 @@ if __name__ == '__main__':
     hit = d[:, 1].copy()
     hit[[90, 91, 700]] += np.array([4, 1, 7]) * hit.max()  # cosmic rays
     assert match(d[:, 0], hit, 'raman', libs, 8, auto_baseline=True)['matches'][0]['name'].lower().startswith('quartz')
+    xm = {e['name']: e['peaks'] for e in L.load('cod_minerals_xrd')[0]['entries'][::-1]}
+    xt = np.arange(5, 80, 0.02)
+    yt = 50 + sum(f * _gauss(xt[:, None] - np.array(xm[n])[:, 0] - 0.03, 0.12) @ np.array(xm[n])[:, 1] for n, f in (('Quartz', 9), ('Calcite', 6), ('Hematite', 4)))
+    m = match(xt, yt, 'xrd', ['cod_minerals_xrd'], 0.2, mixture=True)['mixture']
+    assert m['likely'] and [c['name'] for c in m['components']] == ['Quartz', 'Calcite', 'Hematite'], m
     assert is_common('Quartz') and is_common('AllaniteCe') and not is_common('Petersenite-(Ce)')
     assert elements_of('Mg1.8 Fe0.2 Si O4 H0.1') == {'Mg', 'Fe', 'Si'} and elements_of('CaMg(CO3)2') == {'Ca', 'Mg'}
     moved = match(d[:, 0] + 6, d[:, 1], 'raman', ['rruff_raman_excellent'], 8)['matches'][0]  # spectrometer 6 cm-1 off
