@@ -6,6 +6,7 @@ Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
 Improved:
 
+- Mixture search for Raman gives fewer false alarms: a mineral with only one or two strong bands, which can explain any leftover signal, now needs more support. In a test with 176 pure spectra from other laboratories, 10 % were reported as mixtures instead of 14 %; of 313 two-mineral mixtures, 84 % were noticed (before: 86 %).
 - Mineral ID treats different names of one mineral as one: barite and baryte, sulfur and sulphur, AllaniteCe and Allanite-(Ce), Brucite and Brucite (deuterated). It is listed once, which leaves room for other candidates, and Browse library finds it under either name.
 - Comparing techniques (Raman with XRD, for example) now recognises such a mineral in both. Before, barite found by Raman and baryte found by XRD did not count as agreement.
 - **Meteorite minerals only** no longer leaves out references written as Baryte, Sulphur, Cementite or Apatite-(CaF), and common minerals are recognised under these names too.

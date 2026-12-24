@@ -486,7 +486,7 @@ fn spectra_mixture(store: &Store, g: &[f64], range: (usize, usize), x: &[f64], y
         let m = l.matrix.as_ref().ok_or("Library without spectra")?;
         Ok(moved(&m.row(t.2)[i0..i1].iter().map(|&v| v as f64 / 255.0).collect::<Vec<_>>(), t.3))
     };
-    mixture(&yq, &|t| bonus(technique, &t.0), &|v| uniform_filter_nearest(v, blur), &|left| search(store, left, technique, libs, g, range, blur, &sh, &yq, elements), &row)
+    mixture(&yq, &|t| bonus(technique, &t.0), &|v| uniform_filter_nearest(v, blur), &|left| search(store, left, technique, libs, g, range, blur, &sh, &yq, elements), &row, &few_bands)
 }
 
 const XRD_STEP: f64 = 0.04; // degrees 2-theta
@@ -611,15 +611,24 @@ fn xrd_mixture(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w
         Ok(f)
     };
     let extra: HashMap<(&str, usize), f64> = refs.iter().map(|r| ((r.lid.as_str(), r.k), r.extra)).collect();
-    mixture(&yq, &|t| extra[&(t.1.as_str(), t.2)], &|v| v.to_vec(), &find, &row)
+    mixture(&yq, &|t| extra[&(t.1.as_str(), t.2)], &|v| v.to_vec(), &find, &row, &|_| 0.0)
+}
+
+/// Raman and FTIR: score taken off a combination for a phase with a single band, half of it for two.
+const FEW_BANDS: f64 = 0.03;
+
+/// What a phase costs: one with few strong bands can explain any leftover. r: its spectrum.
+fn few_bands(r: &[f64]) -> f64 {
+    let p: Vec<f64> = r.windows(3).filter(|w| w[1] > w[0] && w[1] >= w[2] && w[1] > 0.03).map(|w| w[1]).collect();
+    if p.is_empty() { FEW_BANDS } else { FEW_BANDS * dot(&p, &p) / p.iter().sum::<f64>().powi(2) }
 }
 
 /// Phases of a mixture, up to MOST. Phases are added one at a time: candidates are the best phases of the sample
 /// and of what the best combinations so far leave unexplained (all of them taken out, or 60 %). Every combination
 /// is fitted by least squares and scored like a single reference (cosine of the square roots and correlation of
-/// the slopes). Another phase counts only when it raises the score clearly.
+/// the slopes), less the cost of every phase. Another phase counts only when it raises the score clearly.
 #[allow(clippy::type_complexity)]
-fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -> Vec<f64> + Sync), find: &dyn Fn(&[Vec<f64>]) -> Res<Vec<Vec<Phase>>>, row: &dyn Fn(&Phase) -> Res<Vec<f64>>) -> Res<Option<Mixture>> {
+fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -> Vec<f64> + Sync), find: &dyn Fn(&[Vec<f64>]) -> Res<Vec<Vec<Phase>>>, row: &dyn Fn(&Phase) -> Res<Vec<f64>>, cost: &dyn Fn(&[f64]) -> f64) -> Res<Option<Mixture>> {
     let root = |v: &[f64]| smooth(&v.iter().map(|a| a.sqrt()).collect::<Vec<_>>());
     let qs = root(yq);
     let qd = gradient(&qs);
@@ -638,9 +647,10 @@ fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -
     }
     let mut c: Vec<Vec<f64>> = pool.iter().map(row).collect::<Res<_>>()?;
     let mut common: Vec<f64> = pool.iter().map(bonus).collect();
+    let mut costs: Vec<f64> = c.iter().map(|v| cost(v)).collect();
     let mut cs: Vec<Vec<f64>> = c.iter().map(|v| smooth(v)).collect();
     type Level = Vec<(f64, Vec<usize>, Vec<f64>)>; // score, phases, weights
-    let mut first: Level = (0..pool.len()).map(|k| (score(&c[k]) + common[k], vec![k], vec![dot(&cs[k], &b) / dot(&cs[k], &cs[k]).max(f64::MIN_POSITIVE)])).collect();
+    let mut first: Level = (0..pool.len()).map(|k| (score(&c[k]) + common[k] - costs[k], vec![k], vec![dot(&cs[k], &b) / dot(&cs[k], &cs[k]).max(f64::MIN_POSITIVE)])).collect();
     first.sort_by(|p, q| q.0.total_cmp(&p.0));
     let mut levels = vec![first];
     for m in 2..=MOST {
@@ -659,6 +669,7 @@ fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -
             if !pool.contains(&t) {
                 c.push(row(&t)?);
                 cs.push(smooth(c.last().unwrap()));
+                costs.push(cost(c.last().unwrap()));
                 common.push(bonus(&t));
                 pool.push(t);
             }
@@ -683,7 +694,7 @@ fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -
             let a = i.iter().map(|&p| i.iter().map(|&q| gram[p][q] + if p == q { ridge } else { 0.0 }).collect()).collect();
             let w = solve(a, i.iter().map(|&p| r[p]).collect());
             let all: f64 = w.iter().map(|v| v.abs()).sum();
-            w.iter().all(|&v| v > 0.03 * all).then(|| (score(&sum(&i, &w, &c)) + i.iter().map(|&p| common[p]).sum::<f64>() / m as f64, i, w))
+            w.iter().all(|&v| v > 0.03 * all).then(|| (score(&sum(&i, &w, &c)) + i.iter().map(|&p| common[p]).sum::<f64>() / m as f64 - i.iter().map(|&p| costs[p]).sum::<f64>(), i, w))
         }).collect();
         if level.is_empty() {
             break;
@@ -698,7 +709,7 @@ fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -
     let names: Vec<String> = pool.iter().map(|t| phase_key(&t.0)).collect();
     let plain = |v: f64, i: &[usize]| v - i.iter().map(|&p| common[p]).sum::<f64>() / i.len() as f64; // score without the bonus
     let gain: Vec<f64> = levels.windows(2).map(|l| plain(l[1][0].0, &l[1][0].1) - plain(l[0][0].0, &l[0][0].1)).collect();
-    // phases beyond the first that count; a gain of 0.06 is passed by 77 % of two-phase mixtures and about 1 in 7 pure spectra from other laboratories
+    // phases beyond the first that count; a gain of 0.06 is passed by 84 % of two-phase mixtures and about 1 in 10 pure spectra from other laboratories
     let k = gain.iter().enumerate().take_while(|(i, g)| **g > if *i > 0 { 0.025 } else { 0.06 }).count();
     let level = &levels[k.max(1)];
     let ss = dot(&b, &b).max(f64::MIN_POSITIVE);
@@ -714,7 +725,7 @@ fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -
         let mut o: Vec<usize> = (0..i.len()).collect();
         o.sort_by(|&p, &q| w[q].total_cmp(&w[p]));
         let all: f64 = w.iter().sum();
-        best.push(Combination { score: 100.0 * plain(*v, i), r2: r2(i, w),
+        best.push(Combination { score: 100.0 * (plain(*v, i) + i.iter().map(|&p| costs[p]).sum::<f64>()), r2: r2(i, w),
             components: o.iter().map(|&p| Component { name: pool[i[p]].0.clone(), fraction: w[p] / all, alternatives: Vec::new() }).collect() });
     }
     let mut top = best.remove(0);
@@ -1009,6 +1020,9 @@ mod tests {
         assert!(phase_key("Barite") == phase_key("Baryte") && phase_key("Barite (Wards)") == phase_key("Baryte") && phase_key("AllaniteCe") == phase_key("Allanite-(Ce)"));
         assert!(phase_key("Antarcticite (Sr)") != phase_key("Antarcticite") && phase_key("Diamond") != phase_key("Lonsdaleite"));
         assert!(is_meteoritic("Baryte") && is_meteoritic("Apatite-(CaF)"));
+        let one: Vec<f64> = (0..500).map(|i| (-((i as f64 - 200.0) / 5.0).powi(2)).exp()).collect();
+        let two: Vec<f64> = one.iter().zip(one.iter().rev()).map(|(a, b)| a + b).collect();
+        assert!((few_bands(&one) - FEW_BANDS).abs() < 1e-9 && (few_bands(&two) - FEW_BANDS / 2.0).abs() < 1e-6);
         assert!(is_common("Quartz") && is_common("AllaniteCe") && !is_common("Petersenite-(Ce)"));
         assert!(may("Mg1.9 Fe0.1 Si O4", &known) && !may("Mg1.8 Fe0.2 Si O4", &known) && may("", &known) && !may("CaMg(CO3)2", &known));
     }

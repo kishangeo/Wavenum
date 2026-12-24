@@ -263,7 +263,16 @@ def _spectra_mixture(rng, x, y, technique, lib_ids, tol, elements=None):
     yq = L.to_grid(x, y, technique)[0][i0:i1].astype(np.float32) / 255
     return _mixture(yq, lambda pool: _bonus(technique, [t[0] for t in pool]), lambda a: uniform_filter1d(a, blur, axis=-1, mode='nearest'),
                     lambda Y: _search(Y, technique, lib_ids, rng, blur, sh, allowed, yq),
-                    lambda t: _shift(L.load(t[1])[1][t[2], i0:i1].astype(np.float32) / 255, t[3]))
+                    lambda t: _shift(L.load(t[1])[1][t[2], i0:i1].astype(np.float32) / 255, t[3]), _few_bands)
+
+
+FEW_BANDS = 0.03  # Raman and FTIR: score taken off a combination for a phase with a single band, half of it for two
+
+
+def _few_bands(r):
+    """What a phase costs: one with few strong bands can explain any leftover. r: its spectrum."""
+    p = r[1:-1][(r[1:-1] > r[:-2]) & (r[1:-1] >= r[2:]) & (r[1:-1] > 0.03)].astype(float)
+    return FEW_BANDS * float((p ** 2).sum() / p.sum() ** 2) if len(p) else FEW_BANDS
 
 
 XRD_STEP = 0.04  # degrees 2-theta
@@ -342,11 +351,11 @@ def _xrd_mixture(x, y, lib_ids, tol, wavelength, elements=None):
     return _mixture(yq, lambda pool: np.array([extra[t[1:3]] for t in pool]), lambda a: a, search, row)
 
 
-def _mixture(yq, bonus, smooth, search, row):
+def _mixture(yq, bonus, smooth, search, row, cost=lambda r: 0.0):
     """Phases of a mixture, up to MOST. Phases are added one at a time: candidates are the best phases of the
     sample and of what the best combinations so far leave unexplained (all of them taken out, or 60 %). Every
     combination is fitted by least squares and scored like a single reference (cosine of the square roots and
-    correlation of the slopes). Another phase counts only when it raises the score clearly."""
+    correlation of the slopes), less the cost of every phase. Another phase counts only when it raises the score clearly."""
     qs = smooth(np.sqrt(yq))
     qd = np.gradient(qs)
     qs, qd = qs / np.linalg.norm(qs), qd / (np.linalg.norm(qd) or 1)
@@ -363,7 +372,8 @@ def _mixture(yq, bonus, smooth, search, row):
         return None
     C = np.array([row(t) for t in pool])
     common = bonus(pool)
-    v = score(C) + common
+    costs = np.array([cost(r) for r in C])
+    v = score(C) + common - costs
     B = smooth(C).astype(float)
     levels = [[(float(v[k]), (int(k),), np.array([B[k] @ b / (B[k] @ B[k] or 1)])) for k in np.argsort(-v, kind='stable')]]
     for m in range(2, MOST + 1):
@@ -376,6 +386,7 @@ def _mixture(yq, bonus, smooth, search, row):
                 pool += new
                 common = bonus(pool)
                 C = np.vstack([C, [row(t) for t in new]])
+                costs = np.array([cost(r) for r in C])
                 B = smooth(C).astype(float)
         names = [L.phase_key(t[0]) for t in pool]
         start = [(i,) for i in range(len(pool))] if m == 2 else [c for _, c, _ in levels[-1][:BEAM]]
@@ -389,14 +400,14 @@ def _mixture(yq, bonus, smooth, search, row):
         I, W = I[ok], W[ok]
         if not len(I):
             break
-        v = np.concatenate([score(np.einsum('ij,ijk->ik', W[t:t + 400].astype(np.float32), C[I[t:t + 400]])) for t in range(0, len(I), 400)]) + common[I].mean(1)
+        v = np.concatenate([score(np.einsum('ij,ijk->ik', W[t:t + 400].astype(np.float32), C[I[t:t + 400]])) for t in range(0, len(I), 400)]) + common[I].mean(1) - costs[I].sum(1)
         levels.append([(float(v[z]), tuple(int(i) for i in I[z]), W[z]) for z in np.argsort(-v, kind='stable')[:2 * BEAM]])
     if len(levels) < 2:
         return None
     names = [L.phase_key(t[0]) for t in pool]
     plain = lambda t: t[0] - common[list(t[1])].mean()  # noqa: E731  score without the bonus
     gain = [plain(levels[k][0]) - plain(levels[k - 1][0]) for k in range(1, len(levels))]
-    k = 0  # phases beyond the first that count: a gain of 0.06 is passed by 77 % of two-phase mixtures and about 1 in 7 pure spectra from other laboratories
+    k = 0  # phases beyond the first that count: a gain of 0.06 is passed by 84 % of two-phase mixtures and about 1 in 10 pure spectra from other laboratories
     while k < len(gain) and gain[k] > (0.025 if k else 0.06):
         k += 1
     level = levels[max(k, 1)]
@@ -412,7 +423,7 @@ def _mixture(yq, bonus, smooth, search, row):
         key = frozenset(names[i] for i in c)
         if key not in seen and len(best) < REPORT:
             seen.add(key)
-            best.append(describe(plain((v, c)), c, w))
+            best.append(describe(plain((v, c)) + costs[list(c)].sum(), c, w))
     top = {names[i]: i for i in level[0][1]}
     for part in best[0]['components']:  # phases that fit nearly as well in place of this one
         rest, alt = set(top) - {L.phase_key(part['name'])}, []
@@ -678,6 +689,8 @@ if __name__ == '__main__':
     assert len({L.phase_key(n) for n in ('Barite', 'Baryte', 'Barite (Wards)')}) == 1 and L.phase_key('AllaniteCe') == L.phase_key('Allanite-(Ce)')
     assert L.phase_key('Antarcticite (Sr)') != L.phase_key('Antarcticite') and L.phase_key('Diamond') != L.phase_key('Lonsdaleite')
     assert _listed('Baryte', METEORITIC) and _listed('Apatite-(CaF)', METEORITIC) and 'Baryte' in {h['name'] for h in L.search('barite', 'raman')}
+    one = np.exp(-((np.arange(500) - 200) / 5.0) ** 2)
+    assert abs(_few_bands(one) - FEW_BANDS) < 1e-9 and abs(_few_bands(one + one[::-1]) - FEW_BANDS / 2) < 1e-6
     assert is_common('Quartz') and is_common('AllaniteCe') and not is_common('Petersenite-(Ce)')
     assert elements_of('Mg1.8 Fe0.2 Si O4 H0.1') == {'Mg', 'Fe', 'Si'} and elements_of('CaMg(CO3)2') == {'Ca', 'Mg'}
     moved = match(d[:, 0] + 6, d[:, 1], 'raman', ['rruff_raman_excellent'], 8)['matches'][0]  # spectrometer 6 cm-1 off
