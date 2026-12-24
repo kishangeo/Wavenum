@@ -31,7 +31,8 @@ const pick = async v => { const e = await until(() => [...document.querySelector
 const identify = async () => { await click('Mineral ID'); await click('Identify'); await until(() => btn('Identify') && document.querySelector('#mi-results li')); await zz(300);
   return document.querySelector('#mi-results li').innerText.replace(/\s+/g, ' ').slice(0, 40) };
 // what a user does: click the four axis points, type their values, click the curve, send it; returns the strongest band
-const digitize = async file => { await pick(file); const c = await until(() => document.querySelector('canvas'), 15000); await until(() => c.width > 1000);
+const digitize = async file => { const old = document.querySelector('canvas'); if (old) old.width = 1;  // so that the wait below is for the new picture
+  await pick(file); const c = await until(() => document.querySelector('canvas'), 15000); await until(() => c.width > 1000);
   const at = async (x, y) => { const b = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: b.left + x * b.width, clientY: b.top + y * b.height })); await zz(200) };
   await at(0.165, 0.88); await at(0.959, 0.88); await at(0.12, 0.8727); await at(0.12, 0.0795); await at(271.5 / 1200, 119 / 675);
   for (const [n, v] of [['Xmin', 200], ['Xmax', 1400], ['Ymin', 0], ['Ymax', 1200]]) { const e = document.querySelector(`[aria-label="${n} value"]`);
