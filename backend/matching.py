@@ -430,6 +430,55 @@ def _reflections(e, wavelength, lo, hi):
     return rp[(rp[:, 0] >= lo) & (rp[:, 0] <= hi)]
 
 
+ZERO_STEP, ZERO_COST = 0.02, 10.0  # zero-point shifts tried in XRD (°), and points taken off the score per degree
+_lines = {}  # library -> (its entries, positions and intensities of all lines, one row per entry, unused places NaN and 0)
+
+
+def _line_rows(lid, entries):
+    if lid not in _lines or _lines[lid][0] is not entries:
+        P = np.full((len(entries), max([len(e['peaks']) for e in entries] + [1]), 2), np.nan)
+        for k, e in enumerate(entries):
+            P[k, :len(e['peaks'])] = np.array(e['peaks'], float).reshape(-1, 2)
+        _lines[lid] = (entries, P[:, :, 0], np.nan_to_num(P[:, :, 1]))
+    return _lines[lid][1:]
+
+
+def _first_scores(sp, R, I, tol):
+    """peak_score of many references at once (rows of positions R, NaN where unused, and intensities I), at its best
+    with the lines in place or moved by 0.6 of the tolerance either way: the first choice allows for a zero-point error."""
+    out = np.zeros(len(R))
+    for c in range(0, len(R) if len(sp) else 0, 1000):
+        d, i = R[c:c + 1000, None, :] - sp[None, :, 0, None], I[c:c + 1000]
+        for z in (0, -0.6 * tol, 0.6 * tol):
+            with np.errstate(divide='ignore', invalid='ignore'):
+                hit = np.abs(d + z) <= tol
+                a = (i * hit.any(1)).sum(1) / i.sum(1)
+                b = hit.any(2) @ sp[:, 1] / sp[:, 1].sum()
+                p = np.nan_to_num(2 * a * b / (a + b)) - abs(z) * ZERO_COST / 100
+            out[c:c + 1000] = p if z == 0 else np.maximum(out[c:c + 1000], p)
+    return out
+
+
+def _profile(x, rp, z):
+    """Pattern drawn from reflections moved by z; each line only where it is above 1e-21 of its height."""
+    y = np.zeros(len(x))
+    for p, h in rp:
+        a, b = np.searchsorted(x, (p + z - 0.8, p + z + 0.8))
+        y[a:b] += h * np.exp(-0.5 * ((x[a:b] - p - z) / 0.08) ** 2)
+    return y / (y.max(initial=0) or 1.0)
+
+
+def _zero(sp, rp, tol):
+    """Zero-point shift within the tolerance that brings the lines of a reference closest to those of the sample."""
+    n = round(min(tol, 0.2) / ZERO_STEP)
+    z = np.arange(-n, n + 1) * ZERO_STEP
+    if not len(sp) or not len(rp):
+        return 0.0
+    d = rp[None, :, None, 0] + z[:, None, None] - sp[None, None, :, 0]
+    fit = (np.sqrt(np.maximum(rp[None, :, None, 1] * sp[None, None, :, 1], 0)) * np.exp(-0.5 * (d / 0.08) ** 2)).sum((1, 2))
+    return round(float(z[fit.argmax()]), 2)
+
+
 def _match_xrd(x, y, lib_ids, tol, w, peaks, wavelength, elements=None):
     yn = (y - y.min()) / ((y.max() - y.min()) or 1.0)
     sp = peaks if peaks is not None else _sample_peaks(x, yn, n=25)
@@ -438,23 +487,35 @@ def _match_xrd(x, y, lib_ids, tol, w, peaks, wavelength, elements=None):
         meta, _ = L.load(lid)
         if meta['kind'] != 'peaks' or meta['technique'] != 'xrd':
             continue
-        for e, use in zip(meta['entries'], _allowed(meta, elements)):
-            if not use:
-                continue
-            rp = _reflections(e, wavelength, x[0], x[-1])
-            ps, pairs = peak_score(sp, rp, tol)
-            out.append((ps, pairs, rp, e, meta['title']))
+        ks = np.flatnonzero(_allowed(meta, elements))
+        R, I = (v[ks] for v in _line_rows(lid, meta['entries']))
+        with np.errstate(invalid='ignore'):
+            if abs(wavelength - CU_KA) > 1e-4:  # re-map 2-theta via d-spacing
+                R = 2 * np.degrees(np.arcsin(np.sin(np.radians(R / 2)) * wavelength / CU_KA))
+            R = np.where((R >= x[0]) & (R <= x[-1]), R, np.nan)
+        I = np.where(np.isnan(R), 0, I)
+        out += [(p, meta['entries'][k], meta['title']) for p, k in zip(_first_scores(sp, R, I, tol), ks)]
     out.sort(key=lambda t: -t[0])
     res = []
-    for ps, pairs, rp, e, title in out[:PREFILTER]:
-        ref = (rp[:, 1, None] * np.exp(-0.5 * ((x[None, :] - rp[:, 0, None]) / 0.08) ** 2)).sum(0)
-        m = ref.max() or 1.0
-        ref = ref / m
-        cos = float(ref @ yn / (np.linalg.norm(ref) * np.linalg.norm(yn) or 1.0))
-        pear = float(np.corrcoef(ref, yn)[0, 1]) if ref.std() else 0.0
-        res.append(dict(name=e['name'], formula=e['formula'], system=e['system'], info=e['info'], library=title,
-                        score=_combine(cos, pear, ps, w), cosine=cos, pearson=pear, peak=ps, pairs=pairs,
-                        ref_peaks=rp.tolist(), ref=dict(x=x.tolist(), y=ref.tolist())))
+    yc, yl = yn - yn.mean(), np.linalg.norm(yn)
+    for _, e, title in out[:PREFILTER]:
+        rp = _reflections(e, wavelength, x[0], x[-1])
+        best = None
+        for z in dict.fromkeys((0.0, _zero(sp, rp, tol))):
+            ref = _profile(x, rp, z)
+            cos = float(ref @ yn / (np.linalg.norm(ref) * yl or 1.0))
+            rc = ref - ref.mean()
+            pear = float(rc @ yc / (np.linalg.norm(rc) * np.linalg.norm(yc) or 1.0))
+            ps, pairs = peak_score(sp, rp + [z, 0], tol)
+            score = max(0.0, _combine(cos, pear, ps, w) - ZERO_COST * abs(z))
+            if best is None or score > best['score']:
+                # shift: degrees by which the lines of the sample lie above those of the reference
+                best = dict(name=e['name'], formula=e['formula'], system=e['system'], info=e['info'], library=title, score=score,
+                            cosine=cos, pearson=pear, peak=ps, pairs=[[a, b - z] for a, b in pairs], shift=z,
+                            ref_peaks=rp.tolist())
+                if not z:
+                    shown = dict(x=x.tolist(), y=ref.tolist())  # drawn where the reference has its lines
+        res.append(dict(best, ref=shown))
     return res
 
 
@@ -603,6 +664,9 @@ if __name__ == '__main__':
     yt = 50 + sum(f * _gauss(xt[:, None] - np.array(xm[n])[:, 0] - 0.03, 0.12) @ np.array(xm[n])[:, 1] for n, f in (('Quartz', 9), ('Calcite', 6), ('Hematite', 4)))
     m = match(xt, yt, 'xrd', ['cod_minerals_xrd'], 0.2, mixture=True)['mixture']
     assert m['likely'] and [c['name'] for c in m['components']] == ['Quartz', 'Calcite', 'Hematite'], m
+    off = 50 + _gauss(xt[:, None] - np.array(xm['Quartz'])[:, 0] - 0.16, 0.12) @ np.array(xm['Quartz'])[:, 1]  # zero point 0.16° off
+    top = match(xt, off, 'xrd', ['cod_minerals_xrd'], 0.2)['matches'][0]
+    assert top['name'].startswith('Quartz') and abs(top['shift'] - 0.16) < 0.03 and top['score'] > 90, (top['name'], top['shift'], top['score'])
     assert is_common('Quartz') and is_common('AllaniteCe') and not is_common('Petersenite-(Ce)')
     assert elements_of('Mg1.8 Fe0.2 Si O4 H0.1') == {'Mg', 'Fe', 'Si'} and elements_of('CaMg(CO3)2') == {'Ca', 'Mg'}
     moved = match(d[:, 0] + 6, d[:, 1], 'raman', ['rruff_raman_excellent'], 8)['matches'][0]  # spectrometer 6 cm-1 off

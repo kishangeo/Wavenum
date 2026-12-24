@@ -731,6 +731,31 @@ fn reflections(peaks: &[[f64; 2]], wavelength: f64, lo: f64, hi: f64) -> Vec<[f6
     }).filter(|p| p[0] >= lo && p[0] <= hi).collect()
 }
 
+const ZERO_STEP: f64 = 0.02; // zero-point shifts tried in XRD (°)
+const ZERO_COST: f64 = 10.0; // points taken off the score per degree
+
+fn at_zero(rp: &[[f64; 2]], z: f64) -> Vec<[f64; 2]> {
+    rp.iter().map(|p| [p[0] + z, p[1]]).collect()
+}
+
+/// Zero-point shift within the tolerance that brings the lines of a reference closest to those of the sample.
+fn zero(sp: &[[f64; 2]], rp: &[[f64; 2]], tol: f64) -> f64 {
+    let n = (tol.min(0.2) / ZERO_STEP).round_ties_even() as i32;
+    if sp.is_empty() || rp.is_empty() {
+        return 0.0;
+    }
+    let mut best = (f64::NEG_INFINITY, 0.0);
+    for k in -n..=n {
+        let z = k as f64 * ZERO_STEP;
+        let fit: f64 = rp.iter().flat_map(|r| sp.iter().map(move |s| (r[1] * s[1]).max(0.0).sqrt() * (-0.5 * ((r[0] + z - s[0]) / 0.08).powi(2)).exp())).sum();
+        if fit > best.0 {
+            best = (fit, z);
+        }
+    }
+    (best.1 * 100.0).round() / 100.0
+}
+
+#[allow(clippy::too_many_arguments)]
 fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: &[f64], peaks: Option<&[[f64; 2]]>, wavelength: f64, elements: &[String]) -> Vec<Match> {
     let (lo, hi) = min_max(y);
     let yn: Vec<f64> = y.iter().map(|v| (v - lo) / if hi > lo { hi - lo } else { 1.0 }).collect();
@@ -738,7 +763,7 @@ fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: 
         Some(p) => p.to_vec(),
         None => sample_peaks(x, &yn, 25),
     };
-    let mut scored: Vec<(f64, Vec<[f64; 2]>, Vec<[f64; 2]>, String, usize, String)> = Vec::new();
+    let mut scored: Vec<(f64, Vec<[f64; 2]>, String, usize, String)> = Vec::new();
     for lid in libs {
         let Ok(l) = store.load(lid) else { continue };
         if l.meta.kind != "peaks" || l.meta.technique != "xrd" {
@@ -750,38 +775,39 @@ fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: 
                 continue;
             }
             let rp = reflections(&e.peaks, wavelength, x[0], x[x.len() - 1]);
-            let (ps, pairs) = peak_score(&sp, &rp, tol);
-            scored.push((ps, pairs, rp, lid.clone(), k, l.meta.title.clone()));
+            // the first choice also allows for a zero-point error
+            let first = [0.0, -0.6 * tol, 0.6 * tol].iter().map(|z| peak_score(&sp, &at_zero(&rp, *z), tol).0 - z.abs() * ZERO_COST / 100.0).fold(f64::NEG_INFINITY, f64::max);
+            scored.push((first, rp, lid.clone(), k, l.meta.title.clone()));
         }
     }
     scored.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let ynorm = dot(&yn, &yn).sqrt();
-    let ymean = crate::util::mean(&yn);
     let mut res = Vec::new();
-    for (ps, pairs, rp, lid, k, title) in scored.into_iter().take(PREFILTER) {
+    for (_, rp, lid, k, title) in scored.into_iter().take(PREFILTER) {
         let Ok(l) = store.load(&lid) else { continue };
         let e = &l.meta.entries[k];
-        let mut r: Vec<f64> = x.iter().map(|&xi| rp.iter().map(|p| p[1] * (-0.5 * ((xi - p[0]) / 0.08).powi(2)).exp()).sum()).collect();
-        let m = min_max(&r).1;
-        let m = if m != 0.0 { m } else { 1.0 };
-        r.iter_mut().for_each(|v| *v /= m);
-        let nr = dot(&r, &r).sqrt();
-        let den = nr * ynorm;
-        let cos = dot(&r, &yn) / if den != 0.0 { den } else { 1.0 };
-        let rmean = crate::util::mean(&r);
-        let sd = crate::util::std(&r);
-        let pear = if sd != 0.0 {
-            let cov: f64 = r.iter().zip(&yn).map(|(a, b)| (a - rmean) * (b - ymean)).sum();
-            let vy: f64 = yn.iter().map(|b| (b - ymean).powi(2)).sum();
-            cov / ((r.iter().map(|a| (a - rmean).powi(2)).sum::<f64>() * vy).sqrt())
-        } else {
-            0.0
-        };
-        res.push(Match {
-            name: e.name.clone(), formula: e.formula.clone(), system: e.system.clone(), info: e.info.clone(), library: title,
-            score: combine(cos, pear, ps, w), cosine: cos, pearson: if pear.is_finite() { pear } else { 0.0 }, peak: ps, pairs,
-            ref_peaks: rp, shift: 0.0, outside: 0.0, reference: Some(RefCurve { x: x.to_vec(), y: r }), lib: lid, k, range: (0, 0),
-        });
+        let mut best: Option<Match> = None;
+        let mut shown = Vec::new();
+        let z1 = zero(&sp, &rp, tol);
+        for z in [0.0, z1].into_iter().take(if z1 == 0.0 { 1 } else { 2 }) {
+            let mut r: Vec<f64> = x.iter().map(|&xi| rp.iter().map(|p| p[1] * (-0.5 * ((xi - p[0] - z) / 0.08).powi(2)).exp()).sum()).collect();
+            let m = min_max(&r).1;
+            let m = if m != 0.0 { m } else { 1.0 };
+            r.iter_mut().for_each(|v| *v /= m);
+            let (cos, pear) = cos_pearson(&r, &yn);
+            let (ps, pairs) = peak_score(&sp, &at_zero(&rp, z), tol);
+            let score = (combine(cos, pear, ps, w) - ZERO_COST * z.abs()).max(0.0);
+            if z == 0.0 {
+                shown = r; // drawn where the reference has its lines
+            }
+            if best.as_ref().is_none_or(|b| score > b.score) {
+                best = Some(Match {
+                    name: e.name.clone(), formula: e.formula.clone(), system: e.system.clone(), info: e.info.clone(), library: title.clone(),
+                    score, cosine: cos, pearson: pear, peak: ps, pairs: pairs.into_iter().map(|p| [p[0], p[1] - z]).collect(),
+                    ref_peaks: rp.clone(), shift: z, outside: 0.0, reference: None, lib: lid.clone(), k, range: (0, 0),
+                });
+            }
+        }
+        res.extend(best.map(|b| Match { reference: Some(RefCurve { x: x.to_vec(), y: shown }), ..b }));
     }
     res
 }
@@ -945,6 +971,9 @@ mod tests {
         let (s, pairs) = peak_score(&[[464.0, 1.0], [206.0, 0.3]], &[[466.0, 100.0], [128.0, 25.0]], 8.0);
         assert!((s - 2.0 * 0.8 * (1.0 / 1.3) / (0.8 + 1.0 / 1.3)).abs() < 1e-12);
         assert_eq!(pairs, vec![[464.0, 466.0]]);
+        let lines = [[26.64, 100.0], [20.86, 22.0], [50.14, 13.0]];
+        assert_eq!(zero(&at_zero(&lines, 0.12), &lines, 0.2), 0.12);
+        assert_eq!((zero(&lines, &lines, 0.2), zero(&[], &lines, 0.2)), (0.0, 0.0));
         let y = [0.0, 1.0, 4.0, 1.0, 0.0, 2.0];
         let d = gradient(&y);
         assert_eq!(d, vec![1.0, 2.0, 0.0, -2.0, 0.5, 2.0]);

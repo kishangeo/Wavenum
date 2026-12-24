@@ -2,6 +2,14 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
+## Unreleased
+
+Improved:
+
+- Mineral ID for XRD allows for a zero-point error: the lines of a reference may move by up to 0.2° 2θ, and the shift is shown. In a test with 160 calculated patterns, each searched without its own structure, the right mineral came first for 81 % instead of 34 % with an error of 0.2°, for 82 % instead of 69 % with 0.1°, and for 81 % instead of 78 % without an error.
+- On the website, the XRD search is about four times faster.
+- Mineral ID for XRD: the **Weak match** note appears for scores below 75 (before: 65), and the **Close call** note when another mineral scores within 3 points (before: 2). In a test with 600 calculated patterns, the first match was right in only 12 % and 36 % of such cases.
+
 ## 0.15.1 (2026-12-24)
 
 New:

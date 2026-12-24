@@ -123,7 +123,7 @@ meta, _ = L.load('cod_minerals_xrd')
 e = next(e for e in meta['entries'] if e['name'] == 'Forsterite')
 xx = np.arange(10, 80, 0.02)
 rp = np.array(e['peaks'])
-queries['xrd_fo'] = dict(x=xx, y=(rp[:, 1, None] * np.exp(-0.5 * ((xx[None, :] - rp[:, 0, None] - 0.05) / 0.07) ** 2)).sum(0)
+queries['xrd_fo'] = dict(x=xx, y=(rp[:, 1, None] * np.exp(-0.5 * ((xx[None, :] - rp[:, 0, None] - 0.13) / 0.07) ** 2)).sum(0)
                          + 0.5 * noise(len(xx), 6) + 5, technique='xrd', tolerance=0.2)
 ys = 60.0 + 0.5 * noise(len(xx), 11)
 for name, f in (('Forsterite', 1000), ('Magnetite', 600), ('Calcite', 400)):
