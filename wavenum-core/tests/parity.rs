@@ -159,6 +159,12 @@ fn library_matching() {
             assert_eq!(m.likely, wm["likely"].as_bool().unwrap(), "{name}: mixture flag");
             let want_names: Vec<&str> = wm["names"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
             assert_eq!(names, want_names, "{name}: mixture phases");
+            assert_eq!(m.x.len(), wm["n"].as_u64().unwrap() as usize, "{name}: axis of the fit");
+            for (k, c) in m.components.iter().enumerate() {
+                let area = wm["areas"][k].as_f64().unwrap();
+                assert!((c.shift - wm["shifts"][k].as_f64().unwrap()).abs() < 1e-3, "{name}: shift of {}", c.name);
+                assert!(c.y.len() == m.x.len() && (c.y.iter().sum::<f64>() - area).abs() < 0.02 * area, "{name}: curve of {}", c.name);
+            }
         }
     }
 }

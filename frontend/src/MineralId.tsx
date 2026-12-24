@@ -63,6 +63,8 @@ const tagOf = (title: string, all: Lib[]) => {
 const phaseKey = (n: string) => n.toLowerCase().split(/[\s_(,]/)[0]
 const samePhase = (a: string, b: string) => { const x = phaseKey(a), y = phaseKey(b); return !!x && !!y && (b.toLowerCase().includes(x) || a.toLowerCase().includes(y)) }
 
+const shiftText = (s: number, t: Technique) => t === 'xrd' ? `lines ${s > 0 ? '+' : '−'}${Math.abs(s)}° from the reference` : `bands ${s > 0 ? '+' : '−'}${Math.abs(s)} cm⁻¹ from the reference`
+
 export default function MineralId() {
   const st = useStore()
   const a = useActive()
@@ -155,8 +157,8 @@ export default function MineralId() {
         peaks: usePeaks && a.peaks.length ? a.peaks.map(p => [p.x, p.y]) : null,
       }))
       keep.ran = settings
-      st.set({ matchOf: { id: a.id, proc: a.proc }, sample: r.sample, matches: niceNames(r.matches), mixture: r.mixture && { ...r.mixture, components: niceNames(r.mixture.components.map(c => ({ ...c, alternatives: niceNames((c.alternatives ?? []).map(name => ({ name }))).map(a => a.name) }))), others: r.mixture.others.map(p => ({ ...p, components: niceNames(p.components) })) }, selMatch: r.matches.length ? 0 : null })
-      requestAnimationFrame(() => document.getElementById('mi-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+      st.set({ matchOf: { id: a.id, proc: a.proc }, sample: r.sample, matches: niceNames(r.matches), mixture: r.mixture && { ...r.mixture, components: niceNames(r.mixture.components.map(c => ({ ...c, alternatives: niceNames((c.alternatives ?? []).map(name => ({ name }))).map(a => a.name) }))), others: r.mixture.others.map(p => ({ ...p, components: niceNames(p.components) })) }, selMatch: r.mixture?.likely ? -1 : r.matches.length ? 0 : null })
+      requestAnimationFrame(() => document.getElementById(r.mixture?.likely ? 'mi-mixture' : 'mi-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     } catch (e) { st.fail(e) } finally { setBusy('') }
   }
   // Same sample measured by several techniques: a phase supported by more than one is far more credible.
@@ -313,8 +315,12 @@ export default function MineralId() {
           <div className="label">{st.mixture.likely ? `Possible mixture of ${st.mixture.components.length} minerals` : 'Mixture search: one mineral fits about as well'}</div>
           {st.mixture.components.map(c => <div key={c.name}>
             <div className="flex justify-between"><span>{c.name}</span><span className="tabular-nums">{(c.fraction * 100).toFixed(0)}%</span></div>
+            {!!c.shift && <div className="ml-3 text-slate-500">{shiftText(c.shift, st.technique)}</div>}
             {st.mixture!.likely && !!c.alternatives?.length && <div className="ml-3 text-slate-500">or {c.alternatives.join(', ')}</div>}
           </div>)}
+          {st.mixture.x && (st.selMatch === -1
+            ? <p className="text-slate-500">The plot shows your spectrum above and the fit below, one colour per mineral. Click a candidate to compare a single mineral instead.</p>
+            : <button type="button" className="btn my-1 w-full" onClick={() => { st.set({ selMatch: -1 }); dispatchEvent(new Event('wavenum:show-plot')) }}>Show the mixture fit in the plot</button>)}
           <div className="text-slate-500">R² {st.mixture.r2.toFixed(3)} vs {st.mixture.single_r2.toFixed(3)} for the best single phase. {st.technique === 'xrd' ? 'Fractions compare peak heights, not weight percent; use a Rietveld refinement for amounts.' : 'Fractions are spectral weights, not modal abundances.'}</div>
           {st.mixture.likely && shortXrd && <p className="text-amber-700 dark:text-amber-400">Short 2θ range: in tests with patterns from 20 to 40°, only 60 % of the minerals named were present (81 % from 5 to 80°). Measure a wider range or enter the elements in the sample.</p>}
           {st.mixture.others.length > 0 && <details className="mt-1">
@@ -334,9 +340,9 @@ export default function MineralId() {
               const head = 'rank,mineral,formula,crystal system,library,reference,score %,cosine,pearson r,peaks matched %'
               const rows = st.matches.map((m, i) => [i + 1, m.name, m.formula, m.system, m.library, m.info, m.score.toFixed(1), m.cosine.toFixed(3), m.pearson.toFixed(3), (m.peak * 100).toFixed(0)].map(q).join(','))
               const name = (a?.name ?? 'spectrum').replace(/[^\w.-]+/g, '_')
-              download(`${name}_mineral_id.csv`, [`# Wavenum ${__APP_VERSION__} Mineral ID, ${TECH[st.technique].label}, spectrum ${a?.name ?? ''}`, head, ...rows].join('\n'), 'text/csv')
+              download(`${name}_mineral_id.csv`, [`# Wavenum ${__APP_VERSION__} Mineral ID, ${TECH[st.technique].label}, spectrum ${a?.name ?? ''}`, ...(st.mixture?.likely ? [`# possible mixture (spectral weights): ${st.mixture.components.map(c => `${c.name} ${(c.fraction * 100).toFixed(0)} %`).join(', ')}; R² ${st.mixture.r2.toFixed(3)}`] : []), head, ...rows].join('\n'), 'text/csv')
             }}>Save .csv</button></div>
-          Match score: how closely the spectrum resembles each reference, not a probability. It combines cos (cosine similarity), r ({st.technique === 'raman' ? 'correlation of the slopes' : 'Pearson correlation'}) and peaks (share of peaks matched).
+          Match score: how closely the spectrum resembles each reference, not a probability. It combines cos (cosine similarity), r ({st.technique === 'raman' || st.technique === 'ftir' ? 'correlation of the slopes' : 'Pearson correlation'}) and peaks (share of peaks matched).
           {(keep.ran && keep.ran !== settings || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}
           {st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
           {weak && <p className="text-amber-700 dark:text-amber-400">Weak match: in tests, a best score under {weakBelow} % was the right mineral only about 1 time in {st.technique === 'xrd' ? 8 : st.technique === 'ftir' ? 3 : 5}. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture (tick the mixture search above) or need a better baseline'}.</p>}
@@ -354,7 +360,7 @@ export default function MineralId() {
                 <span className="tabular-nums font-semibold text-teal-600 dark:text-teal-400" title="Match score">{m.score.toFixed(1)}%</span>
               </div>
               <div className="ml-6 break-words text-slate-500">{[m.formula, m.system].filter(Boolean).join(' · ') || '—'}</div>
-              <div className="ml-6 break-words text-[11px] text-slate-500">cos {m.cosine.toFixed(2)} · r {m.pearson.toFixed(2)} · peaks {(m.peak * 100).toFixed(0)}%{m.shift ? st.technique === 'xrd' ? ` · lines ${m.shift > 0 ? '+' : '−'}${Math.abs(m.shift)}° from the reference` : ` · bands ${m.shift > 0 ? '+' : '−'}${Math.abs(m.shift)} cm⁻¹ from the reference` : ''} · {m.library} {m.info}</div>
+              <div className="ml-6 break-words text-[11px] text-slate-500">cos {m.cosine.toFixed(2)} · r {m.pearson.toFixed(2)} · peaks {(m.peak * 100).toFixed(0)}%{m.shift ? ` · ${shiftText(m.shift, st.technique)}` : ''} · {m.library} {m.info}</div>
               {i === 0 && close && <div className="ml-6 text-[11px] text-amber-700 dark:text-amber-400">Close call:{' '}
                 <button type="button" className="font-medium underline" onClick={e => { e.stopPropagation(); st.set({ selMatch: st.matches.indexOf(close) }) }}>{close.name}</button>{' '}
                 {close.score > m.score ? `scores ${(close.score - m.score).toFixed(1)} points more, but is a rarer mineral` : `scores within ${(m.score - close.score).toFixed(1)} points`}. Select it to see its mirror plot and compare the main bands.

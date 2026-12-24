@@ -146,6 +146,8 @@ for name, qd in queries.items():
         query=dict(x=np.asarray(qd['x']).tolist(), y=np.asarray(qd['y']).tolist(), technique=qd['technique'], **kw),
         top=[dict(name=t['name'], score=t['score']) for t in r['matches'][:5]],
         mixture=None if r['mixture'] is None else dict(names=[c['name'] for c in r['mixture']['components']],
+                                                       shifts=[c['shift'] for c in r['mixture']['components']],
+                                                       areas=[sum(c['y']) for c in r['mixture']['components']], n=len(r['mixture']['x']),
                                                        alternatives=[c['alternatives'] for c in r['mixture']['components']],
                                                        likely=r['mixture']['likely']))
 out['match'] = mres

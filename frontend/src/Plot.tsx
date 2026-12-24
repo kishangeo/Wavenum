@@ -10,6 +10,8 @@ declare const __APP_VERSION__: string
 type S = ReturnType<typeof useStore.getState>
 /** The selected library match, if it belongs to the spectrum that is selected. */
 const matchOf = (st: S) => (st.tab === 'id' && st.selMatch != null && st.matchOf?.id === st.activeId ? st.matches[st.selMatch] : null)
+/** The fit of the mixture search, when that is chosen instead of a single match. */
+const mixOf = (st: S) => (st.tab === 'id' && st.selMatch === -1 && st.matchOf?.id === st.activeId && st.mixture?.x ? st.mixture : null)
 export type Curve = { key: string; label: string; color: string; shown: boolean; spectrumId?: string }
 
 const SITE = ['#34c759', '#ff9500', '#af52de', '#ff3b30', '#30b0c7', '#a2845e', '#ff2d55', '#5856d6']  // Mössbauer sites
@@ -30,6 +32,14 @@ export function curvesOf(st: S): Curve[] {
       c('ref', `${match.name} (reference)`, '#f59e0b'), c('guides', 'Matched-peak guide lines', '#94a3b8'),
     ]
   }
+  const mix = mixOf(st)
+  if (mix && active) {
+    const site = SITE.filter(x => x !== active.color)
+    return [
+      { key: `spec:${active.id}`, label: active.name, color: active.color, shown: true, spectrumId: active.id },
+      c('mixfit', 'Mixture fit (sum)', '#94a3b8'), ...mix.components.map((p, i) => c(`mix${i}`, `${p.name} (reference)`, site[i % site.length])),
+    ]
+  }
   const out: Curve[] = st.spectra.filter(s => s.technique === st.technique)
     .map(s => ({ key: `spec:${s.id}`, label: s.name, color: s.color, shown: s.visible, spectrumId: s.id }))
   if (active?.visible) {
@@ -48,18 +58,23 @@ export function figure(st: S, print: boolean) {
   const show = new Map(curvesOf(st).map(c => [c.key, c.shown]))
   const on = (k: string) => show.get(k) !== false
   const active = st.spectra.find(s => s.id === st.activeId && s.technique === st.technique)
-  const match = matchOf(st)
+  const match = matchOf(st), mix = mixOf(st), mirror = !!active && !!(match || mix)
   const data: any[] = [], shapes: any[] = [], annotations: any[] = []
   let residual = false
   const fontPx = ptToPx(st.fig.size)
 
-  if (match && active) {
+  if (active && (match || mix)) {
     // Mirror plot: sample up, reference inverted, guide lines at matched peaks.
     const d = st.sample ? st.sample : dataOf(active)
     const [lo, top] = extent(d.y), r = top - lo || 1
     data.push({ x: d.x, y: d.y.map(v => (v - lo) / r), name: active.name, meta: `spec:${active.id}`, line: { color: active.color, width: 1.5 } })
-    if (on('ref')) data.push({ x: match.ref.x, y: match.ref.y.map(v => -v), name: `${match.name} (reference)`, meta: 'ref', line: { color: '#f59e0b', width: 1.5 } })
-    if (on('guides'))
+    if (mix) {
+      const site = SITE.filter(c => c !== active.color)
+      if (on('mixfit')) data.push({ x: mix.x, y: mix.x!.map((_, k) => -mix.components.reduce((a, c) => a + (c.y?.[k] ?? 0), 0)), name: 'mixture fit', meta: 'mixfit', line: { color: fg, width: 1.5, dash: 'dot' } })
+      mix.components.forEach((c, i) => on(`mix${i}`) && data.push({ x: mix.x, y: c.y!.map(v => -v), name: c.name, meta: `mix${i}`, line: { color: site[i % site.length], width: 1.5 } }))
+    }
+    if (match && on('ref')) data.push({ x: match.ref.x, y: match.ref.y.map(v => -v), name: `${match.name} (reference)`, meta: 'ref', line: { color: '#f59e0b', width: 1.5 } })
+    if (match && on('guides'))
       for (const [sx, rx] of match.pairs)
         shapes.push({ type: 'line', x0: sx, x1: rx, y0: 1, y1: on('ref') ? -1 : 0, line: { color: dark ? '#64748b' : '#94a3b8', width: 1, dash: 'dot' } })
     shapes.push({ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 0, y1: 0, line: { color: fg, width: 1 } })
@@ -115,10 +130,10 @@ export function figure(st: S, print: boolean) {
     // above the plot area, so it never covers a peak
     legend: { orientation: 'h', x: 1, xanchor: 'right', y: 1.01, yanchor: 'bottom', bgcolor: 'rgba(0,0,0,0)' },
     hovermode: 'x', shapes, annotations,
-    uirevision: `${st.technique}|${match ? 'mirror' : st.plotMode}|${st.showBaseline}|${st.hiddenCurves.join(',')}|${sig}`,
+    uirevision: `${st.technique}|${mirror ? 'mirror' : st.plotMode}|${st.showBaseline}|${st.hiddenCurves.join(',')}|${sig}`,
     // with a residual panel the x axis (ticks, title) sits under that panel, not between the two
     xaxis: { ...axis, title: { text: st.fig.xLabel || tech.x }, autorange: tech.reversed ? 'reversed' : true, anchor: residual ? 'y2' : 'y' },
-    yaxis: { ...axis, title: { text: match ? (st.technique === 'vnir' ? 'Normalized band depth' : 'Normalized intensity') : st.fig.yLabel || (active && asTransmittance(active) ? 'Transmittance' : active && st.technique === 'vnir' && continuumOf(active) ? (continuumOf(active) === 'depth' ? 'Band depth' : 'Reflectance / continuum') : tech.y) }, domain: residual ? [0.24, 1] : [0, 1] },
+    yaxis: { ...axis, title: { text: mirror ? (st.technique === 'vnir' ? 'Normalized band depth' : 'Normalized intensity') : st.fig.yLabel || (active && asTransmittance(active) ? 'Transmittance' : active && st.technique === 'vnir' && continuumOf(active) ? (continuumOf(active) === 'depth' ? 'Band depth' : 'Reflectance / continuum') : tech.y) }, domain: residual ? [0.24, 1] : [0, 1] },
     ...(residual ? { yaxis2: { ...axis, domain: [0, 0.18], title: { text: 'Resid.' }, showspikes: false } } : {}),
   }
   return { data, layout }

@@ -39,8 +39,8 @@ export type Match = {
   shift?: number // cm-1 by which the bands of the sample lie above those of the reference
   outside?: number // part of the sample's signal beyond the ends of the reference, which was not compared
 }
-export type Combination = { score: number; r2: number; components: { name: string; fraction: number; alternatives?: string[] }[] }
-export type Mixture = Combination & { single_r2: number; gain: number; likely: boolean; others: Combination[] }
+export type Combination = { score: number; r2: number; components: { name: string; fraction: number; alternatives?: string[]; shift?: number; y?: number[] }[] }
+export type Mixture = Combination & { single_r2: number; gain: number; likely: boolean; others: Combination[]; x?: number[] } // x and the components' y: the fit, 1 at the top of the sum
 
 // RRUFF glues the species suffix onto the name ("AllaniteCe"): show it the IMA way, "Allanite-(Ce)".
 const EL = 'He|Li|Be|Ne|Na|Mg|Al|Si|Cl|Ar|Ca|Sc|Ti|Cr|Mn|Fe|Co|Ni|Cu|Zn|Ga|Ge|As|Se|Br|Kr|Rb|Sr|Zr|Nb|Mo|Tc|Ru|Rh|Pd|Ag|Cd|In|Sn|Sb|Te|Xe|Cs|Ba|La|Ce|Pr|Nd|Pm|Sm|Eu|Gd|Tb|Dy|Ho|Er|Tm|Yb|Lu|Hf|Ta|Re|Os|Ir|Pt|Au|Hg|Tl|Pb|Bi|Po|At|Rn|Fr|Ra|Ac|Th|Pa|OH|H|B|C|N|O|F|P|S|K|V|Y|I|W|U'
@@ -198,7 +198,7 @@ type State = {
   spectra: Spectrum[]; activeId: string | null
   plotMode: 'overlay' | 'stacked'; showBaseline: boolean; peakEdit: boolean
   sample?: { x: number[]; y: number[] }  // reflectance: the band depths that were compared, for the mirror plot
-  matches: Match[]; mixture: Mixture | null; selMatch: number | null
+  matches: Match[]; mixture: Mixture | null; selMatch: number | null // -1: the fit of the mixture
   matchOf?: { id: string; proc?: Proc }  // the spectrum (and its processing) the matches belong to
   wl: number  // X-ray wavelength of the tube (a TUBES weighted average)
   fig: Fig; hiddenCurves: string[]; history: { id: string; pipeline: Step[]; batch?: number }[]; error: string | null; ok?: boolean  // the message shown; ok = it reports a success

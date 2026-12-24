@@ -4,6 +4,10 @@ Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
 ## Unreleased
 
+New:
+
+- The plot shows the result of a mixture search: your spectrum above, the fit below, one colour per mineral, so you can see which bands each mineral explains. The panel opens at this result, a shift against the reference is given with each mineral, and the saved .csv names the mixture.
+
 Improved:
 
 - Mixture search for Raman gives fewer false alarms: a mineral with only one or two strong bands, which can explain any leftover signal, now needs more support. In a test with 176 pure spectra from other laboratories, 10 % were reported as mixtures instead of 14 %; of 313 two-mineral mixtures, 84 % were noticed (before: 86 %).

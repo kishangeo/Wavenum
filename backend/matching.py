@@ -261,9 +261,19 @@ def _spectra_mixture(rng, x, y, technique, lib_ids, tol, elements=None):
     sh = _shifts(tol, technique)
     allowed = {lid: _allowed(L.load(lid)[0], elements) for lid in lib_ids}
     yq = L.to_grid(x, y, technique)[0][i0:i1].astype(np.float32) / 255
-    return _mixture(yq, lambda pool: _bonus(technique, [t[0] for t in pool]), lambda a: uniform_filter1d(a, blur, axis=-1, mode='nearest'),
+    out = _mixture(yq, lambda pool: _bonus(technique, [t[0] for t in pool]), lambda a: uniform_filter1d(a, blur, axis=-1, mode='nearest'),
                     lambda Y: _search(Y, technique, lib_ids, rng, blur, sh, allowed, yq),
                     lambda t: _shift(L.load(t[1])[1][t[2], i0:i1].astype(np.float32) / 255, t[3]), _few_bands)
+    return _drawn(out, L.grid(technique)[i0:i1], L.GRIDS[technique][2])
+
+
+def _drawn(mix, x, step):
+    """Adds the x axis of the fit, and gives shifts in its unit."""
+    if mix:
+        mix['x'] = x.round(4).tolist()
+        for c in mix['components']:
+            c['shift'] = round(float(c['shift'] * step), 4)
+    return mix
 
 
 FEW_BANDS = 0.03  # Raman and FTIR: score taken off a combination for a phase with a single band, half of it for two
@@ -348,7 +358,7 @@ def _xrd_mixture(x, y, lib_ids, tol, wavelength, elements=None):
         f = (rp[:, 1, None] * _gauss(g - rp[:, 0, None] - t[3], width)).sum(0)
         return (f / (f.max() or 1)).astype(np.float32)
 
-    return _mixture(yq, lambda pool: np.array([extra[t[1:3]] for t in pool]), lambda a: a, search, row)
+    return _drawn(_mixture(yq, lambda pool: np.array([extra[t[1:3]] for t in pool]), lambda a: a, search, row), g, 1)
 
 
 def _mixture(yq, bonus, smooth, search, row, cost=lambda r: 0.0):
@@ -434,6 +444,10 @@ def _mixture(yq, bonus, smooth, search, row, cost=lambda r: 0.0):
                 if L.phase_key(name) not in map(L.phase_key, alt) and len(alt) < 3:
                     alt.append(name)
         part['alternatives'] = alt
+    _, c, w = level[0]  # the fit, to be drawn: 1 at the top of the sum
+    o, fit = np.argsort(-w, kind='stable'), w @ C[list(c)]
+    for part, i in zip(best[0]['components'], o):
+        part.update(shift=pool[c[i]][3], y=(w[i] * C[c[i]] / (fit.max() or 1)).astype(float).round(4).tolist())
     single = max(1 - ((b - (B[i] @ b) / (B[i] @ B[i] or 1) * B[i]) ** 2).sum() / ss for i in range(len(pool)))
     return dict(best[0], single_r2=float(single), gain=gain[0], others=best[1:], likely=k > 0)
 

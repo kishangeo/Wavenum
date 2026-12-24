@@ -140,6 +140,11 @@ pub struct Component {
     pub fraction: f64,
     /// Phases that fit nearly as well in its place.
     pub alternatives: Vec<String>,
+    /// By how much the bands of the sample lie above those of the reference.
+    pub shift: f64,
+    /// Its part of the fit, to be drawn; the sum is 1 at the top. Best combination only.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub y: Vec<f64>,
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -158,6 +163,8 @@ pub struct Mixture {
     pub score: f64,
     pub components: Vec<Component>,
     pub others: Vec<Combination>,
+    /// Axis of the fit.
+    pub x: Vec<f64>,
 }
 
 #[derive(Serialize, Debug)]
@@ -486,7 +493,17 @@ fn spectra_mixture(store: &Store, g: &[f64], range: (usize, usize), x: &[f64], y
         let m = l.matrix.as_ref().ok_or("Library without spectra")?;
         Ok(moved(&m.row(t.2)[i0..i1].iter().map(|&v| v as f64 / 255.0).collect::<Vec<_>>(), t.3))
     };
-    mixture(&yq, &|t| bonus(technique, &t.0), &|v| uniform_filter_nearest(v, blur), &|left| search(store, left, technique, libs, g, range, blur, &sh, &yq, elements), &row, &few_bands)
+    mixture(&yq, &|t| bonus(technique, &t.0), &|v| uniform_filter_nearest(v, blur), &|left| search(store, left, technique, libs, g, range, blur, &sh, &yq, elements), &row, &few_bands).map(|m| drawn(m, &g[i0..i1], grid_spec(technique).unwrap().2))
+}
+
+/// Adds the x axis of the fit, and gives shifts in its unit.
+fn drawn(mix: Option<Mixture>, x: &[f64], step: f64) -> Option<Mixture> {
+    let r = |v: f64| (v * 1e4).round() / 1e4;
+    mix.map(|mut m| {
+        m.x = x.iter().map(|&v| r(v)).collect();
+        m.components.iter_mut().for_each(|c| c.shift = r(c.shift * step));
+        m
+    })
 }
 
 const XRD_STEP: f64 = 0.04; // degrees 2-theta
@@ -611,7 +628,7 @@ fn xrd_mixture(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w
         Ok(f)
     };
     let extra: HashMap<(&str, usize), f64> = refs.iter().map(|r| ((r.lid.as_str(), r.k), r.extra)).collect();
-    mixture(&yq, &|t| extra[&(t.1.as_str(), t.2)], &|v| v.to_vec(), &find, &row, &|_| 0.0)
+    mixture(&yq, &|t| extra[&(t.1.as_str(), t.2)], &|v| v.to_vec(), &find, &row, &|_| 0.0).map(|m| drawn(m, &g, XRD_STEP))
 }
 
 /// Raman and FTIR: score taken off a combination for a phase with a single band, half of it for two.
@@ -726,10 +743,16 @@ fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -
         o.sort_by(|&p, &q| w[q].total_cmp(&w[p]));
         let all: f64 = w.iter().sum();
         best.push(Combination { score: 100.0 * (plain(*v, i) + i.iter().map(|&p| costs[p]).sum::<f64>()), r2: r2(i, w),
-            components: o.iter().map(|&p| Component { name: pool[i[p]].0.clone(), fraction: w[p] / all, alternatives: Vec::new() }).collect() });
+            components: o.iter().map(|&p| Component { name: pool[i[p]].0.clone(), fraction: w[p] / all, alternatives: Vec::new(), shift: pool[i[p]].3 as f64, y: Vec::new() }).collect() });
     }
     let mut top = best.remove(0);
-    let (v0, i0, _) = &level[0];
+    let (v0, i0, w0) = &level[0];
+    let mut o: Vec<usize> = (0..i0.len()).collect();
+    o.sort_by(|&p, &q| w0[q].total_cmp(&w0[p]));
+    let high = min_max(&sum(i0, w0, &c)).1.max(f64::MIN_POSITIVE);
+    for (part, &p) in top.components.iter_mut().zip(&o) {
+        part.y = c[i0[p]].iter().map(|v| (v * w0[p] / high * 1e4).round() / 1e4).collect();
+    }
     for part in &mut top.components {
         let own = phase_key(&part.name);
         for (v, i, _) in &level[1..] {
@@ -741,7 +764,7 @@ fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -
         }
     }
     let single_r2 = (0..pool.len()).map(|p| r2(&[p], &[dot(&cs[p], &b) / dot(&cs[p], &cs[p]).max(f64::MIN_POSITIVE)])).fold(f64::NEG_INFINITY, f64::max);
-    Ok(Some(Mixture { score: top.score, r2: top.r2, single_r2, gain: gain[0], likely: k > 0, components: top.components, others: best }))
+    Ok(Some(Mixture { score: top.score, r2: top.r2, single_r2, gain: gain[0], likely: k > 0, components: top.components, others: best, x: Vec::new() }))
 }
 
 /// Which entries to search: those made of the given elements; structures under pressure, at high temperature or
