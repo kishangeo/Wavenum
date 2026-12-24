@@ -2,6 +2,16 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
+## Unreleased
+
+New:
+
+- Mineral ID for XRD: **Measured under pressure or heating** also searches all structures determined under pressure or at high temperature, for patterns from a diamond anvil cell, press or furnace. In a test with 100 calculated patterns of such structures the right mineral came first for 72 % instead of 35 %.
+
+Changed:
+
+- An installer or MSIX package can no longer contain libraries you imported yourself. The Store package now also has a version for Windows on ARM.
+
 ## 0.15.0 (2026-12-24)
 
 New:

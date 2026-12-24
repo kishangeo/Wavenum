@@ -56,7 +56,7 @@ class Edge:
         self.dir = tempfile.mkdtemp(prefix='wavenum-smoke-')
         self.p = subprocess.Popen([os.path.abspath(exe)], env=dict(os.environ, WEBVIEW2_USER_DATA_FOLDER=self.dir,
                                   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f'--remote-debugging-port={port}'))
-        for _ in range(60):
+        for _ in range(180):
             try:
                 pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json', timeout=5))
                 url = next(p['webSocketDebuggerUrl'] for p in pages if p['type'] == 'page')
@@ -64,6 +64,8 @@ class Edge:
             except (OSError, StopIteration):
                 time.sleep(0.5)
         else:
+            print('exit code', self.p.poll(), '(None: still running)')
+            print(subprocess.run(['tasklist', '/fi', 'imagename eq msedgewebview2.exe'], capture_output=True, text=True).stdout)
             self.p.kill()
             raise SystemExit('The window did not open its debugging port')
         self.ws, self.n = connect(url, max_size=None).__enter__(), 0

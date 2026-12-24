@@ -81,7 +81,7 @@ fn elements_of(formula: &str) -> HashSet<String> {
 /// the elements leaves only minerals known from meteorites; own libraries stay.
 fn allowed(lib: &str, e: &crate::library::Entry, elements: &[String]) -> bool {
     let meteorite = elements.iter().any(|w| w == "meteorite");
-    (elements.len() == meteorite as usize || elements_of(&e.formula).iter().all(|e| elements.contains(e)))
+    (elements.iter().all(|w| w == "meteorite" || w == "unusual") || elements_of(&e.formula).iter().all(|e| elements.contains(e)))
         && (!meteorite || lib.starts_with("user_") || is_meteoritic(&e.name))
 }
 
@@ -716,9 +716,10 @@ fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -
 }
 
 /// Which entries to search: those made of the given elements; structures under pressure, at high temperature or
-/// from theory only for minerals without an ordinary entry.
+/// from theory only for minerals without an ordinary entry, or when the word "unusual" is among the elements.
 fn usable(meta: &crate::library::Meta, elements: &[String]) -> Vec<bool> {
-    let normal: HashSet<&str> = meta.entries.iter().filter(|e| e.cond.is_empty()).map(|e| e.name.as_str()).collect();
+    let all = elements.iter().any(|w| w == "unusual");
+    let normal: HashSet<&str> = meta.entries.iter().filter(|e| !all && e.cond.is_empty()).map(|e| e.name.as_str()).collect();
     meta.entries.par_iter().map(|e| (e.cond.is_empty() || !normal.contains(e.name.as_str())) && allowed(&meta.id, e, elements)).collect()
 }
 
@@ -937,6 +938,10 @@ mod tests {
         let may = |formula: &str, el: &[String]| allowed("rod_raman", &entry("Calcite", formula), el);
         let met = ["meteorite".to_string()];
         assert!(allowed("rod_raman", &entry("Forsterite (Olivine)", "Mg2SiO4"), &met) && !allowed("rod_raman", &entry("Berlinite", "AlPO4"), &met) && allowed("user_mine", &entry("Berlinite", "AlPO4"), &met));
+        let hot = |name: &str| crate::library::Entry { cond: "6 GPa".into(), ..entry(name, "SiO2") };
+        let two = crate::library::Meta { id: "x".into(), title: String::new(), technique: "xrd".into(), citation: String::new(), kind: "peaks".into(), entries: vec![entry("Quartz", "SiO2"), hot("Quartz"), hot("Seifertite")] };
+        assert_eq!(usable(&two, &[]), [true, false, true]);
+        assert_eq!(usable(&two, &["unusual".to_string(), "Si".to_string()]), [true; 3]);
         let (s, pairs) = peak_score(&[[464.0, 1.0], [206.0, 0.3]], &[[466.0, 100.0], [128.0, 25.0]], 8.0);
         assert!((s - 2.0 * 0.8 * (1.0 / 1.3) / (0.8 + 1.0 / 1.3)).abs() < 1e-12);
         assert_eq!(pairs, vec![[464.0, 466.0]]);

@@ -52,13 +52,13 @@ def elements_of(formula):
 
 def _allowed(meta, elements):
     """Which entries consist of the given elements only; entries without a formula stay. Structures under pressure,
-    at high temperature or from theory ('cond') count only for minerals without an ordinary entry. The word
-    'meteorite' among the elements leaves only minerals known from meteorites."""
+    at high temperature or from theory ('cond') count only for minerals without an ordinary entry, or when the word
+    'unusual' is among the elements. The word 'meteorite' there leaves only minerals known from meteorites."""
     entries = meta['entries']
     known = set(elements or ())
     meteorite = 'meteorite' in known and not meta['id'].startswith('user_')  # own libraries stay
-    known.discard('meteorite')
-    normal = {e['name'] for e in entries if not e.get('cond')}
+    normal = set() if 'unusual' in known else {e['name'] for e in entries if not e.get('cond')}
+    known -= {'meteorite', 'unusual'}
     return np.array([(not e.get('cond') or e['name'] not in normal) and (not known or elements_of(e['formula']) <= known)
                      and (not meteorite or _listed(e['name'].split('(')[0], METEORITIC))
                      for e in entries], bool)
@@ -585,7 +585,7 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=
 if __name__ == '__main__':
     # Self-check: scores stay within 0-100 % and correlations within [-1, 1], even for an absurd tolerance.
     d = np.genfromtxt(Path(__file__).parent.parent / 'samples/examples/quartz_raman.csv', delimiter=',', skip_header=1)
-    libs = [l['id'] for l in L.list_libraries() if l['technique'] == 'raman']
+    libs = [l['id'] for l in L.list_libraries() if l['technique'] == 'raman' and not l['id'].startswith('user_')]
     for tol in (8, 99999):
         ms = match(d[:, 0], d[:, 1], 'raman', libs, tol)['matches']
         assert ms and all(0 <= m['score'] <= 100 and abs(m['pearson']) <= 1 and abs(m['cosine']) <= 1 for m in ms), tol
@@ -619,6 +619,8 @@ if __name__ == '__main__':
     assert all(elements_of(m['formula']) <= {'Ca'} for m in match(G, ref['Calcite'], 'raman', libs, 8, elements=['Ca'])['matches'])
     names = [m['name'] for m in match(G, ref['Calcite'], 'raman', libs, 8, elements=['meteorite', 'Ca'])['matches']]
     assert names[0] == 'Calcite' and all(_listed(n.split('(')[0], METEORITIC) for n in names), names
+    two = dict(id='x', entries=[dict(name='Quartz', formula='SiO2'), dict(name='Quartz', formula='SiO2', cond='6 GPa'), dict(name='Seifertite', formula='SiO2', cond='6 GPa')])
+    assert _allowed(two, None).tolist() == [True, False, True] and _allowed(two, ['unusual', 'Si']).all()
     olivine = L.load('usgs_splib07_vnir')
     k = next(i for i, e in enumerate(olivine[0]['entries']) if e['info'].startswith('KI3054 Fo66'))
     r = match(L.grid('vnir')[10:431], olivine[1][k][10:431] / 255 * (1 + 0.3 * L.grid('vnir')[10:431]), 'vnir', ['usgs_splib07_vnir'], 0.02)

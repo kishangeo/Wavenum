@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[safari only]')
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, ' only]')
     strategy:
       fail-fast: false
       matrix:
@@ -55,6 +55,7 @@ jobs:
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage
   windows-arm:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[safari only]')
     # the program for the ARM64 package of the Microsoft Store, tested on an ARM machine
     runs-on: windows-11-arm
     timeout-minutes: 60
@@ -76,7 +77,9 @@ jobs:
         run: npm ci && npx tauri build --no-bundle
       - name: Start the app
         shell: bash
-        run: pip install -q websockets && python -X utf8 qa/smoke.py --windows target/release/wavenum.exe
+        run: |
+          reg query "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" //v pv || { curl -sSLo wv2.exe "https://go.microsoft.com/fwlink/p/?LinkId=2124703" && ./wv2.exe //silent //install; }
+          pip install -q websockets && python -X utf8 qa/smoke.py --windows target/release/wavenum.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -86,6 +89,7 @@ jobs:
             target/release/wavenum.exe
             target/release/WebView2Loader.dll
   safari:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[arm only]')
     # the web version in Safari, whose engine the macOS app uses too
     runs-on: macos-latest
     timeout-minutes: 20
