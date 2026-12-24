@@ -11,6 +11,7 @@ New:
 Fixed:
 
 - Digitizer: a click on a thin curve in a small window could pick the pale edge of the line and trace the background. The strongest colour next to the click is now taken.
+- Web version run on your own computer: "Cannot reach the Wavenum server" could appear after a pause of a few seconds, most often in Safari.
 
 Changed:
 

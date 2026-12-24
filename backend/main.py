@@ -253,4 +253,4 @@ elif DIST.exists():
 
 if __name__ == '__main__':
     import uvicorn
-    uvicorn.run(app, host='127.0.0.1', port=8765)
+    uvicorn.run(app, host='127.0.0.1', port=8765, timeout_keep_alive=300)  # the default, 5 s, can close a connection just as the browser reuses it

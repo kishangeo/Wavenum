@@ -26,7 +26,7 @@ Wavenum is a local-first spectroscopy workbench for Raman, FTIR, XRD, visible to
 Open spectra from most instrument formats, clean them up, fit peaks, and identify phases against open reference libraries that ship with the app. Everything runs on your computer: no account, no upload, no internet needed.
 
 Processing: despike, smoothing, baseline correction, normalization, cropping and averaging, with a reusable pipeline.
-Peak fitting: Gaussian, Lorentzian, pseudo-Voigt and Voigt models, with Monte Carlo deconvolution for parameter uncertainties.
+Peak fitting: Gaussian, Lorentzian and Voigt profiles, with Monte Carlo deconvolution for parameter uncertainties.
 Mineral identification: match against RRUFF Raman, FTIR and XRD, the Raman Open Database, COD minerals and other open collections, with a search for mixtures of up to four minerals, and limits to the elements in the sample or to minerals known from meteorites.
 FTIR water quantification: H2O content from OH bands using published absorption coefficients.
 Maps: Raman, FTIR, XRD and element maps; intensity, area, ratio, position and width maps; unmixing into components, k-means classes and line profiles.
