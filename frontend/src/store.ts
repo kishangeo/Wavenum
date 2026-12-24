@@ -33,7 +33,7 @@ export type Spectrum = {
   x: number[]; y: number[]; pipeline: Step[]; proc?: Proc; peaks: Peak[]; fit?: Fit
 }
 export type Match = {
-  name: string; formula: string; system: string; info: string; library: string
+  name: string; key: string; formula: string; system: string; info: string; library: string
   score: number; cosine: number; pearson: number; peak: number
   pairs: [number, number][]; ref_peaks: [number, number][]; ref: { x: number[]; y: number[] }
   shift?: number // cm-1 by which the bands of the sample lie above those of the reference

@@ -123,6 +123,22 @@ fn write_npy(path: &Path, rows: usize, cols: usize, data: &[u8]) -> Res<()> {
 
 // ------------------------------------------------------------------ spectra -> grid rows
 
+/// The same text for one mineral however a library writes it: Barite and Baryte, AllaniteCe and Allanite-(Ce),
+/// Brucite and Brucite (deuterated). A short note in brackets may be an element and stays.
+pub fn phase_key(name: &str) -> String {
+    static SYNONYMS: std::sync::OnceLock<std::collections::HashMap<&str, &str>> = std::sync::OnceLock::new();
+    let same = SYNONYMS.get_or_init(|| {
+        include_str!("../../backend/mineral_synonyms.txt").lines().flat_map(|l| l.split_whitespace().map(|w| (w, l.split_whitespace().next().unwrap()))).collect()
+    });
+    let n = name.trim().to_lowercase();
+    let plain = match n.split_once(" (") {
+        Some((a, b)) if a.len() > 3 && a.ends_with("ite") && a.bytes().all(|c| c.is_ascii_lowercase()) && !b.starts_with("mars") && b.chars().take_while(|&c| c != ')').count() > 3 => a,
+        _ => &n,
+    };
+    let k: String = plain.chars().filter(|c| c.is_alphanumeric()).collect();
+    if k.is_empty() { n } else { same.get(k.as_str()).map_or(k, |s| s.to_string()) }
+}
+
 /// Upper convex hull of y(x), the usual continuum of reflectance spectra (Clark & Roush 1984); x ascending.
 pub fn continuum(x: &[f64], y: &[f64]) -> Vec<f64> {
     let neg: Vec<f64> = y.iter().map(|v| -v).collect();
@@ -285,13 +301,14 @@ impl Store {
         if q.is_empty() {
             return vec![];
         }
+        let same = phase_key(&q); // Barite also finds Baryte
         let mut out: Vec<(u8, String, serde_json::Value)> = Vec::new();
         for info in self.list().into_iter().filter(|l| l.technique == technique) {
             let Ok(l) = self.load(&info.id) else { continue };
             for (k, e) in l.meta.entries.iter().enumerate() {
                 let name = e.name.to_lowercase();
                 // names first, then formulas, then sample details (number, meteorite, place)
-                let rank = if name.starts_with(&q) { 0 } else if name.contains(&q) || e.formula.to_lowercase().replace(' ', "").contains(&q) { 1 }
+                let rank = if name.starts_with(&q) || phase_key(&name) == same { 0 } else if name.contains(&q) || e.formula.to_lowercase().replace(' ', "").contains(&q) { 1 }
                     else if e.info.to_lowercase().contains(&q) { 2 } else { 3 };
                 if rank < 3 {
                     out.push((rank, name, serde_json::json!({

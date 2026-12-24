@@ -6,6 +6,7 @@ Spectral libraries (raman, ftir) are resampled onto a fixed per-technique grid a
 stored as a uint8 matrix (each row scaled to its own max). XRD libraries store
 peak lists only (2-theta for Cu K-alpha, relative intensity).
 """
+import functools
 import json
 import re
 from pathlib import Path
@@ -23,6 +24,20 @@ GRIDS = {'raman': (50.0, 4000.0, 2.0), 'ftir': (400.0, 4000.0, 2.0), 'vnir': (0.
 def grid(technique):
     a, b, s = GRIDS[technique]
     return np.arange(a, b + s / 2, s)
+
+
+# other names of a mineral -> the name used to compare; only true synonyms and misspellings, no varieties or polymorphs
+SYNONYMS = {w: line.split()[0] for line in (Path(__file__).parent / 'mineral_synonyms.txt').read_text(encoding='utf-8').splitlines() for w in line.split()}
+
+
+@functools.lru_cache(maxsize=None)
+def phase_key(name):
+    """The same text for one mineral however a library writes it: Barite and Baryte, AllaniteCe and Allanite-(Ce),
+    Brucite and Brucite (deuterated). A short note in brackets may be an element and stays."""
+    n = name.lower().strip()
+    m = re.match(r'([a-z]+ite) \((?!mars)[^)]{4}', n)
+    k = ''.join(c for c in (m[1] if m else n) if c.isalnum())
+    return SYNONYMS.get(k, k) or n
 
 
 def continuum(x, y):
@@ -154,6 +169,7 @@ def stats():
 def search(q, technique, limit=60):
     """Entries whose name or formula, or else sample details (number, meteorite, place), contain q (case-insensitive)."""
     q = q.strip().lower()
+    same = phase_key(q)  # Barite also finds Baryte
     out = []
     if not q:
         return out
@@ -163,7 +179,7 @@ def search(q, technique, limit=60):
         meta, _ = load(lib['id'])
         for k, e in enumerate(meta['entries']):
             n = e['name'].lower()
-            rank = 0 if n.startswith(q) else 1 if q in n or q in e['formula'].lower().replace(' ', '') else 2 if q in e['info'].lower() else 3
+            rank = 0 if n.startswith(q) or phase_key(n) == same else 1 if q in n or q in e['formula'].lower().replace(' ', '') else 2 if q in e['info'].lower() else 3
             if rank < 3:
                 out.append(dict(lib=lib['id'], k=k, name=e['name'], formula=e['formula'], system=e['system'],
                                 info=e['info'], library=lib['title'], rank=rank))

@@ -169,7 +169,7 @@ export default function MineralId() {
         const base = !s.pipeline.some(p => p.enabled && p.type === 'baseline')
         const r = await api<{ matches: Match[] }>('/match', body(t, t === 'vnir' ? await reflectanceOf(s) : dataOf(s), { n: 40, auto_baseline: base }))
         for (const m of niceNames(r.matches)) {
-          const key = m.name.toLowerCase().replace(/[^a-z0-9]/g, '')
+          const key = m.key
           acc[key] ??= { name: m.name, mean: 0, by: {} }
           acc[key].by[t] = Math.max(acc[key].by[t] ?? 0, m.score)
         }

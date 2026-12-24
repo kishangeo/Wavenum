@@ -6,6 +6,9 @@ Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
 Improved:
 
+- Mineral ID treats different names of one mineral as one: barite and baryte, sulfur and sulphur, AllaniteCe and Allanite-(Ce), Brucite and Brucite (deuterated). It is listed once, which leaves room for other candidates, and Browse library finds it under either name.
+- Comparing techniques (Raman with XRD, for example) now recognises such a mineral in both. Before, barite found by Raman and baryte found by XRD did not count as agreement.
+- **Meteorite minerals only** no longer leaves out references written as Baryte, Sulphur, Cementite or Apatite-(CaF), and common minerals are recognised under these names too.
 - Mineral ID for FTIR is much more accurate. As for Raman, the search now compares the square root of the intensity and the slopes, and a reference may move by up to the peak tolerance. Bands above 1800 cm⁻¹ count less, because adsorbed water and organic traces have bands there. In a test with 549 RRUFF spectra, without references of the same specimen, the right mineral came first for 79 % instead of 65 %; for 75 KBr spectra from another laboratory, for 61 % instead of 32 %. Scores differ from those of earlier versions, and the default weights for FTIR are now 0.4, 0.6 and 0.
 - Mineral ID for FTIR: the automatic baseline follows broad bands less. In a test with 90 mixtures of two spectra, both minerals were named for 52 % instead of 46 %.
 - Mineral ID for XRD allows for a zero-point error: the lines of a reference may move by up to 0.2° 2θ, and the shift is shown. In a test with 160 calculated patterns, each searched without its own structure, the right mineral came first for 81 % instead of 34 % with an error of 0.2°, for 82 % instead of 69 % with 0.1°, and for 81 % instead of 78 % without an error.

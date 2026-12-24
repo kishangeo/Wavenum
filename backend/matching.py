@@ -20,9 +20,9 @@ PREFILTER = 300  # ponytail: peak scoring only for the best N by first-pass scor
 # subtracted at each step, combinations reported
 MOST, POOL, SECOND, BEAM, FIRST, REPORT = 4, 30, 8, 20, 8, 5
 COMMON_BONUS = 0.02  # Raman and XRD: a common mineral goes before a rare one that scores up to this much better
-COMMON = frozenset((Path(__file__).parent / 'common_minerals.txt').read_text(encoding='utf-8').split())
+COMMON = frozenset(map(L.phase_key, (Path(__file__).parent / 'common_minerals.txt').read_text(encoding='utf-8').split()))
 # minerals named by Rubin and Ma (2017), Meteoritic minerals and their origins, doi:10.1016/j.chemer.2017.01.005, that the libraries hold
-METEORITIC = frozenset((Path(__file__).parent / 'meteorite_minerals.txt').read_text(encoding='utf-8').split())
+METEORITIC = frozenset(map(L.phase_key, (Path(__file__).parent / 'meteorite_minerals.txt').read_text(encoding='utf-8').split()))
 FTIR_HIGH = 0.3  # weight of FTIR bands above 1800 cm-1, where adsorbed water and C-H of organic traces add bands
 SHIFT_COST = 0.005  # per cm-1 a reference is moved to fit the calibration of the sample
 ELEMENTS = set("""H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr
@@ -32,7 +32,7 @@ LIGHT = set('H He Li Be B C N O F'.split())  # hardly seen by EDS: never used to
 
 def _listed(name, names):
     """Whether a list holds a mineral, also with a suffix such as in Allanite-(Ce)."""
-    n = re.sub('[^a-z]', '', name.lower())
+    n = re.sub('[^a-z]', '', L.phase_key(name))
     return n in names or re.sub('(ce|la|nd|y|ca|na|k|mg|fe)$', '', n) in names
 
 
@@ -61,7 +61,7 @@ def _allowed(meta, elements):
     normal = set() if 'unusual' in known else {e['name'] for e in entries if not e.get('cond')}
     known -= {'meteorite', 'unusual'}
     return np.array([(not e.get('cond') or e['name'] not in normal) and (not known or elements_of(e['formula']) <= known)
-                     and (not meteorite or _listed(e['name'].split('(')[0], METEORITIC))
+                     and (not meteorite or _listed(e['name'], METEORITIC) or _listed(e['name'].split('(')[0], METEORITIC))
                      for e in entries], bool)
 
 
@@ -248,8 +248,8 @@ def _search(Y, technique, lib_ids, rng, blur, sh, allowed, y):
         for v, *t in sorted(f, key=lambda t: t[0]):
             if v >= 0 or len(top) == POOL:
                 break
-            if t[0].lower() not in seen:
-                seen.add(t[0].lower())
+            if L.phase_key(t[0]) not in seen:
+                seen.add(L.phase_key(t[0]))
                 top.append(tuple(t))
         out.append(top)
     return out
@@ -327,7 +327,7 @@ def _xrd_mixture(x, y, lib_ids, tol, wavelength, elements=None):
             by, S = S.argmax(0), S.max(0) / np.sqrt(norm) / (np.linalg.norm(q) * np.linalg.norm(kern2) or 1) + common
             seen, best = set(), []
             for n in np.argsort(-S, kind='stable')[:400]:
-                name = ent[n][0].lower()
+                name = L.phase_key(ent[n][0])
                 if len(best) < POOL and S[n] > 0 and name not in seen:
                     seen.add(name)
                     best.append((*ent[n], float(sh[by[n]] * XRD_STEP)))
@@ -377,7 +377,7 @@ def _mixture(yq, bonus, smooth, search, row):
                 common = bonus(pool)
                 C = np.vstack([C, [row(t) for t in new]])
                 B = smooth(C).astype(float)
-        names = [t[0].lower() for t in pool]
+        names = [L.phase_key(t[0]) for t in pool]
         start = [(i,) for i in range(len(pool))] if m == 2 else [c for _, c, _ in levels[-1][:BEAM]]
         cand = sorted({tuple(sorted(c + (j,))) for c in start for j in range(len(pool)) if names[j] not in {names[i] for i in c}})
         if not cand:
@@ -393,7 +393,7 @@ def _mixture(yq, bonus, smooth, search, row):
         levels.append([(float(v[z]), tuple(int(i) for i in I[z]), W[z]) for z in np.argsort(-v, kind='stable')[:2 * BEAM]])
     if len(levels) < 2:
         return None
-    names = [t[0].lower() for t in pool]
+    names = [L.phase_key(t[0]) for t in pool]
     plain = lambda t: t[0] - common[list(t[1])].mean()  # noqa: E731  score without the bonus
     gain = [plain(levels[k][0]) - plain(levels[k - 1][0]) for k in range(1, len(levels))]
     k = 0  # phases beyond the first that count: a gain of 0.06 is passed by 77 % of two-phase mixtures and about 1 in 7 pure spectra from other laboratories
@@ -415,12 +415,12 @@ def _mixture(yq, bonus, smooth, search, row):
             best.append(describe(plain((v, c)), c, w))
     top = {names[i]: i for i in level[0][1]}
     for part in best[0]['components']:  # phases that fit nearly as well in place of this one
-        rest, alt = set(top) - {part['name'].lower()}, []
+        rest, alt = set(top) - {L.phase_key(part['name'])}, []
         for v, c, _ in level[1:]:
             other = {names[i]: pool[i][0] for i in c}
-            if v > level[0][0] - 0.02 and rest < set(other) and part['name'].lower() not in other:
+            if v > level[0][0] - 0.02 and rest < set(other) and L.phase_key(part['name']) not in other:
                 name = next(other[q] for q in other if q not in rest)
-                if name.lower() not in [a.lower() for a in alt] and len(alt) < 3:
+                if L.phase_key(name) not in map(L.phase_key, alt) and len(alt) < 3:
                     alt.append(name)
         part['alternatives'] = alt
     single = max(1 - ((b - (B[i] @ b) / (B[i] @ B[i] or 1) * B[i]) ** 2).sum() / ss for i in range(len(pool)))
@@ -607,8 +607,9 @@ def _distinct(res, n, technique=''):
     res = [res[i] for i in np.argsort([-r['score'] - v for r, v in zip(res, b)], kind='stable')]
     seen, top = set(), []
     for r in res:
-        if r['name'].lower() not in seen:
-            seen.add(r['name'].lower())
+        r['key'] = L.phase_key(r['name'])
+        if r['key'] not in seen:
+            seen.add(r['key'])
             top.append(r)
         if len(top) == n:
             break
@@ -674,6 +675,9 @@ if __name__ == '__main__':
     off = 50 + _gauss(xt[:, None] - np.array(xm['Quartz'])[:, 0] - 0.16, 0.12) @ np.array(xm['Quartz'])[:, 1]  # zero point 0.16° off
     top = match(xt, off, 'xrd', ['cod_minerals_xrd'], 0.2)['matches'][0]
     assert top['name'].startswith('Quartz') and abs(top['shift'] - 0.16) < 0.03 and top['score'] > 90, (top['name'], top['shift'], top['score'])
+    assert len({L.phase_key(n) for n in ('Barite', 'Baryte', 'Barite (Wards)')}) == 1 and L.phase_key('AllaniteCe') == L.phase_key('Allanite-(Ce)')
+    assert L.phase_key('Antarcticite (Sr)') != L.phase_key('Antarcticite') and L.phase_key('Diamond') != L.phase_key('Lonsdaleite')
+    assert _listed('Baryte', METEORITIC) and _listed('Apatite-(CaF)', METEORITIC) and 'Baryte' in {h['name'] for h in L.search('barite', 'raman')}
     assert is_common('Quartz') and is_common('AllaniteCe') and not is_common('Petersenite-(Ce)')
     assert elements_of('Mg1.8 Fe0.2 Si O4 H0.1') == {'Mg', 'Fe', 'Si'} and elements_of('CaMg(CO3)2') == {'Ca', 'Mg'}
     moved = match(d[:, 0] + 6, d[:, 1], 'raman', ['rruff_raman_excellent'], 8)['matches'][0]  # spectrometer 6 cm-1 off

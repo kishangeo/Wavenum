@@ -1,0 +1,46 @@
+aegirine acmite
+aluminium aluminum
+alumk potassiumalum
+alumna sodiumalum
+ardenniteas ardennite
+axinitefe ferroaxinite
+axinitemg magnesioaxinite
+axinitemn manganaxinite
+baryte barite
+bloedite blodite
+boehmite bohmite
+carpathite carpathit carpathitekarpalite karpatite
+celestine celestite
+chlorapatite apatitecacl
+chlorellestadite ellestaditecl
+cohenite cementite
+columbitefe ferrocolumbite
+columbitemg magnocolumbite magnesiocolumbite
+columbitemn manganocolumbite
+epidotepb hancockite
+fluorapatite apatitecaf
+fluorapophyllitek fluorapophyllite apophyllitekf
+fluorbuergerite buergerite
+fluorellestadite ellestaditef
+fluorliddicoatite liddicoatite liddocoatite
+gonnardite tetranatrolite
+hydrocerussite hydrocerrussite
+hydroxyapophyllitek hydroxyapophyllite apophyllitekoh
+hydroxylapatite hydroxyapatite apatitecaoh
+hydroxylellestadite ellestaditeoh
+iron ironalpha
+litidionite lithidionite
+magnesiosadanagaite magneiosadanagaite
+manganoneptunite manganneptunite
+melilite mellilite
+nickeline nickelite
+quartz quartzlow
+rhodochrosite rhodocrosite
+schorl shorl
+sulfur sulphur
+tantalitefe ferrotantalite
+tantalitemn manganotantalite
+tapiolitefe ferrotapiolite
+tapiolitemn manganotapiolite
+titanite sphene
+vesuvianite idocrase

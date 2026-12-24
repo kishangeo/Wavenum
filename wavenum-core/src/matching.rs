@@ -1,7 +1,7 @@
 //! Library search: cosine + Pearson + shift-tolerant peak matching, optional search for the phases of a mixture.
 //! Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
-use crate::library::{band_depth, grid, grid_spec, to_grid, Store};
+use crate::library::{band_depth, grid, grid_spec, phase_key, to_grid, Store};
 use crate::peaks::find_peaks;
 use crate::processing::{asls, background, despike};
 use crate::util::{min_max, round_half_even, searchsorted, sort_xy, uniform_filter_nearest, Res};
@@ -30,20 +30,21 @@ const COMMON_BONUS: f64 = 0.02;
 
 /// Common rock-forming, ore, alteration and meteorite minerals.
 fn is_common(name: &str) -> bool {
-    static COMMON: std::sync::OnceLock<HashSet<&str>> = std::sync::OnceLock::new();
-    listed(name, COMMON.get_or_init(|| include_str!("../../backend/common_minerals.txt").split_whitespace().collect()))
+    static COMMON: std::sync::OnceLock<HashSet<String>> = std::sync::OnceLock::new();
+    listed(name, COMMON.get_or_init(|| include_str!("../../backend/common_minerals.txt").split_whitespace().map(phase_key).collect()))
 }
 
 /// Minerals named by Rubin and Ma (2017), Meteoritic minerals and their origins, that the libraries hold.
 fn is_meteoritic(name: &str) -> bool {
-    static METEORITIC: std::sync::OnceLock<HashSet<&str>> = std::sync::OnceLock::new();
-    listed(name.split('(').next().unwrap(), METEORITIC.get_or_init(|| include_str!("../../backend/meteorite_minerals.txt").split_whitespace().collect()))
+    static METEORITIC: std::sync::OnceLock<HashSet<String>> = std::sync::OnceLock::new();
+    let known = METEORITIC.get_or_init(|| include_str!("../../backend/meteorite_minerals.txt").split_whitespace().map(phase_key).collect());
+    listed(name, known) || listed(name.split('(').next().unwrap(), known)
 }
 
 /// Whether a list holds a mineral, also with a suffix such as in Allanite-(Ce).
-fn listed(name: &str, c: &HashSet<&str>) -> bool {
-    let n: String = name.to_lowercase().chars().filter(char::is_ascii_lowercase).collect();
-    c.contains(n.as_str()) || ["ce", "la", "nd", "y", "ca", "na", "k", "mg", "fe"].iter().any(|s| n.strip_suffix(s).is_some_and(|m| c.contains(m)))
+fn listed(name: &str, c: &HashSet<String>) -> bool {
+    let n: String = phase_key(name).chars().filter(char::is_ascii_lowercase).collect();
+    c.contains(&n) || ["ce", "la", "nd", "y", "ca", "na", "k", "mg", "fe"].iter().any(|s| n.strip_suffix(s).is_some_and(|m| c.contains(m)))
 }
 
 fn bonus(technique: &str, name: &str) -> f64 {
@@ -107,6 +108,8 @@ pub struct RefCurve {
 #[derive(Serialize, Debug, Clone)]
 pub struct Match {
     pub name: String,
+    /// The same for every way of writing the name.
+    pub key: String,
     pub formula: String,
     pub system: String,
     pub info: String,
@@ -306,7 +309,7 @@ fn match_spectra(store: &Store, x: &[f64], y: &[f64], technique: &str, libs: &[S
         let j0 = searchsorted(&g, elo).max(i0);
         let j1 = (searchsorted(&g, ehi) + 1).min(i1);
         out.push(Match {
-            name: e.name.clone(), formula: e.formula.clone(), system: e.system.clone(), info: e.info.clone(),
+            name: e.name.clone(), key: String::new(), formula: e.formula.clone(), system: e.system.clone(), info: e.info.clone(),
             library: l.meta.title.clone(), score: combine(cos, pear, ps, w), cosine: cos, pearson: pear, peak: ps,
             pairs, ref_peaks: e.peaks.clone(), shift: by as f64 * step, outside: ((1.0 - (c2[j1] - c2[j0]) / c2[q.len()].max(f64::MIN_POSITIVE)) * 1e3).round() / 1e3, reference: None, lib: lid, k, range: (j0, j1),
         });
@@ -319,8 +322,9 @@ fn distinct(res: Vec<Match>, n: usize, technique: &str) -> Vec<Match> {
     res.sort_by(|a, b| b.0.total_cmp(&a.0));
     let mut seen = HashSet::new();
     let mut top = Vec::new();
-    for (_, r) in res {
-        if seen.insert(r.name.to_lowercase()) {
+    for (_, mut r) in res {
+        r.key = phase_key(&r.name);
+        if seen.insert(r.key.clone()) {
             top.push(r);
         }
         if top.len() == n {
@@ -439,7 +443,7 @@ fn search(store: &Store, left: &[Vec<f64>], technique: &str, libs: &[String], g:
                 break;
             }
             let name = store.load(&libs[li])?.meta.entries[k].name.clone();
-            if seen.insert(name.to_lowercase()) {
+            if seen.insert(phase_key(&name)) {
                 top.push((name, libs[li].clone(), k, by));
             }
         }
@@ -587,7 +591,7 @@ fn xrd_mixture(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w
             let mut seen = HashSet::new();
             let mut out: Vec<Phase> = Vec::new();
             for &(t, i, k) in s.iter().take(400) {
-                if out.len() < POOL && t > 0.0 && seen.insert(refs[i].name.to_lowercase()) {
+                if out.len() < POOL && t > 0.0 && seen.insert(phase_key(&refs[i].name)) {
                     out.push((refs[i].name.clone(), refs[i].lid.clone(), refs[i].k, k));
                 }
             }
@@ -659,7 +663,7 @@ fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -
                 pool.push(t);
             }
         }
-        let names: Vec<String> = pool.iter().map(|t| t.0.to_lowercase()).collect();
+        let names: Vec<String> = pool.iter().map(|t| phase_key(&t.0)).collect();
         let start: Vec<Vec<usize>> = if m == 2 { (0..pool.len()).map(|i| vec![i]).collect() } else { last.iter().take(BEAM).map(|t| t.1.clone()).collect() };
         let mut cand: Vec<Vec<usize>> = Vec::new();
         for s in &start {
@@ -691,7 +695,7 @@ fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -
     if levels.len() < 2 {
         return Ok(None);
     }
-    let names: Vec<String> = pool.iter().map(|t| t.0.to_lowercase()).collect();
+    let names: Vec<String> = pool.iter().map(|t| phase_key(&t.0)).collect();
     let plain = |v: f64, i: &[usize]| v - i.iter().map(|&p| common[p]).sum::<f64>() / i.len() as f64; // score without the bonus
     let gain: Vec<f64> = levels.windows(2).map(|l| plain(l[1][0].0, &l[1][0].1) - plain(l[0][0].0, &l[0][0].1)).collect();
     // phases beyond the first that count; a gain of 0.06 is passed by 77 % of two-phase mixtures and about 1 in 7 pure spectra from other laboratories
@@ -716,11 +720,11 @@ fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -
     let mut top = best.remove(0);
     let (v0, i0, _) = &level[0];
     for part in &mut top.components {
-        let own = part.name.to_lowercase();
+        let own = phase_key(&part.name);
         for (v, i, _) in &level[1..] {
             let new: Vec<usize> = i.iter().copied().filter(|&p| i0.iter().all(|&q| names[q] != names[p])).collect();
             let swaps_this = new.len() == 1 && i.iter().all(|&p| names[p] != own);
-            if *v > v0 - 0.02 && swaps_this && part.alternatives.len() < 3 && part.alternatives.iter().all(|a| a.to_lowercase() != names[new[0]]) {
+            if *v > v0 - 0.02 && swaps_this && part.alternatives.len() < 3 && part.alternatives.iter().all(|a| phase_key(a) != names[new[0]]) {
                 part.alternatives.push(pool[new[0]].0.clone());
             }
         }
@@ -815,7 +819,7 @@ fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: 
             }
             if best.as_ref().is_none_or(|b| score > b.score) {
                 best = Some(Match {
-                    name: e.name.clone(), formula: e.formula.clone(), system: e.system.clone(), info: e.info.clone(), library: title.clone(),
+                    name: e.name.clone(), key: String::new(), formula: e.formula.clone(), system: e.system.clone(), info: e.info.clone(), library: title.clone(),
                     score, cosine: cos, pearson: pear, peak: ps, pairs: pairs.into_iter().map(|p| [p[0], p[1] - z]).collect(),
                     ref_peaks: rp.clone(), shift: z, outside: 0.0, reference: None, lib: lid.clone(), k, range: (0, 0),
                 });
@@ -884,7 +888,7 @@ fn match_vnir(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w:
         let sps: Vec<[f64; 2]> = sp.iter().copied().filter(|p| p[0] >= gx[0] && p[0] <= gx[gx.len() - 1]).collect();
         let (ps, pairs) = peak_score(&sps, &rp, tol);
         Match {
-            name: e.name.clone(), formula: e.formula.clone(), system: e.system.clone(), info: e.info.clone(), library: l.meta.title.clone(),
+            name: e.name.clone(), key: String::new(), formula: e.formula.clone(), system: e.system.clone(), info: e.info.clone(), library: l.meta.title.clone(),
             score: combine(cos, pear, ps, w), cosine: cos, pearson: pear, peak: ps, pairs, ref_peaks: rp, shift: 0.0, outside: 0.0,
             reference: Some(RefCurve { x: gx.to_vec(), y: d.iter().map(|v| (v / dmax * 1e4).round() / 1e4).collect() }),
             lib: l.meta.id.clone(), k, range: (0, 0),
@@ -1002,6 +1006,9 @@ mod tests {
         let w = solve(vec![vec![0.0, 2.0, 1.0], vec![2.0, 1.0, 0.0], vec![1.0, 0.0, 3.0]], vec![7.0, 4.0, 10.0]);
         assert!(w.iter().zip([1.0, 2.0, 3.0]).all(|(a, b)| (a - b).abs() < 1e-12), "{w:?}");
         let known = ["Mg".to_string(), "Si".to_string()];
+        assert!(phase_key("Barite") == phase_key("Baryte") && phase_key("Barite (Wards)") == phase_key("Baryte") && phase_key("AllaniteCe") == phase_key("Allanite-(Ce)"));
+        assert!(phase_key("Antarcticite (Sr)") != phase_key("Antarcticite") && phase_key("Diamond") != phase_key("Lonsdaleite"));
+        assert!(is_meteoritic("Baryte") && is_meteoritic("Apatite-(CaF)"));
         assert!(is_common("Quartz") && is_common("AllaniteCe") && !is_common("Petersenite-(Ce)"));
         assert!(may("Mg1.9 Fe0.1 Si O4", &known) && !may("Mg1.8 Fe0.2 Si O4", &known) && may("", &known) && !may("CaMg(CO3)2", &known));
     }
