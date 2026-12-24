@@ -18,36 +18,43 @@ Answer No to every question. Expected rating: 3+.
 Wavenum is a desktop scientific application packaged with the Desktop Bridge. It runs local spectral analysis and reads and writes data files that the user chooses through standard Open and Save dialogs. It collects no data and sends no user files anywhere. Network access is used only when the user opens a web link or downloads optional public reference databases.
 
 ## Short description (270 characters or fewer)
-Process Raman, FTIR and XRD spectra and identify minerals offline. Baseline correction, smoothing, peak fitting, library matching against RRUFF and other open databases, mixture checks, PCA, maps and plot digitizing, with publication-ready figure export.
+Process Raman, FTIR, XRD, reflectance and Mössbauer spectra and identify minerals offline. Baseline correction, smoothing, peak fitting, matching against RRUFF and other open databases, mixtures, PCA, maps, plot digitizing and publication-ready figures.
 
 ## Description
-Wavenum is a local-first spectroscopy workbench for Raman, FTIR and XRD data, built for geoscientists, mineralogists and materials researchers.
+Wavenum is a local-first spectroscopy workbench for Raman, FTIR, XRD, visible to shortwave-infrared reflectance and Mössbauer data, built for geoscientists, mineralogists and materials researchers.
 
 Open spectra from most instrument formats, clean them up, fit peaks, and identify phases against open reference libraries that ship with the app. Everything runs on your computer: no account, no upload, no internet needed.
 
 Processing: despike, smoothing, baseline correction, normalization, cropping and averaging, with a reusable pipeline.
 Peak fitting: Gaussian, Lorentzian, pseudo-Voigt and Voigt models, with Monte Carlo deconvolution for parameter uncertainties.
-Mineral identification: match against RRUFF Raman, FTIR and XRD, the Raman Open Database, COD minerals and other open collections, with a mixture check that flags two-phase spectra.
+Mineral identification: match against RRUFF Raman, FTIR and XRD, the Raman Open Database, COD minerals and other open collections, with a search for mixtures of up to four minerals, and limits to the elements in the sample or to minerals known from meteorites.
 FTIR water quantification: H2O content from OH bands using published absorption coefficients.
-Maps: Raman, FTIR, XRD and element maps; intensity, area, ratio, position and width maps; k-means classes and line profiles.
+Maps: Raman, FTIR, XRD and element maps; intensity, area, ratio, position and width maps; unmixing into components, k-means classes and line profiles.
 PCA, plot digitizing from published figures, and figure export as PNG, TIFF, SVG, EPS or PDF at any DPI.
 
 Wavenum is free and open source under the MIT License. Created by Kishan Tiwari, Indian Institute of Technology Kharagpur.
 
 ## What's new
-Leave blank for the first submission.
+Version 0.15.0
+- Mixtures of up to four minerals (Raman, FTIR and XRD), with alternatives for each.
+- More accurate Raman search, also for spectra with fluorescence or a calibration shift.
+- Limit the search to the elements in the sample, or to minerals known from meteorites.
+- Reflectance (visible to shortwave infrared) and Mössbauer spectra, with reference libraries from planetary science.
+- Peak fitting can choose the profile and number of peaks.
+- Maps can be unmixed into component spectra.
+- Native version for Windows on ARM.
 
 ## Product features (up to 20)
-- Raman, FTIR and XRD processing in one app
+- Raman, FTIR, XRD, reflectance and Mössbauer in one app
 - Works fully offline; no account or upload
 - Reference libraries included: RRUFF, ROD, COD and more
 - Mineral identification with ranked matches
-- Two-phase mixture detection
+- Mixtures of up to four minerals
 - Baseline correction, smoothing and despiking
 - Peak fitting with Gaussian, Lorentzian and Voigt profiles
 - Monte Carlo peak deconvolution with uncertainties
 - FTIR water (H2O) quantification
-- Hyperspectral maps with k-means classes
+- Hyperspectral maps with unmixing and k-means classes
 - Principal component analysis (PCA)
 - Plot digitizer for published figures
 - Export figures as PNG, TIFF, SVG, EPS or PDF
