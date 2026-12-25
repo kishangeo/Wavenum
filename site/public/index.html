@@ -30,7 +30,7 @@
     "applicationCategory": "EducationalApplication",
     "applicationSubCategory": "Spectroscopy",
     "operatingSystem": "Any (web browser), Windows 10, Windows 11",
-    "softwareVersion": "0.13.5",
+    "softwareVersion": "0.16.0",
     "license": "https://opensource.org/licenses/MIT",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -76,7 +76,7 @@
         </div>
         <p class="small hero-links">Nothing to install for the web app. For Windows without the Store: <a href="#download">download the installer</a>.</p>
         <!-- VERSION:start (written by build.mjs from CHANGELOG.md) -->
-        <p class="version-line">Version 0.13.5, 22 December 2026. <a href="#releases">What's new</a></p>
+        <p class="version-line">Version 0.16.0, 25 December 2026. <a href="#releases">What's new</a></p>
         <!-- VERSION:end -->
         <p class="small">Made by <a href="https://kishangeo.github.io/">Kishan Tiwari</a>, a PhD researcher at IIT Kharagpur working on meteorites, who identifies the minerals of shocked meteorites with it. Questions go straight to <a href="mailto:kishantiwari@iitkgp.ac.in">the author</a>.</p>
       </div>
@@ -151,15 +151,15 @@
 
     <section id="accuracy" class="wrap section" aria-labelledby="acc-title">
       <h2 id="acc-title">How often it finds the right mineral</h2>
-      <p class="section-lead">Measured with version 0.15.1. Each test hides the query from the library (the whole specimen for RRUFF) so the answer cannot simply be the same spectrum. The right mineral is sometimes second behind a near twin such as quartz and quartz low, which is why the mirror plot is always shown.</p>
+      <p class="section-lead">Measured with version 0.16.0. Each test hides the query from the library (the whole specimen for RRUFF) so the answer cannot simply be the same spectrum. The right mineral is sometimes second behind a near twin such as quartz and quartz low, which is why the mirror plot is always shown.</p>
       <div class="acc-wrap reveal">
         <table class="acc">
           <thead><tr><th scope="col">Test</th><th scope="col">First</th><th scope="col">Top 3</th><th scope="col">Top 10</th></tr></thead>
           <tbody>
-            <tr><td>Raman, RRUFF spectra<small>1,500 spectra, all spectra of the same specimen removed from the library</small></td><td class="n">77.3 %</td><td class="n">88.9 %</td><td class="n">92.8 %</td></tr>
+            <tr><td>Raman, RRUFF spectra<small>1,500 spectra, all spectra of the same specimen removed from the library</small></td><td class="n">77.3 %</td><td class="n">89.0 %</td><td class="n">92.8 %</td></tr>
             <tr><td>Raman, other laboratories<small>112 Raman Open Database spectra (52 minerals) searched in RRUFF</small></td><td class="n">75.0 %</td><td class="n">80.4 %</td><td class="n">83.9 %</td></tr>
-            <tr><td>XRD, calculated patterns<small>1,000 patterns of structures at ordinary conditions with counting noise, the same structure removed from the library</small></td><td class="n">79.1 %</td><td class="n">91.0 %</td><td class="n">94.2 %</td></tr>
-            <tr><td>FTIR, RRUFF infrared spectra<small>549 spectra of 166 minerals, leave one out</small></td><td class="n">65.4 %</td><td class="n">78.3 %</td><td class="n">86.3 %</td></tr>
+            <tr><td>XRD, calculated patterns<small>1,000 patterns of structures at ordinary conditions with counting noise, the same structure removed from the library</small></td><td class="n">82.3 %</td><td class="n">94.3 %</td><td class="n">96.1 %</td></tr>
+            <tr><td>FTIR, RRUFF infrared spectra<small>549 spectra of 166 minerals, leave one out; the search settings were chosen with these spectra</small></td><td class="n">79.2 %</td><td class="n">87.6 %</td><td class="n">93.3 %</td></tr>
           </tbody>
         </table>
       </div>
@@ -222,7 +222,8 @@
             <li>Library search by cosine, Pearson and peak matching, with adjustable weights and tolerance</li>
             <li>Mirror plot of sample against reference, close-call note</li>
             <li>Automatic baseline of the search copy: raw spectra can be searched</li>
-            <li>Mixture search for up to four minerals (Raman, FTIR, XRD), with alternatives</li>
+            <li>Identify all: the best match of every open spectrum in one table, with a count per mineral</li>
+            <li>Mixture search for up to four minerals (Raman, FTIR, XRD), with alternatives and the share of each in the plot</li>
             <li>Search limited to known elements or to meteorite minerals</li>
             <li>Cross-technique: phases supported by Raman, FTIR, XRD and reflectance of the same sample</li>
             <li>Library browser by mineral name or formula; import your own RRUFF-style folders <span class="win">Windows app</span></li>
@@ -328,12 +329,12 @@
       <h2 id="cite-title">Cite Wavenum</h2>
       <p class="section-lead">If Wavenum helped your work, please cite it with the version you used, shown at the top of the app. Every release is archived on Zenodo.</p>
       <div class="cite reveal">
-        <p>Tiwari, K. (2026). <em>Wavenum: local-first Raman, FTIR and XRD processing and mineral identification</em> (Version 0.13.5). Zenodo. <a href="https://doi.org/10.5281/zenodo.24421170">https://doi.org/10.5281/zenodo.24421170</a></p>
+        <p>Tiwari, K. (2026). <em>Wavenum: local-first Raman, FTIR and XRD processing and mineral identification</em> (Version 0.16.0). Zenodo. <a href="https://doi.org/10.5281/zenodo.24421170">https://doi.org/10.5281/zenodo.24421170</a></p>
         <p class="small">This DOI covers all versions; its page lists a DOI for each one. The reference libraries have their own citations, listed in the app under Mineral ID and in the manual.</p>
 <pre>@software{tiwari_wavenum_2026,
   author    = {Tiwari, Kishan},
   title     = {Wavenum: local-first Raman, FTIR and XRD processing and mineral identification},
-  version   = {0.13.5},
+  version   = {0.16.0},
   year      = {2026},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.24421170}
@@ -346,7 +347,88 @@
       <p class="section-lead">The web app and the Windows app are released together.</p>
       <!-- RELEASES:start (written by build.mjs from CHANGELOG.md) -->
       <article class="release latest">
-        <header><h3>0.13.5 <span class="tag">Latest</span></h3><time datetime="2026-12-22">22 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.13.5">On GitHub</a></header>
+        <header><h3>0.16.0 <span class="tag">Latest</span></h3><time datetime="2026-12-25">25 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.16.0">On GitHub</a></header>
+        <ul>
+          <li>Long file names no longer run off the edge of the plot on a phone: the legend shortens them in the middle. Exported figures keep the full name.</li>
+          <li>**Identify all** in Mineral ID searches every open spectrum of the technique and lists the best match of each in one table: a count per mineral, possible mixtures, and notes on weak matches and close calls. Click a row for its candidates and plot, or save the table as .csv.</li>
+          <li>The mirror plot shows your spectrum as it was compared, with the background removed, so weak bands on strong fluorescence can be seen next to the reference. The legend says so, and your data stay as they are.</li>
+          <li>The plot shows the result of a mixture search: your spectrum above, the fit below, one colour per mineral, so you can see which bands each mineral explains. The panel opens at this result, a shift against the reference is given with each mineral, and the saved .csv names the mixture.</li>
+          <li>Mixture search for Raman gives fewer false alarms: a mineral with only one or two strong bands, which can explain any leftover signal, now needs more support. In a test with 176 pure spectra from other laboratories, 10 % were reported as mixtures instead of 14 %; of 313 two-mineral mixtures, 84 % were noticed (before: 86 %).</li>
+          <li>Mineral ID treats different names of one mineral as one: barite and baryte, sulfur and sulphur, AllaniteCe and Allanite-(Ce), Brucite and Brucite (deuterated). It is listed once, which leaves room for other candidates, and Browse library finds it under either name.</li>
+          <li>Comparing techniques (Raman with XRD, for example) now recognises such a mineral in both. Before, barite found by Raman and baryte found by XRD did not count as agreement.</li>
+          <li>**Meteorite minerals only** no longer leaves out references written as Baryte, Sulphur, Cementite or Apatite-(CaF), and common minerals are recognised under these names too.</li>
+          <li>Mineral ID for FTIR is much more accurate. As for Raman, the search now compares the square root of the intensity and the slopes, and a reference may move by up to the peak tolerance. Bands above 1800 cm⁻¹ count less, because adsorbed water and organic traces have bands there. In a test with 549 RRUFF spectra, without references of the same specimen, the right mineral came first for 79 % instead of 65 %; for 75 KBr spectra from another laboratory, for 61 % instead of 32 %. Scores differ from those of earlier versions, and the default weights for FTIR are now 0.4, 0.6 and 0.</li>
+          <li>Mineral ID for FTIR: the automatic baseline follows broad bands less. In a test with 90 mixtures of two spectra, both minerals were named for 52 % instead of 46 %.</li>
+          <li>Mineral ID for XRD allows for a zero-point error: the lines of a reference may move by up to 0.2° 2θ, and the shift is shown. In a test with 160 calculated patterns, each searched without its own structure, the right mineral came first for 81 % instead of 34 % with an error of 0.2°, for 82 % instead of 69 % with 0.1°, and for 81 % instead of 78 % without an error.</li>
+          <li>On the website, the XRD search is about four times faster.</li>
+          <li>Mineral ID for XRD: the **Weak match** note appears for scores below 75 (before: 65), and the **Close call** note when another mineral scores within 3 points (before: 2; the same now holds for FTIR). In a test with 600 calculated patterns, the first match was right in only 12 % and 36 % of such cases.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.15.1</h3><time datetime="2026-12-24">24 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.15.1">On GitHub</a></header>
+        <ul>
+          <li>Mineral ID for XRD: **Measured under pressure or heating** also searches all structures determined under pressure or at high temperature, for patterns from a diamond anvil cell, press or furnace. In a test with 100 calculated patterns of such structures the right mineral came first for 72 % instead of 35 %.</li>
+          <li>Digitizer: a click on a thin curve in a small window could pick the pale edge of the line and trace the background. The strongest colour next to the click is now taken.</li>
+          <li>Web version run on your own computer: "Cannot reach the Wavenum server" could appear after a pause of a few seconds, most often in Safari.</li>
+          <li>An installer or MSIX package can no longer contain libraries you imported yourself. The Store package now also has a version for Windows on ARM.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.15.0</h3><time datetime="2026-12-24">24 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.15.0">On GitHub</a></header>
+        <ul>
+          <li>Maps: **Unmix into components** describes every pixel as a sum of a few component spectra (non-negative matrix factorisation), for pixels that hold more than one mineral. It adds a map of the share of each component and a map of the misfit relative to the noise, and sends the component spectra to the workspace for identification. For Raman maps a curved background removes fluorescence first, and a note marks components that are probably background or nearly alike. Pixels without signal stay empty.</li>
+          <li>Peaks: **Choose profile and number of peaks** compares the three profiles, adds bands that the residual shows and removes peaks that the data do not need, by the Bayesian information criterion. It allows for smoothed data.</li>
+          <li>Mineral ID: **Look for a mixture** finds up to four minerals (before: two) and stops when another one no longer helps. It lists minerals that fit nearly as well, and other combinations. In tests with mixtures of one to four Raman spectra from other laboratories, about 6 of 10 minerals named were present.</li>
+          <li>Mineral ID for XRD: **Look for a mixture** finds up to four phases in a powder pattern. In 72 simulated patterns of two to four minerals it found 72 % of them; the best matches of the plain list held 45 %.</li>
+          <li>Mineral ID: **Meteorite minerals only** limits the search to about 340 minerals known from meteorites (after Rubin and Ma 2017) and to your own libraries. In a test with 371 measured spectra of shocked meteorites, the right mineral came first for 50 % instead of 44 %, and was among the first five for 70 % instead of 59 %.</li>
+          <li>Mineral ID: **Elements in the sample** limits the search to minerals made of the elements you enter, e.g. from EDS. In a test with 294 RRUFF spectra, the right mineral came first for 85 % instead of 77 %.</li>
+          <li>Mineral ID of Raman spectra with strong fluorescence: the background taken off for the search now follows it. In a test with 90 RRUFF spectra, without references of the same sample, the right mineral came first in 69 % instead of 23 % of the cases with fluorescence 10 times as strong as the bands (point spacing 2 cm⁻¹), and in 68 % instead of 2 % at 40 times (without fluorescence 71 % instead of 66 %; these figures include the new scoring below). The same background is offered under Preprocess → Baseline correction as **Fluorescence**.</li>
+          <li>Mineral ID of Raman spectra is more accurate, above all for noisy spectra. The search compares the square root of the intensity, so that weak bands count too, and the slopes, which ignore what is left of the background. Against spectra of other samples in the RRUFF libraries, the right mineral came first for 72 % instead of 67 % of 112 spectra from other laboratories; with noise of a tenth of the strongest band, for 45 % instead of 20 %. Scores differ from those of earlier versions, and the default weights for Raman are now 0.4, 0.4 and 0.2.</li>
+          <li>Mineral ID of Raman spectra ignores cosmic-ray spikes. In a test with 222 spectra with 2 % noise and three spikes each, the right mineral came first for 74 % instead of 45 % (without spikes: 76 %).</li>
+          <li>**Cosmic-ray despike** also removes the part of a spike that spills into the next point, and works on data stored in coarse steps. In simulated tests it left 2 % of the large spikes instead of 60 to 80 %, and sharp real bands are protected.</li>
+          <li>Mineral ID for XRD: 3,520 of the 14,343 references are structures above 0.5 GPa or 450 K or from theory. Their names now show the condition, and they are searched only for minerals without an ordinary entry. Before, a compressed quartz could match peaks that are not quartz.</li>
+          <li>Mineral ID for XRD: the mixture search prefers minerals with several reflections in the measured range over those with one or two, and a note says when the range is too short for reliable names.</li>
+          <li>Mineral ID: in Raman and XRD searches, about 250 common minerals are listed before a rarer one that scores up to 2 points more; the scores do not change. In a test with 203 Raman spectra of common minerals, the right one came first for 84 % instead of 82 %, and 209 spectra of rarer minerals were identified as well as before.</li>
+          <li>Mineral ID: for Raman, the **Close call** note appears when another mineral scores within 3 points (before: 2).</li>
+          <li>Mineral ID of Raman spectra allows for calibration shifts: a reference may move by up to the peak tolerance, and the shift is shown. In a test with 112 spectra from other laboratories, the right mineral came first for 75 % instead of 72 %.</li>
+          <li>In FTIR, the mixture search names both minerals in 27 instead of 10 of 50 mixtures of two RRUFF spectra.</li>
+          <li>Mineral ID says when a reference covers only part of the spectrum, so that strong bands beyond its ends were not compared.</li>
+          <li>Peak fits start from three sets of widths and keep the best. In 730 simulated spectra with up to 8 overlapping peaks, the fit missed the best solution in 3 % of the cases instead of 16 %. Fits of such spectra can therefore differ from those of earlier versions.</li>
+          <li>On the website, peak fits are about 20 times faster.</li>
+          <li>Map classes use the whole spectrum unless a range is given. Before, they used the range x₁–x₂ of the band maps, which by default covers only a fifth of the spectrum.</li>
+          <li>Map classes of Raman maps follow the minerals also when there is fluorescence: the background is removed first. In simulated maps with fluorescence as strong as the bands, all pixels now get the right class instead of 39 %. Classes of Raman maps can therefore differ from those of earlier versions.</li>
+          <li>On the website, a peak fit could fail with a server error when another fit ran at the same moment.</li>
+          <li>Two marks very close together no longer spoil a fit. Marks on bands that point down, and a region outside the data, now give a clear message instead of a meaningless result.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.14.0</h3><time datetime="2026-12-23">23 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.14.0">On GitHub</a></header>
+        <ul>
+          <li>Reflectance spectra (VNIR, 0.35–4 µm) for remote sensing and planetary data: continuum removal, 1 and 2 µm olivine and pyroxene bands with band area ratio, ordinary-chondrite mineralogy (Dunn et al. 2010), one CSV for all visible spectra, and identification by band depth.</li>
+          <li>Mössbauer spectra (⁵⁷Fe): fits of singlets, doublets and sextets with standard errors, start values for the usual minerals, a note on sites that are not found, not significant or stuck at a limit, and a search against 235 Mars rover spectra.</li>
+          <li>ENVI image cubes open as maps (CRISM, Moon Mineralogy Mapper, Chandrayaan-2 IIRS, airborne), with band depth and 1/2 µm band maps. ENVI spectral libraries and ASD spectrometer files open too.</li>
+          <li>Reference libraries: USGS Spectral Library 7 minerals (1,266), RELAB minerals, meteorites and lunar samples (5,223), CRISM type spectra (31), the Moon from orbit (242 spectra of 49 places) and Mars rover Mössbauer spectra (235).</li>
+          <li>Mineral ID: a note marks a weak match (best score under 80 %, for XRD under 65 %). The library search also finds sample numbers, meteorites and places.</li>
+          <li>Arithmetic can divide one spectrum by another, for example an orbital spectrum by a neutral one.</li>
+          <li>One CSV for all visible spectra also for the peak tables, H₂O contents, carbon D/G bands with their thermometers, and olivine Fo.</li>
+          <li>Peak fits give standard errors for position, intensity, FWHM and area, in the table and the CSV.</li>
+          <li>PCA loadings can be saved as CSV, and the scores file names the explained variance.</li>
+          <li>Undo reverts "Batch apply to all" in one step.</li>
+          <li>Linux and macOS can be built from the source, with instructions in DESKTOP.md.</li>
+          <li>UXD files with several ranges were joined on a wrong axis; UXD, RAS, XRDML and JCAMP files with several scans now open the first one and say so.</li>
+          <li>XRDML counts are corrected for the beam attenuator; JCAMP spectra in µm are converted to cm⁻¹; maps in long tables with missing points stay aligned.</li>
+          <li>Example maps load under their own technique. Peak settings and Monte Carlo results stay when you change tabs, and a fit made before a processing change is dropped.</li>
+          <li>Figures exported as PDF: cm⁻¹, 2θ, minus signs, superscripts, subscripts and Greek letters were written as wrong characters (cm{¹, 2¸). Please export such figures again. Courier New is used when chosen, and characters a PDF cannot hold give a message.</li>
+          <li>PDF figures no longer name the author of Wavenum as the author of the figure.</li>
+          <li>Exported figures: the lowest pixels of the x-axis title could be cut off.</li>
+          <li>New spectra take a colour that is still free, and fitted Mössbauer sites never have the colour of the spectrum.</li>
+          <li>Digitizer: PDF pages open in Safari and in a background tab.</li>
+          <li>Maps: opening a pixel spectrum no longer hides the bottom of the map, and k-means class spectra have the colour of their class on the map.</li>
+          <li>The window and header fit small screens.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.13.5</h3><time datetime="2026-12-22">22 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.13.5">On GitHub</a></header>
         <ul>
           <li>Decimal-comma files whose header contains a full stop (e.g. a date) were read as two columns (100,5 became 100 and 5).</li>
           <li>Derivatives and peak widths are right on unevenly spaced x axes.</li>
