@@ -10,6 +10,7 @@ Fixed:
 
 New:
 
+- **Identify all** in Mineral ID searches every open spectrum of the technique and lists the best match of each in one table: a count per mineral, possible mixtures, and notes on weak matches and close calls. Click a row for its candidates and plot, or save the table as .csv.
 - The mirror plot shows your spectrum as it was compared, with the background removed, so weak bands on strong fluorescence can be seen next to the reference. The legend says so, and your data stay as they are.
 - The plot shows the result of a mixture search: your spectrum above, the fit below, one colour per mineral, so you can see which bands each mineral explains. The panel opens at this result, a shift against the reference is given with each mineral, and the saved .csv names the mixture.
 
