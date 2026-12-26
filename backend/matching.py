@@ -359,12 +359,13 @@ def _xrd_mixture(x, y, lib_ids, tol, wavelength, elements=None):
         return (f / (f.max() or 1)).astype(np.float32)
 
     # 0.05 is passed by 93 % of simulated 60:40 patterns, 47 % of 85:15 and 5 % of pure ones (200 of each)
-    return _drawn(_mixture(yq, lambda pool: np.array([extra[t[1:3]] for t in pool]), lambda a: a, search, row, second=0.05), g, 1)
+    return _drawn(_mixture(yq, lambda pool: np.array([extra[t[1:3]] for t in pool]), lambda a: a, search, row, second=0.05, take=(2, 1)), g, 1)
 
 
-def _mixture(yq, bonus, smooth, search, row, cost=lambda r: 0.0, second=0.06):
+def _mixture(yq, bonus, smooth, search, row, cost=lambda r: 0.0, second=0.06, take=(1, 0.6)):
     """Phases of a mixture, up to MOST. Phases are added one at a time: candidates are the best phases of the
-    sample and of what the best combinations so far leave unexplained (all of them taken out, or 60 %). Every
+    sample and of what the best combinations so far leave unexplained, after `take` times their fit is taken out (twice for XRD,
+    where grain orientation leaves parts of the strong peaks that would hide a weak phase). Every
     combination is fitted by least squares and scored like a single reference (cosine of the square roots and
     correlation of the slopes), less the cost of every phase. Another phase counts only when it raises the score clearly:
     the second by more than `second`, which 84 % of two-phase Raman mixtures pass and about 1 in 10 pure spectra from other laboratories."""
@@ -390,7 +391,7 @@ def _mixture(yq, bonus, smooth, search, row, cost=lambda r: 0.0, second=0.06):
     levels = [[(float(v[k]), (int(k),), np.array([B[k] @ b / (B[k] @ B[k] or 1)])) for k in np.argsort(-v, kind='stable')]]
     for m in range(2, MOST + 1):
         fits = [w.astype(np.float32) @ C[list(c)] for _, c, w in levels[-1][:FIRST]]
-        left = [u for f in fits for u in (np.clip(yq - f, 0, None), np.clip(yq - 0.6 * f, 0, None)) if u.max() > 0.03]
+        left = [u for f in fits for u in (np.clip(yq - q * f, 0, None) for q in take) if u.max() > 0.03]
         if left:
             have = set(pool)
             new = [t for t in dict.fromkeys(t for r in search(np.array(left)) for t in r[:SECOND]) if t not in have]

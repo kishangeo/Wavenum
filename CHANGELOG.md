@@ -7,6 +7,7 @@ Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 Changed:
 
 - The mixture search for XRD reports a second phase more often when there is one. In a test with 200 simulated patterns of two common minerals, 93 % were reported as mixtures at 60:40 (86 % before) and 47 % at 85:15 (40 % before); pure patterns wrongly reported as mixtures rose from 4 % to 5 %.
+- The mixture search for XRD finds a weak second phase more often. In the same test at 85:15, both minerals were named in 51 % of the patterns (46 % before), and were named or listed under the alternatives in 64 % (57 % before). At 60:40 little changed (63 %; 78 % with the alternatives).
 
 ## 0.16.0 (2026-12-25)
 
