@@ -358,14 +358,16 @@ def _xrd_mixture(x, y, lib_ids, tol, wavelength, elements=None):
         f = (rp[:, 1, None] * _gauss(g - rp[:, 0, None] - t[3], width)).sum(0)
         return (f / (f.max() or 1)).astype(np.float32)
 
-    return _drawn(_mixture(yq, lambda pool: np.array([extra[t[1:3]] for t in pool]), lambda a: a, search, row), g, 1)
+    # 0.05 is passed by 93 % of simulated 60:40 patterns, 47 % of 85:15 and 5 % of pure ones (200 of each)
+    return _drawn(_mixture(yq, lambda pool: np.array([extra[t[1:3]] for t in pool]), lambda a: a, search, row, second=0.05), g, 1)
 
 
-def _mixture(yq, bonus, smooth, search, row, cost=lambda r: 0.0):
+def _mixture(yq, bonus, smooth, search, row, cost=lambda r: 0.0, second=0.06):
     """Phases of a mixture, up to MOST. Phases are added one at a time: candidates are the best phases of the
     sample and of what the best combinations so far leave unexplained (all of them taken out, or 60 %). Every
     combination is fitted by least squares and scored like a single reference (cosine of the square roots and
-    correlation of the slopes), less the cost of every phase. Another phase counts only when it raises the score clearly."""
+    correlation of the slopes), less the cost of every phase. Another phase counts only when it raises the score clearly:
+    the second by more than `second`, which 84 % of two-phase Raman mixtures pass and about 1 in 10 pure spectra from other laboratories."""
     qs = smooth(np.sqrt(yq))
     qd = np.gradient(qs)
     qs, qd = qs / np.linalg.norm(qs), qd / (np.linalg.norm(qd) or 1)
@@ -417,8 +419,8 @@ def _mixture(yq, bonus, smooth, search, row, cost=lambda r: 0.0):
     names = [L.phase_key(t[0]) for t in pool]
     plain = lambda t: t[0] - common[list(t[1])].mean()  # noqa: E731  score without the bonus
     gain = [plain(levels[k][0]) - plain(levels[k - 1][0]) for k in range(1, len(levels))]
-    k = 0  # phases beyond the first that count: a gain of 0.06 is passed by 84 % of two-phase mixtures and about 1 in 10 pure spectra from other laboratories
-    while k < len(gain) and gain[k] > (0.025 if k else 0.06):
+    k = 0  # phases beyond the first that count
+    while k < len(gain) and gain[k] > (0.025 if k else second):
         k += 1
     level = levels[max(k, 1)]
     ss = float(b @ b) or 1.0

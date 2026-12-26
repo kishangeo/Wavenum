@@ -493,7 +493,7 @@ fn spectra_mixture(store: &Store, g: &[f64], range: (usize, usize), x: &[f64], y
         let m = l.matrix.as_ref().ok_or("Library without spectra")?;
         Ok(moved(&m.row(t.2)[i0..i1].iter().map(|&v| v as f64 / 255.0).collect::<Vec<_>>(), t.3))
     };
-    mixture(&yq, &|t| bonus(technique, &t.0), &|v| uniform_filter_nearest(v, blur), &|left| search(store, left, technique, libs, g, range, blur, &sh, &yq, elements), &row, &few_bands).map(|m| drawn(m, &g[i0..i1], grid_spec(technique).unwrap().2))
+    mixture(&yq, &|t| bonus(technique, &t.0), &|v| uniform_filter_nearest(v, blur), &|left| search(store, left, technique, libs, g, range, blur, &sh, &yq, elements), &row, &few_bands, 0.06).map(|m| drawn(m, &g[i0..i1], grid_spec(technique).unwrap().2))
 }
 
 /// Adds the x axis of the fit, and gives shifts in its unit.
@@ -628,7 +628,8 @@ fn xrd_mixture(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w
         Ok(f)
     };
     let extra: HashMap<(&str, usize), f64> = refs.iter().map(|r| ((r.lid.as_str(), r.k), r.extra)).collect();
-    mixture(&yq, &|t| extra[&(t.1.as_str(), t.2)], &|v| v.to_vec(), &find, &row, &|_| 0.0).map(|m| drawn(m, &g, XRD_STEP))
+    // 0.05 is passed by 93 % of simulated 60:40 patterns, 47 % of 85:15 and 5 % of pure ones (200 of each)
+    mixture(&yq, &|t| extra[&(t.1.as_str(), t.2)], &|v| v.to_vec(), &find, &row, &|_| 0.0, 0.05).map(|m| drawn(m, &g, XRD_STEP))
 }
 
 /// Raman and FTIR: score taken off a combination for a phase with a single band, half of it for two.
@@ -643,9 +644,10 @@ fn few_bands(r: &[f64]) -> f64 {
 /// Phases of a mixture, up to MOST. Phases are added one at a time: candidates are the best phases of the sample
 /// and of what the best combinations so far leave unexplained (all of them taken out, or 60 %). Every combination
 /// is fitted by least squares and scored like a single reference (cosine of the square roots and correlation of
-/// the slopes), less the cost of every phase. Another phase counts only when it raises the score clearly.
+/// the slopes), less the cost of every phase. Another phase counts only when it raises the score clearly:
+/// the second by more than `second`, which 84 % of two-phase Raman mixtures pass and about 1 in 10 pure spectra from other laboratories.
 #[allow(clippy::type_complexity)]
-fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -> Vec<f64> + Sync), find: &dyn Fn(&[Vec<f64>]) -> Res<Vec<Vec<Phase>>>, row: &dyn Fn(&Phase) -> Res<Vec<f64>>, cost: &dyn Fn(&[f64]) -> f64) -> Res<Option<Mixture>> {
+fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -> Vec<f64> + Sync), find: &dyn Fn(&[Vec<f64>]) -> Res<Vec<Vec<Phase>>>, row: &dyn Fn(&Phase) -> Res<Vec<f64>>, cost: &dyn Fn(&[f64]) -> f64, second: f64) -> Res<Option<Mixture>> {
     let root = |v: &[f64]| smooth(&v.iter().map(|a| a.sqrt()).collect::<Vec<_>>());
     let qs = root(yq);
     let qd = gradient(&qs);
@@ -726,8 +728,8 @@ fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -
     let names: Vec<String> = pool.iter().map(|t| phase_key(&t.0)).collect();
     let plain = |v: f64, i: &[usize]| v - i.iter().map(|&p| common[p]).sum::<f64>() / i.len() as f64; // score without the bonus
     let gain: Vec<f64> = levels.windows(2).map(|l| plain(l[1][0].0, &l[1][0].1) - plain(l[0][0].0, &l[0][0].1)).collect();
-    // phases beyond the first that count; a gain of 0.06 is passed by 84 % of two-phase mixtures and about 1 in 10 pure spectra from other laboratories
-    let k = gain.iter().enumerate().take_while(|(i, g)| **g > if *i > 0 { 0.025 } else { 0.06 }).count();
+    // phases beyond the first that count
+    let k = gain.iter().enumerate().take_while(|(i, g)| **g > if *i > 0 { 0.025 } else { second }).count();
     let level = &levels[k.max(1)];
     let ss = dot(&b, &b).max(f64::MIN_POSITIVE);
     let r2 = |i: &[usize], w: &[f64]| 1.0 - b.iter().zip(sum(i, w, &cs)).map(|(p, q)| (p - q).powi(2)).sum::<f64>() / ss;
