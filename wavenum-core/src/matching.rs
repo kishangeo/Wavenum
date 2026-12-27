@@ -962,6 +962,10 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
     if qr.technique == "vnir" {
         return match_vnir(store, &x, &y, qr.libraries, qr.tolerance, qr.weights, qr.peaks, qr.n);
     }
+    let last = y.len() - 1;
+    if qr.technique == "ftir" && last > 1 {
+        (y[0], y[last]) = (y[1], y[last - 1]); // as in to_grid, before the baseline
+    }
     if qr.technique == "raman" {
         y = despike(&y, 7.0, 3); // one cosmic ray would shrink every band
     }

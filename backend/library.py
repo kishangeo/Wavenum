@@ -66,6 +66,8 @@ def to_grid(x, y, technique):
         return None
     o = np.argsort(x)
     x, y = x[o], y[o]
+    if technique == 'ftir':  # a third of the RRUFF files begin and end with a zero that was not measured
+        y[0], y[-1] = y[1], y[-2]
     g = grid(technique)
     inside = (g >= x[0]) & (g <= x[-1])
     if inside.sum() < 20:

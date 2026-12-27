@@ -657,6 +657,8 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=
     x, y = np.asarray(x, float), np.asarray(y, float)
     o = np.argsort(x)
     x, y = x[o], y[o]
+    if technique == 'ftir' and len(y) > 2:
+        y[0], y[-1] = y[1], y[-2]  # as in L.to_grid, before the baseline
     if technique == 'raman':
         y = despike(x, y, {})[1]  # one cosmic ray would shrink every band
     cut = auto_baseline and len(y) > 20 and technique != 'vnir'
@@ -716,6 +718,10 @@ if __name__ == '__main__':
     assert L.phase_key('Monazite') == L.phase_key('Monazite-(Ce)') != L.phase_key('Monazite-(La)') and is_common('Monazite-(La)')
     assert L.phase_key('Antarcticite (Sr)') != L.phase_key('Antarcticite') and L.phase_key('Diamond') != L.phase_key('Lonsdaleite')
     assert _listed('Baryte', METEORITIC) and _listed('Apatite-(CaF)', METEORITIC) and 'Baryte' in {h['name'] for h in L.search('barite', 'raman')}
+    fx = np.arange(400.0, 4001, 2)
+    pad = 0.5 + _gauss(fx - 1000, 40)
+    pad[[0, -1]] = 0  # ends not measured, as in RRUFF infrared files
+    assert L.to_grid(fx, pad, 'ftir')[0][[0, 100, -1]].max() == 0
     one = np.exp(-((np.arange(500) - 200) / 5.0) ** 2)
     assert abs(_few_bands(one) - FEW_BANDS) < 1e-9 and abs(_few_bands(one + one[::-1]) - FEW_BANDS / 2) < 1e-6
     assert is_common('Quartz') and is_common('AllaniteCe') and not is_common('Petersenite-(Ce)')

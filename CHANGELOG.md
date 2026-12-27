@@ -9,6 +9,7 @@ Changed:
 - The mixture search for XRD reports a second phase more often when there is one. In a test with 200 simulated patterns of two common minerals, 93 % were reported as mixtures at 60:40 (86 % before) and 47 % at 85:15 (40 % before); pure patterns wrongly reported as mixtures rose from 4 % to 5 %.
 - The mixture search for XRD finds a weak second phase more often. In the same test at 85:15, both minerals were named in 51 % of the patterns (46 % before), and were named or listed under the alternatives in 64 % (57 % before). At 60:40 little changed (63 %; 78 % with the alternatives).
 - Old and new names of the same rare-earth mineral, such as monazite and monazite-(Ce) or xenotime and xenotime-(Y), count as one mineral in the match list, in mixtures and in the library search.
+- Mineral ID for FTIR ignores the first and last point of a spectrum. A third of the RRUFF infrared files begin or end with a zero that was not measured, and opaque minerals without bands, such as siegenite, then came first for unrelated minerals. In a test with 549 RRUFF spectra, the specimen itself left out, the right mineral came first in 82 % (79 % before), and with the baseline removed in 81 % (77 % before); for 75 KBr spectra of the Kimmel Center in 67 % (61 % before).
 - A close call in XRD now says that minerals of the same structure, such as augite and diopside, have nearly the same pattern, and that the elements measured decide.
 
 ## 0.16.0 (2026-12-25)

@@ -152,12 +152,17 @@ pub fn band_depth(x: &[f64], y: &[f64]) -> Vec<f64> {
 
 /// Resample one spectrum onto the technique grid, scaled to 0-255. Returns (row, lo, hi).
 pub fn to_grid(x: &[f64], y: &[f64], technique: &str) -> Option<(Vec<u8>, f64, f64)> {
-    let (xs, ys) = {
+    let (xs, mut ys) = {
         let (a, b): (Vec<f64>, Vec<f64>) = x.iter().zip(y).filter(|(a, b)| a.is_finite() && b.is_finite()).map(|(a, b)| (*a, *b)).unzip();
         sort_xy(&a, &b)
     };
-    if xs.len() < 10 {
+    let n = xs.len();
+    if n < 10 {
         return None;
+    }
+    if technique == "ftir" {
+        // a third of the RRUFF files begin and end with a zero that was not measured
+        (ys[0], ys[n - 1]) = (ys[1], ys[n - 2]);
     }
     let g = grid(technique);
     let (x0, x1) = (xs[0], xs[xs.len() - 1]);
@@ -436,6 +441,12 @@ mod tests {
     fn grid_and_npy_roundtrip() {
         assert_eq!(grid("raman").len(), 1976);
         assert_eq!(grid("ftir").len(), 1801);
+        // ends not measured (0), as in RRUFF infrared files
+        let fx = grid("ftir");
+        let mut pad: Vec<f64> = fx.iter().map(|v| 0.5 + (-((v - 1000.0) / 20.0).powi(2)).exp()).collect();
+        (pad[0], pad[1800]) = (0.0, 0.0);
+        let r = to_grid(&fx, &pad, "ftir").unwrap().0;
+        assert_eq!((r[0], r[100], r[1800]), (0, 0, 0));
         let dir = std::env::temp_dir().join(format!("wavenum_test_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let s = Store::new(vec![dir.clone()]);
