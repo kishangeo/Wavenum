@@ -117,6 +117,11 @@ def _combine(cos, pear, peak, w):
     return 100 * (w[0] * cos + w[1] * max(pear, 0) + w[2] * peak) / tot
 
 
+def _high(technique, i0, i1):
+    """Weight of each grid point: FTIR bands above 1800 cm-1 (water, organic traces) count less."""
+    return np.where(L.grid(technique)[i0:i1] > 1800, FTIR_HIGH, 1).astype(np.float32) if technique == 'ftir' else np.ones(i1 - i0, np.float32)
+
+
 def _match_spectra(x, y, technique, lib_ids, tol, w, peaks, elements=None):
     g = L.grid(technique)
     r = L.to_grid(x, y, technique)
@@ -135,7 +140,7 @@ def _match_spectra(x, y, technique, lib_ids, tol, w, peaks, elements=None):
     # Raman and FTIR: the sample moved against the references, as one column per shift
     sh = _shifts(tol, technique) if slopes else np.zeros(1, int)
     qs = np.stack([_shift(q[i0:i1], -k) for k in sh], 1)
-    h = np.where(g[i0:i1] > 1800, FTIR_HIGH, 1).astype(np.float32) if technique == 'ftir' else np.ones(i1 - i0, np.float32)
+    h = _high(technique, i0, i1)
     dq = np.gradient(qs, axis=0) * h[:, None]
     qs = qs * h[:, None]
     c3 = np.concatenate([np.zeros((1, len(sh))), np.cumsum(qs.astype(float) ** 2, 0)])
@@ -224,7 +229,9 @@ def _search(Y, technique, lib_ids, rng, blur, sh, allowed, y):
     g = L.grid(technique)
     Q = uniform_filter1d(np.sqrt(Y), blur, axis=1, mode='nearest')
     V = np.stack([_shift(q, -k) for q in Q for k in sh], 1)
-    dV = np.gradient(V, axis=0)
+    h = _high(technique, i0, i1)
+    dV = np.gradient(V, axis=0) * h[:, None]
+    V = V * h[:, None]
     cost = SHIFT_COST * np.abs(sh) * L.GRIDS[technique][2]
     c = np.concatenate([np.zeros((1, V.shape[1])), np.cumsum(V.astype(float) ** 2, 0)])
     s2 = np.concatenate([[0], np.cumsum(y.astype(float) ** 2)])
@@ -241,9 +248,11 @@ def _search(Y, technique, lib_ids, rng, blur, sh, allowed, y):
             continue
         lo, hi = lo[rows], hi[rows]
         Mf = uniform_filter1d(np.sqrt(M[rows, i0:i1].astype(np.float32) / 255), blur, axis=1, mode='nearest')
+        ds = _slopes(Mf, dV, lo, hi, h)
+        Mf *= h
         with np.errstate(divide='ignore', invalid='ignore'):
             S = (Mf @ V) / np.sqrt(np.einsum('ij,ij->i', Mf, Mf, dtype=np.float64)[:, None] * (c[hi] - c[lo]))
-        S = np.nan_to_num(S + _slopes(Mf, dV, lo, hi), nan=-9, posinf=-9).reshape(len(rows), len(Y), len(sh)) - 2 * cost + 2 * _bonus(technique, [ent[k]['name'] for k in rows])[:, None, None]
+        S = np.nan_to_num(S + ds, nan=-9, posinf=-9).reshape(len(rows), len(Y), len(sh)) - 2 * cost + 2 * _bonus(technique, [ent[k]['name'] for k in rows])[:, None, None]
         best = S.argmax(2)
         S = S.max(2)
         for j, f in enumerate(found):
@@ -270,7 +279,7 @@ def _spectra_mixture(rng, x, y, technique, lib_ids, tol, elements=None):
     yq = L.to_grid(x, y, technique)[0][i0:i1].astype(np.float32) / 255
     out = _mixture(yq, lambda pool: _bonus(technique, [t[0] for t in pool]), lambda a: uniform_filter1d(a, blur, axis=-1, mode='nearest'),
                     lambda Y: _search(Y, technique, lib_ids, rng, blur, sh, allowed, yq),
-                    lambda t: _shift(L.load(t[1])[1][t[2], i0:i1].astype(np.float32) / 255, t[3]), _few_bands)
+                    lambda t: _shift(L.load(t[1])[1][t[2], i0:i1].astype(np.float32) / 255, t[3]), _few_bands, second=0.035 if technique == 'ftir' else 0.06, h=_high(technique, i0, i1))
     return _drawn(out, L.grid(technique)[i0:i1], L.GRIDS[technique][2])
 
 
@@ -369,21 +378,23 @@ def _xrd_mixture(x, y, lib_ids, tol, wavelength, elements=None):
     return _drawn(_mixture(yq, lambda pool: np.array([extra[t[1:3]] for t in pool]), lambda a: a, search, row, second=0.05, take=(2, 1)), g, 1)
 
 
-def _mixture(yq, bonus, smooth, search, row, cost=lambda r: 0.0, second=0.06, take=(1, 0.6)):
+def _mixture(yq, bonus, smooth, search, row, cost=lambda r: 0.0, second=0.06, take=(1, 0.6), h=1):
     """Phases of a mixture, up to MOST. Phases are added one at a time: candidates are the best phases of the
     sample and of what the best combinations so far leave unexplained, after `take` times their fit is taken out (twice for XRD,
     where grain orientation leaves parts of the strong peaks that would hide a weak phase). Every
     combination is fitted by least squares and scored like a single reference (cosine of the square roots and
-    correlation of the slopes), less the cost of every phase. Another phase counts only when it raises the score clearly:
+    correlation of the slopes; h: weight of each point), less the cost of every phase. Another phase counts only when it raises the score clearly:
     the second by more than `second`, which 84 % of two-phase Raman mixtures pass and about 1 in 10 pure spectra from other laboratories."""
     qs = smooth(np.sqrt(yq))
-    qd = np.gradient(qs)
+    qd = np.gradient(qs) * h
+    qs = qs * h
     qs, qd = qs / np.linalg.norm(qs), qd / (np.linalg.norm(qd) or 1)
     b = smooth(yq).astype(float)
 
     def score(fit):
         f = smooth(np.sqrt(fit))
-        d = np.gradient(f, axis=1)
+        d = np.gradient(f, axis=1) * h
+        f = f * h
         with np.errstate(divide='ignore', invalid='ignore'):
             return np.nan_to_num((f @ qs) / np.linalg.norm(f, axis=1) + (d @ qd) / np.linalg.norm(d, axis=1)) / 2
 

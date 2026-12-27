@@ -244,7 +244,7 @@ fn match_spectra(store: &Store, x: &[f64], y: &[f64], technique: &str, libs: &[S
     // blur sample and references over about the tolerance window so correlation survives calibration drift
     let blur = blur_size(tol, technique, 2.0);
     let use_slopes = matches!(technique, "raman" | "ftir");
-    let high: Vec<f64> = g[i0..i1].iter().map(|&v| if technique == "ftir" && v > 1800.0 { FTIR_HIGH } else { 1.0 }).collect();
+    let high = high(technique, &g[i0..i1]);
     if use_slopes {
         q.iter_mut().for_each(|v| *v = v.sqrt()); // square root: weak bands count too, one strong band does not decide alone
     }
@@ -361,6 +361,11 @@ fn cum_sq(y: &[f64]) -> Vec<f64> {
 /// The sample (or what is left of it) moved by -shift points: shift, its cost, values, their sums, slopes, their sums.
 type View = (isize, f64, Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>);
 
+/// Weight of each grid point: FTIR bands above 1800 cm-1 (water, organic traces) count less.
+fn high(technique: &str, g: &[f64]) -> Vec<f64> {
+    g.iter().map(|&v| if technique == "ftir" && v > 1800.0 { FTIR_HIGH } else { 1.0 }).collect()
+}
+
 fn weighted(mut v: Vec<f64>, h: &[f64]) -> Vec<f64> {
     v.iter_mut().zip(h).for_each(|(a, b)| *a *= b);
     v
@@ -411,8 +416,8 @@ fn search(store: &Store, left: &[Vec<f64>], technique: &str, libs: &[String], g:
     let n = i1 - i0;
     let step = grid_spec(technique).unwrap().2;
     let root = |v: &[f64]| uniform_filter_nearest(&v.iter().map(|a| a.sqrt()).collect::<Vec<_>>(), blur);
-    let even = vec![1.0; n];
-    let views: Vec<Vec<View>> = left.iter().map(|v| { let q = root(v); sh.iter().map(|&k| view(&q, k, step, &even)).collect() }).collect();
+    let h = high(technique, &g[i0..i1]);
+    let views: Vec<Vec<View>> = left.iter().map(|v| { let q = root(v); sh.iter().map(|&k| view(&q, k, step, &h)).collect() }).collect();
     let s2 = cum_sq(y);
     let mut found: Vec<Vec<(f64, usize, usize, isize)>> = vec![Vec::new(); left.len()];
     for (li, lid) in libs.iter().enumerate() {
@@ -428,7 +433,9 @@ fn search(store: &Store, left: &[Vec<f64>], technique: &str, libs: &[String], g:
                 return Vec::new();
             }
             let mf = root(&m.row(k)[i0..i1].iter().map(|&v| v as f64 / 255.0).collect::<Vec<_>>());
-            let (d, mm) = (gradient(&mf), dot(&mf, &mf));
+            let d = weighted(gradient(&mf), &h);
+            let mf = weighted(mf, &h);
+            let mm = dot(&mf, &mf);
             let extra = 2.0 * bonus(technique, &e.name);
             views.iter().map(|v| { let (p, r, by) = best_view(&mf, &d, mm, v, lo, hi); (p + r + extra, by) }).collect()
         }).collect();
@@ -493,7 +500,7 @@ fn spectra_mixture(store: &Store, g: &[f64], range: (usize, usize), x: &[f64], y
         let m = l.matrix.as_ref().ok_or("Library without spectra")?;
         Ok(moved(&m.row(t.2)[i0..i1].iter().map(|&v| v as f64 / 255.0).collect::<Vec<_>>(), t.3))
     };
-    mixture(&yq, &|t| bonus(technique, &t.0), &|v| uniform_filter_nearest(v, blur), &|left| search(store, left, technique, libs, g, range, blur, &sh, &yq, elements), &row, &few_bands, 0.06, [1.0, 0.6]).map(|m| drawn(m, &g[i0..i1], grid_spec(technique).unwrap().2))
+    mixture(&yq, &|t| bonus(technique, &t.0), &|v| uniform_filter_nearest(v, blur), &|left| search(store, left, technique, libs, g, range, blur, &sh, &yq, elements), &row, &few_bands, if technique == "ftir" { 0.035 } else { 0.06 }, [1.0, 0.6], &high(technique, &g[i0..i1])).map(|m| drawn(m, &g[i0..i1], grid_spec(technique).unwrap().2))
 }
 
 /// Adds the x axis of the fit, and gives shifts in its unit.
@@ -629,7 +636,7 @@ fn xrd_mixture(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w
     };
     let extra: HashMap<(&str, usize), f64> = refs.iter().map(|r| ((r.lid.as_str(), r.k), r.extra)).collect();
     // 0.05 is passed by 93 % of simulated 60:40 patterns, 47 % of 85:15 and 5 % of pure ones (200 of each)
-    mixture(&yq, &|t| extra[&(t.1.as_str(), t.2)], &|v| v.to_vec(), &find, &row, &|_| 0.0, 0.05, [2.0, 1.0]).map(|m| drawn(m, &g, XRD_STEP))
+    mixture(&yq, &|t| extra[&(t.1.as_str(), t.2)], &|v| v.to_vec(), &find, &row, &|_| 0.0, 0.05, [2.0, 1.0], &vec![1.0; g.len()]).map(|m| drawn(m, &g, XRD_STEP))
 }
 
 /// Raman and FTIR: score taken off a combination for a phase with a single band, half of it for two.
@@ -648,14 +655,16 @@ fn few_bands(r: &[f64]) -> f64 {
 /// the slopes), less the cost of every phase. Another phase counts only when it raises the score clearly:
 /// the second by more than `second`, which 84 % of two-phase Raman mixtures pass and about 1 in 10 pure spectra from other laboratories.
 #[allow(clippy::type_complexity)]
-fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -> Vec<f64> + Sync), find: &dyn Fn(&[Vec<f64>]) -> Res<Vec<Vec<Phase>>>, row: &dyn Fn(&Phase) -> Res<Vec<f64>>, cost: &dyn Fn(&[f64]) -> f64, second: f64, take: [f64; 2]) -> Res<Option<Mixture>> {
+fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -> Vec<f64> + Sync), find: &dyn Fn(&[Vec<f64>]) -> Res<Vec<Vec<Phase>>>, row: &dyn Fn(&Phase) -> Res<Vec<f64>>, cost: &dyn Fn(&[f64]) -> f64, second: f64, take: [f64; 2], h: &[f64]) -> Res<Option<Mixture>> {
     let root = |v: &[f64]| smooth(&v.iter().map(|a| a.sqrt()).collect::<Vec<_>>());
     let qs = root(yq);
-    let qd = gradient(&qs);
+    let qd = weighted(gradient(&qs), h);
+    let qs = weighted(qs, h);
     let (ns, nd) = (dot(&qs, &qs).sqrt(), dot(&qd, &qd).sqrt());
     let score = |fit: &[f64]| -> f64 {
         let f = root(fit);
-        let d = gradient(&f);
+        let d = weighted(gradient(&f), h);
+        let f = weighted(f, h);
         let v = (dot(&f, &qs) / (dot(&f, &f).sqrt() * ns) + dot(&d, &qd) / (dot(&d, &d).sqrt() * nd)) / 2.0;
         if v.is_finite() { v } else { 0.0 }
     };

@@ -120,6 +120,8 @@ e = meta['entries'][k]
 m = (gf >= e['lo']) & (gf <= e['hi'])
 queries['ftir_calcite'] = dict(x=gf[m] + 2, y=M[k][m] / 255.0, technique='ftir')
 queries['ftir_background'] = dict(x=gf[m], y=M[k][m] / 255.0 + 0.8 * (gf[m] / 4000) ** 2 + 0.1, technique='ftir', auto_baseline=True)
+kq = next(i for i, e in enumerate(meta['entries']) if e['name'] == 'Quartz' and e['hi'] > 3900)
+queries['ftir_mixture'] = dict(x=gf[m], y=(M[k][m] * 0.6 + M[kq][m] * 0.4) / 255.0, technique='ftir', mixture=True)
 meta, _ = L.load('cod_minerals_xrd')
 e = next(e for e in meta['entries'] if e['name'] == 'Forsterite')
 xx = np.arange(10, 80, 0.02)
