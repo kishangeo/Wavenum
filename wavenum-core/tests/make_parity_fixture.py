@@ -140,7 +140,7 @@ for k, e in enumerate(meta['entries']):
 mres = {}
 for name, qd in queries.items():
     kw = dict(tol=qd.get('tolerance', 8.0), mixture=qd.get('mixture', False), auto_baseline=qd.get('auto_baseline', False),
-              weights=qd.get('weights', [0.4, 0.6, 0] if qd['technique'] == 'ftir' else [0.4, 0.2, 0.4]), elements=qd.get('elements'))
+              weights=qd.get('weights', [0.4, 0.6, 0] if qd['technique'] in ('ftir', 'vnir') else [0.4, 0.2, 0.4]), elements=qd.get('elements'))
     r = matching.match(qd['x'], qd['y'], qd['technique'], libs, **kw)
     mres[name] = dict(
         query=dict(x=np.asarray(qd['x']).tolist(), y=np.asarray(qd['y']).tolist(), technique=qd['technique'], **kw),

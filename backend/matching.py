@@ -583,7 +583,8 @@ def _depth_rows(lid, i0, i1):
 
 def _match_vnir(x, y, lib_ids, tol, w, peaks, n):
     """Reflectance: compared as band depths (continuum removed over the shared range), so brightness,
-    grain size and slope do not decide. Scores as for the other spectra: cosine, Pearson, band positions."""
+    grain size and slope do not decide. Scores as for Raman and FTIR: cosine of the square roots (weak bands count too),
+    correlation of the slopes, band positions."""
     g = L.grid('vnir')
     r = L.to_grid(x, y, 'vnir')
     if r is None:
@@ -596,9 +597,11 @@ def _match_vnir(x, y, lib_ids, tol, w, peaks, n):
         raise ValueError('No absorption band deeper than 1 % in this spectrum, so there is nothing to identify')
     sp = peaks if peaks is not None else _sample_peaks(gg, q)
     blur = 2 * max(1, round(tol / 2 / L.GRIDS['vnir'][2])) + 1
-    qb = uniform_filter1d(q, blur, mode='nearest')
+    qb = uniform_filter1d(np.sqrt(np.maximum(q, 0)), blur, mode='nearest')
+    wide = 2 * blur - 1  # slopes: smoother, or noise decides where bands are weak (lunar soils)
+    dq = np.gradient(uniform_filter1d(q, wide, mode='nearest'))
     cands, m, loaded = [], i1 - i0, {}
-    c1, c2 = np.concatenate([[0], np.cumsum(qb)]), np.concatenate([[0], np.cumsum(qb * qb)])
+    c1, c2 = np.concatenate([[0], np.cumsum(dq * dq)]), np.concatenate([[0], np.cumsum(qb * qb)])
     for lid in lib_ids:
         meta, _ = L.load(lid)
         if meta['kind'] != 'spectra' or meta['technique'] != 'vnir':
@@ -612,14 +615,14 @@ def _match_vnir(x, y, lib_ids, tol, w, peaks, n):
             continue
         a, b = a[ok], b[ok]
         # all references at once; band depth is 0 at both ends of a reference, so blurring over its edge changes nothing
-        B = uniform_filter1d(D[ok].astype(float), blur, axis=1, mode='nearest')
         j = np.arange(m)
-        B *= (j >= a[:, None]) & (j < b[:, None])
-        nn, su, suu = b - a, c1[b] - c1[a], c2[b] - c2[a]
-        sv, svv, suv = B.sum(1), np.einsum('ij,ij->i', B, B), B @ qb
+        inside = (j >= a[:, None]) & (j < b[:, None])
+        F = D[ok].astype(float)
+        B = uniform_filter1d(np.sqrt(np.maximum(F, 0)), blur, axis=1, mode='nearest') * inside
+        G = np.gradient(uniform_filter1d(F, wide, axis=1, mode='nearest'), axis=1) * inside
         with np.errstate(divide='ignore', invalid='ignore'):
-            cos = suv / np.sqrt(suu * svv)
-            pear = (nn * suv - su * sv) / np.sqrt((nn * suu - su ** 2) * (nn * svv - sv ** 2))
+            cos = B @ qb / np.sqrt((c2[b] - c2[a]) * np.einsum('ij,ij->i', B, B))
+            pear = G @ dq / np.sqrt((c1[b] - c1[a]) * np.einsum('ij,ij->i', G, G))
         cos, pear = np.clip(np.nan_to_num(cos), -1, 1), np.clip(np.nan_to_num(pear), -1, 1)
         cands += [(float(c), float(p), lid, int(k), int(u), int(v)) for c, p, k, u, v in zip(cos, pear, ok, a, b)]
     cands.sort(key=lambda c: -(w[0] * c[0] + w[1] * max(c[1], 0)))
@@ -653,7 +656,7 @@ def _distinct(res, n, technique=''):
 
 def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=None,
           wavelength=CU_KA, n=10, auto_baseline=False, elements=None):
-    weights = weights or {'raman': (0.4, 0.4, 0.2), 'ftir': (0.4, 0.6, 0)}.get(technique, (0.4, 0.2, 0.4))
+    weights = weights or {'raman': (0.4, 0.4, 0.2), 'ftir': (0.4, 0.6, 0), 'vnir': (0.4, 0.6, 0)}.get(technique, (0.4, 0.2, 0.4))
     x, y = np.asarray(x, float), np.asarray(y, float)
     o = np.argsort(x)
     x, y = x[o], y[o]

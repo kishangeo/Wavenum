@@ -877,7 +877,8 @@ fn cos_pearson(u: &[f64], v: &[f64]) -> (f64, f64) {
 }
 
 /// Reflectance: compared as band depths (continuum removed over the shared range), so brightness, grain
-/// size and slope do not decide. Scores as for the other spectra: cosine, Pearson, band positions.
+/// size and slope do not decide. Scores as for Raman and FTIR: cosine of the square roots (weak bands count
+/// too), correlation of the slopes, band positions.
 #[allow(clippy::too_many_arguments)]
 fn match_vnir(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: &[f64], peaks: Option<&[[f64; 2]]>, n: usize) -> Res<MatchResult> {
     let g = grid("vnir");
@@ -891,8 +892,15 @@ fn match_vnir(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w:
     }
     let sp = peaks.map(|p| p.to_vec()).unwrap_or_else(|| sample_peaks(gg, &q, 15));
     let blur = blur_size(tol, "vnir", 2.0);
-    let qb = uniform_filter_nearest(&q, blur);
-    // (cosine, Pearson, library, entry, first grid point, band depths)
+    let root = |d: &[f64]| uniform_filter_nearest(&d.iter().map(|v| v.max(0.0).sqrt()).collect::<Vec<_>>(), blur);
+    let qb = root(&q);
+    let wide = 2 * blur - 1; // slopes: smoother, or noise decides where bands are weak (lunar soils)
+    let dq = gradient(&uniform_filter_nearest(&q, wide));
+    let cosine = |a: &[f64], b: &[f64]| {
+        let n = (dot(a, a) * dot(b, b)).sqrt();
+        if n > 0.0 { dot(a, b) / n } else { 0.0 }
+    };
+    // (cosine, correlation of the slopes, library, entry, first grid point, band depths)
     let mut cands: Vec<(f64, f64, std::sync::Arc<crate::library::Loaded>, usize, usize, Vec<f64>)> = Vec::new();
     for lid in libs {
         let Ok(l) = store.load(lid) else { continue };
@@ -911,7 +919,12 @@ fn match_vnir(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w:
             if min_max(&d).1 < 0.01 {
                 continue;
             }
-            let (cos, pear) = cos_pearson(&qb[a - i0..b - i0], &uniform_filter_nearest(&d, blur));
+            // slopes over the whole range, where the depth beyond a reference is 0
+            let mut full = vec![0.0; i1 - i0];
+            full[a - i0..b - i0].copy_from_slice(&d);
+            let r = a - i0..b - i0;
+            let cos = cosine(&qb[r.clone()], &root(&full)[r.clone()]);
+            let pear = cosine(&dq[r.clone()], &gradient(&uniform_filter_nearest(&full, wide))[r]);
             cands.push((cos, pear, l.clone(), k, a, d));
         }
     }

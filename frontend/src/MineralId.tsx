@@ -82,13 +82,14 @@ const shiftText = (s: number, t: Technique) => t === 'xrd' ? `lines ${s > 0 ? '+
 
 // 410 Raman and 250 reflectance spectra searched without themselves: a best score under 80 was the right mineral in 19 % (22 of 115), otherwise in 68-84 %
 // 549 RRUFF and 75 Kimmel Center FTIR spectra: under 80 right in 35 % (29 of 84), otherwise in 85 %
+// 600 USGS and RELAB reflectance spectra: under 85 right in 24 % (19 of 78), otherwise in 70 %; within 3 points of the next in 41 %
 // 600 calculated XRD patterns (zero shift, noise, width) searched without themselves: under 75 right in 12 % (15 of 128), otherwise in 74 %
-const weakUnder = (t: Technique) => t === 'xrd' ? 75 : t === 'raman' ? 70 : 80
+const weakUnder = (t: Technique) => t === 'xrd' ? 75 : t === 'raman' ? 70 : t === 'vnir' ? 85 : 80
 /** How far to trust the first match: another phase as close, or a score too low. */
 const doubts = (t: Technique, ms: Match[], libs: Lib[]) => {
   const top = ms[0], rival = ms.slice(1).find(m => !samePhase(top.name, m.name))
   return {
-    close: rival && top.peak > 0 && top.score - rival.score < (['raman', 'ftir', 'xrd'].includes(t) ? 3 : 2) ? rival : null,
+    close: rival && top.peak > 0 && top.score - rival.score < (t === 'moss' ? 2 : 3) ? rival : null,
     weak: t !== 'moss' && top?.peak > 0 && top.score < weakUnder(t) && !tagOf(top.library, libs),
   }
 }
@@ -111,7 +112,7 @@ export default function MineralId() {
   const tolMax = +(tech.tol * 2).toFixed(2) // beyond ~2x the default window wrong phases overtake the right one (quartz example at 24 cm-1)
   const tolOk = tol >= tolMin && tol <= tolMax
   const [ws, setWs] = useState(keep.w)
-  const wOf = (t: Technique) => ws[t] ?? (t === 'raman' ? [0.4, 0.4, 0.2] : t === 'ftir' ? [0.4, 0.6, 0] : [0.4, 0.2, 0.4]) // Raman and FTIR: best in tests with spectra of RRUFF and other laboratories
+  const wOf = (t: Technique) => ws[t] ?? (t === 'raman' ? [0.4, 0.4, 0.2] : t === 'ftir' || t === 'vnir' ? [0.4, 0.6, 0] : [0.4, 0.2, 0.4]) // Raman, FTIR and VNIR: best in tests with spectra of RRUFF and other laboratories
   const w = wOf(st.technique), setW = (v: number[]) => setWs({ ...ws, [st.technique]: v })
   const [mixture, setMixture] = useState(keep.mixture)
   const [autoBase, setAutoBase] = useState(keep.autoBase)
@@ -294,7 +295,7 @@ export default function MineralId() {
         )}
         <details open={!w.some(x => x > 0)}>
           <summary className="label cursor-pointer">Score weights</summary>
-          <div className="mt-1 space-y-1.5">{weight(0, 'Cosine similarity')}{weight(1, st.technique === 'raman' || st.technique === 'ftir' ? 'Correlation of slopes' : 'Pearson correlation')}{weight(2, 'Peak matching')}</div>
+          <div className="mt-1 space-y-1.5">{weight(0, 'Cosine similarity')}{weight(1, st.technique === 'raman' || st.technique === 'ftir' || vnir ? 'Correlation of slopes' : 'Pearson correlation')}{weight(2, 'Peak matching')}</div>
         </details>
         {moss && <p className="text-[11px] text-slate-500">Finds the Mars rocks and soils whose spectrum looks most like yours, with their published mineral shares. To identify minerals, fit the sites in the Peaks tab.</p>}
         {!vnir && !moss && <label className="flex items-center gap-2 text-xs" title="Removes the background from a copy of the spectrum for the search only; for Raman it also follows strong fluorescence">
@@ -426,7 +427,7 @@ export default function MineralId() {
               const name = (a?.name ?? 'spectrum').replace(/[^\w.-]+/g, '_')
               download(`${name}_mineral_id.csv`, [`# Wavenum ${__APP_VERSION__} Mineral ID, ${TECH[st.technique].label}, spectrum ${a?.name ?? ''}`, ...(st.mixture?.likely ? [`# possible mixture (spectral weights): ${mixText(st.mixture)}; R² ${st.mixture.r2.toFixed(3)}`] : []), head, ...rows].join('\n'), 'text/csv')
             }}>Save .csv</button></div>
-          Match score: how closely the spectrum resembles each reference, not a probability. It combines cos (cosine similarity), r ({st.technique === 'raman' || st.technique === 'ftir' ? 'correlation of the slopes' : 'Pearson correlation'}) and peaks (share of peaks matched).
+          Match score: how closely the spectrum resembles each reference, not a probability. It combines cos (cosine similarity), r ({st.technique === 'raman' || st.technique === 'ftir' || vnir ? 'correlation of the slopes' : 'Pearson correlation'}) and peaks (share of peaks matched).
           {(keep.ran && keep.ran !== settings || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}
           {st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
           {weak && <p className="text-amber-700 dark:text-amber-400">Weak match: in tests, a best score under {weakBelow} % was the right mineral only about 1 time in {st.technique === 'xrd' ? 8 : st.technique === 'ftir' ? 2 : 5}. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture (tick the mixture search above) or need a better baseline'}.</p>}
