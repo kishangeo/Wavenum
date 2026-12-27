@@ -1,7 +1,9 @@
 aegirine acmite
+allanitece allanite
 aluminium aluminum
 alumk potassiumalum
 alumna sodiumalum
+ancylitece ancylite
 ardenniteas ardennite
 axinitefe ferroaxinite
 axinitemg magnesioaxinite
@@ -11,6 +13,7 @@ bloedite blodite
 boehmite bohmite
 carpathite carpathit carpathitekarpalite karpatite
 celestine celestite
+cerianitece cerianite
 chlorapatite apatitecacl
 chlorellestadite ellestaditecl
 cohenite cementite
@@ -24,16 +27,20 @@ fluorbuergerite buergerite
 fluorellestadite ellestaditef
 fluorliddicoatite liddicoatite liddocoatite
 gonnardite tetranatrolite
+hainitey hainite
 hydrocerussite hydrocerrussite
 hydroxyapophyllitek hydroxyapophyllite apophyllitekoh
 hydroxylapatite hydroxyapatite apatitecaoh
 hydroxylellestadite ellestaditeoh
 iron ironalpha
 litidionite lithidionite
+loparitece loparite
 magnesiosadanagaite magneiosadanagaite
 manganoneptunite manganneptunite
 melilite mellilite
+monazitece monazite
 nickeline nickelite
+parisitece parisite
 quartz quartzlow
 rhodochrosite rhodocrosite
 schorl shorl
@@ -43,4 +50,7 @@ tantalitemn manganotantalite
 tapiolitefe ferrotapiolite
 tapiolitemn manganotapiolite
 titanite sphene
+tveititey tveitite
 vesuvianite idocrase
+xenotimey xenotime
+yttriaitey yttriaite

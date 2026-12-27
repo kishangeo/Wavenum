@@ -31,13 +31,13 @@ const COMMON_BONUS: f64 = 0.02;
 /// Common rock-forming, ore, alteration and meteorite minerals.
 fn is_common(name: &str) -> bool {
     static COMMON: std::sync::OnceLock<HashSet<String>> = std::sync::OnceLock::new();
-    listed(name, COMMON.get_or_init(|| include_str!("../../backend/common_minerals.txt").split_whitespace().map(phase_key).collect()))
+    listed(name, COMMON.get_or_init(|| include_str!("../../backend/common_minerals.txt").split_whitespace().flat_map(|n| [n.to_string(), phase_key(n)]).collect()))
 }
 
 /// Minerals named by Rubin and Ma (2017), Meteoritic minerals and their origins, that the libraries hold.
 fn is_meteoritic(name: &str) -> bool {
     static METEORITIC: std::sync::OnceLock<HashSet<String>> = std::sync::OnceLock::new();
-    let known = METEORITIC.get_or_init(|| include_str!("../../backend/meteorite_minerals.txt").split_whitespace().map(phase_key).collect());
+    let known = METEORITIC.get_or_init(|| include_str!("../../backend/meteorite_minerals.txt").split_whitespace().flat_map(|n| [n.to_string(), phase_key(n)]).collect());
     listed(name, known) || listed(name.split('(').next().unwrap(), known)
 }
 
@@ -1046,6 +1046,7 @@ mod tests {
         assert!(w.iter().zip([1.0, 2.0, 3.0]).all(|(a, b)| (a - b).abs() < 1e-12), "{w:?}");
         let known = ["Mg".to_string(), "Si".to_string()];
         assert!(phase_key("Barite") == phase_key("Baryte") && phase_key("Barite (Wards)") == phase_key("Baryte") && phase_key("AllaniteCe") == phase_key("Allanite-(Ce)"));
+        assert!(phase_key("Monazite") == phase_key("Monazite-(Ce)") && phase_key("Monazite") != phase_key("Monazite-(La)") && is_common("Monazite-(La)"));
         assert!(phase_key("Antarcticite (Sr)") != phase_key("Antarcticite") && phase_key("Diamond") != phase_key("Lonsdaleite"));
         assert!(is_meteoritic("Baryte") && is_meteoritic("Apatite-(CaF)"));
         let one: Vec<f64> = (0..500).map(|i| (-((i as f64 - 200.0) / 5.0).powi(2)).exp()).collect();

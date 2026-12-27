@@ -19,10 +19,17 @@ PREFILTER = 300  # ponytail: peak scoring only for the best N by first-pass scor
 # mixture search: most phases, phases of the sample, phases of each residual, combinations taken further and
 # subtracted at each step, combinations reported
 MOST, POOL, SECOND, BEAM, FIRST, REPORT = 4, 30, 8, 20, 8, 5
+
+
+def _names(file):
+    """The minerals of a list, as written and by the name used to compare."""
+    return frozenset(k for n in (Path(__file__).parent / file).read_text(encoding='utf-8').split() for k in (n, L.phase_key(n)))
+
+
 COMMON_BONUS = 0.02  # Raman and XRD: a common mineral goes before a rare one that scores up to this much better
-COMMON = frozenset(map(L.phase_key, (Path(__file__).parent / 'common_minerals.txt').read_text(encoding='utf-8').split()))
+COMMON = _names('common_minerals.txt')
 # minerals named by Rubin and Ma (2017), Meteoritic minerals and their origins, doi:10.1016/j.chemer.2017.01.005, that the libraries hold
-METEORITIC = frozenset(map(L.phase_key, (Path(__file__).parent / 'meteorite_minerals.txt').read_text(encoding='utf-8').split()))
+METEORITIC = _names('meteorite_minerals.txt')
 FTIR_HIGH = 0.3  # weight of FTIR bands above 1800 cm-1, where adsorbed water and C-H of organic traces add bands
 SHIFT_COST = 0.005  # per cm-1 a reference is moved to fit the calibration of the sample
 ELEMENTS = set("""H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr
@@ -706,6 +713,7 @@ if __name__ == '__main__':
     top = match(xt, off, 'xrd', ['cod_minerals_xrd'], 0.2)['matches'][0]
     assert top['name'].startswith('Quartz') and abs(top['shift'] - 0.16) < 0.03 and top['score'] > 90, (top['name'], top['shift'], top['score'])
     assert len({L.phase_key(n) for n in ('Barite', 'Baryte', 'Barite (Wards)')}) == 1 and L.phase_key('AllaniteCe') == L.phase_key('Allanite-(Ce)')
+    assert L.phase_key('Monazite') == L.phase_key('Monazite-(Ce)') != L.phase_key('Monazite-(La)') and is_common('Monazite-(La)')
     assert L.phase_key('Antarcticite (Sr)') != L.phase_key('Antarcticite') and L.phase_key('Diamond') != L.phase_key('Lonsdaleite')
     assert _listed('Baryte', METEORITIC) and _listed('Apatite-(CaF)', METEORITIC) and 'Baryte' in {h['name'] for h in L.search('barite', 'raman')}
     one = np.exp(-((np.arange(500) - 200) / 5.0) ** 2)
