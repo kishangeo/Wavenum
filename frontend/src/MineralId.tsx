@@ -80,7 +80,7 @@ const samePhase = (a: string, b: string) => { const x = phaseKey(a), y = phaseKe
 
 const shiftText = (s: number, t: Technique) => t === 'xrd' ? `lines ${s > 0 ? '+' : '−'}${Math.abs(s)}° from the reference` : `bands ${s > 0 ? '+' : '−'}${Math.abs(s)} cm⁻¹ from the reference`
 
-// 618 RRUFF and ROD Raman spectra searched without themselves: under 70 right in 26 % (9 of 35), otherwise in 81 %; 324 of shocked meteorites: 36 % (65 of 179) and 72 %
+// 618 RRUFF and ROD Raman spectra searched without themselves: under 70 right in 23 % (9 of 39), otherwise in 83 %; 324 of shocked meteorites: 37 % (67 of 180) and 74 %
 // 549 RRUFF and 75 Kimmel Center FTIR spectra: under 80 right in 35 % (29 of 84), otherwise in 85 %
 // 600 USGS and RELAB reflectance spectra: under 85 right in 24 % (19 of 78), otherwise in 70 %; within 3 points of the next in 41 %
 // 600 calculated XRD patterns (zero shift, noise, width) searched without themselves: under 75 right in 12 % (15 of 128), otherwise in 74 %

@@ -29,6 +29,9 @@ CLASSES = [  # pattern in the description (or name) -> class shown as the name o
     (r'enstatite chondrite|\bE[HL]? ?[3-7]\b', 'Enstatite chondrite'), (r'\bR ?[3-6]\b|R chondrite', 'R chondrite'), (r'howardite', 'Howardite'), (r'eucrite', 'Eucrite'), (r'diogenite', 'Diogenite'),
     (r'ureilite', 'Ureilite'), (r'aubrite', 'Aubrite'), (r'acapulco', 'Acapulcoite'), (r'lodranite', 'Lodranite'), (r'angrite', 'Angrite'), (r'brachinite', 'Brachinite'), (r'winonaite', 'Winonaite'),
     (r'shergottite', 'Shergottite (Mars)'), (r'nakhlite', 'Nakhlite (Mars)'), (r'chassignite|NWA ?2737', 'Chassignite (Mars)'), (r'mesosiderite', 'Mesosiderite'), (r'pallasite', 'Pallasite'), (r'\biron\b', 'Iron meteorite')]
+# Martian meteorites whose class is not in the description. LAP 04840 is filed under Mars but is an R chondrite.
+MARS = [(r'ALHA ?77005|EETA ?79001|Y-984028|Shergotty|Zagami|LEW ?88516|QUE ?94201|Los Angeles', 'Shergottite (Mars)'), (r'Nakhla|Lafayette', 'Nakhlite (Mars)'),
+        (r'Chassigny', 'Chassignite (Mars)'), (r'ALH ?84001', 'Orthopyroxenite (Mars)'), (r'NWA ?7034', 'Regolith breccia (Mars)'), (r'LAP ?04840', 'R chondrite')]
 NUMBER = re.compile(r'[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?')
 GROUPS = ['Olivine', 'Pyroxene', 'Orthopyroxene', 'Clinopyroxene', 'Plagioclase', 'Feldspar', 'Smectite', 'Serpentine', 'Chlorite', 'Mica', 'Amphibole', 'Garnet', 'Spinel', 'Zeolite', 'Bronzite', 'Hypersthene', 'Fassaite',
           'Ferrihydrite', 'Limonite', 'Palagonite', 'Maghemite', 'Schwertmannite', 'Hornblende', 'Labradorite', 'Bytownite', 'Oligoclase', 'Andesine', 'Tourmaline', 'Allophane', 'Imogolite', 'Hisingerite']
@@ -87,7 +90,11 @@ def build_relab():
             head = desc[:70] if desc else name
             cls = 'Lunar meteorite' if kind == 'Lunar Meteorite' or 'lunar' in head.lower() else next((c for p, c in CLASSES if re.search(p, head, 0 if len(p) < 30 and p[0] == '\\' else re.I)), None)
             if cls is None and kind == 'Mars Meteorite':
-                cls = 'Martian meteorite'
+                cls = next((c for p, c in MARS if re.search(p, both)), 'Martian meteorite')
+            if name.startswith('Mars Meteorite ('):  # Mars Meteorite (Allan Hills ALHA77005): Pyroxene -> ALHA77005 Pyroxene
+                info = info.replace('Mars Meteorite', re.sub(r'^Mars Meteorite \((?:[^)]* )?([^ )]+)\):? *', r'\1 ', name)[:80], 1)
+            elif 'LAP04840' in desc:
+                info = info.replace('Mars Meteorite:', 'LAP04840', 1)
             sub = re.search(r'\b(?:LL|L|H|C[MIVOKRHB]|E[HL]?|R) ?\d(?:\.\d+)?(?:-\d)?\b', head)
             if cls:
                 meteorites.append((g, cls, (sub.group(0) + ', ' if sub else '') + info))

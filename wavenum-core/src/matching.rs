@@ -27,6 +27,8 @@ Nb Mo Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Sm Eu Gd Tb Dy Ho Er Tm 
 
 /// Raman and XRD: a common mineral goes before a rare one that scores up to this much better.
 const COMMON_BONUS: f64 = 0.02;
+/// Times this much in the list of matches for Raman (not in mixtures).
+const RAMAN_LIST: f64 = 2.0;
 
 /// Common rock-forming, ore, alteration and meteorite minerals.
 fn is_common(name: &str) -> bool {
@@ -343,8 +345,9 @@ fn agree<'a>(keys: &'a [String], scores: &[f64]) -> HashMap<&'a str, f64> {
 fn distinct(res: Vec<Match>, n: usize, technique: &str) -> Vec<Match> {
     let keys: Vec<String> = res.iter().map(|r| phase_key(&r.name)).collect();
     let up = if technique == "raman" { agree(&keys, &res.iter().map(|r| r.score).collect::<Vec<_>>()) } else { HashMap::new() };
+    let common = 100.0 * if technique == "raman" { RAMAN_LIST } else { 1.0 };
     let mut res: Vec<(f64, Match)> =
-        res.into_iter().zip(&keys).map(|(r, k)| (r.score + 100.0 * bonus(technique, &r.name) + up.get(k.as_str()).unwrap_or(&0.0), r)).collect();
+        res.into_iter().zip(&keys).map(|(r, k)| (r.score + common * bonus(technique, &r.name) + up.get(k.as_str()).unwrap_or(&0.0), r)).collect();
     res.sort_by(|a, b| b.0.total_cmp(&a.0));
     let mut seen = HashSet::new();
     let mut top = Vec::new();

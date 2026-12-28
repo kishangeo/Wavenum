@@ -26,7 +26,8 @@ def _names(file):
     return frozenset(k for n in (Path(__file__).parent / file).read_text(encoding='utf-8').split() for k in (n, L.phase_key(n)))
 
 
-COMMON_BONUS = 0.02  # Raman and XRD: a common mineral goes before a rare one that scores up to this much better
+COMMON_BONUS = 0.02  # Raman and XRD: a common mineral goes before a rare one that scores up to this much better,
+RAMAN_LIST = 2  # times this much in the list of matches for Raman (not in mixtures)
 COMMON = _names('common_minerals.txt')
 # minerals named by Rubin and Ma (2017), Meteoritic minerals and their origins, doi:10.1016/j.chemer.2017.01.005, that the libraries hold
 METEORITIC = _names('meteorite_minerals.txt')
@@ -665,7 +666,7 @@ def _agree(keys, scores):
 
 
 def _distinct(res, n, technique=''):
-    b = 100 * _bonus(technique, [r['name'] for r in res])
+    b = 100 * (RAMAN_LIST if technique == 'raman' else 1) * _bonus(technique, [r['name'] for r in res])
     for r in res:
         r['key'] = L.phase_key(r['name'])
     if technique == 'raman':  # reflectance, FTIR and XRD do not gain
