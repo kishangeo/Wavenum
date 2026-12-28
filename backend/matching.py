@@ -651,12 +651,29 @@ def _match_vnir(x, y, lib_ids, tol, w, peaks, n):
     return dict(matches=_distinct(out, n), mixture=None, sample=dict(x=gg.tolist(), y=(q / q.max()).round(4).tolist()))
 
 
+def _agree(keys, scores):
+    """Points by which a mineral goes up the list because other references of it score nearly as well as its best one:
+    half a point each, less the further they lie below, 1.5 at most. The same spectrum in two libraries counts once."""
+    by = {}
+    for k, s in zip(keys, scores):
+        by.setdefault(k, []).append(s)
+    out = {}
+    for k, v in by.items():
+        v = np.sort(v)[::-1]
+        out[k] = 0.5 * min(float(np.exp((v[1:] - v[0]) / 2)[v[:-1] - v[1:] > 1e-4].sum()), 3.0)
+    return out
+
+
 def _distinct(res, n, technique=''):
     b = 100 * _bonus(technique, [r['name'] for r in res])
+    for r in res:
+        r['key'] = L.phase_key(r['name'])
+    if technique == 'raman':  # reflectance, FTIR and XRD do not gain
+        agree = _agree([r['key'] for r in res], [r['score'] for r in res])
+        b = b + [agree[r['key']] for r in res]
     res = [res[i] for i in np.argsort([-r['score'] - v for r, v in zip(res, b)], kind='stable')]
     seen, top = set(), []
     for r in res:
-        r['key'] = L.phase_key(r['name'])
         if r['key'] not in seen:
             seen.add(r['key'])
             top.append(r)
@@ -732,6 +749,8 @@ if __name__ == '__main__':
     assert L.phase_key('Monazite') == L.phase_key('Monazite-(Ce)') != L.phase_key('Monazite-(La)') and is_common('Monazite-(La)')
     assert L.phase_key('Antarcticite (Sr)') != L.phase_key('Antarcticite') and L.phase_key('Diamond') != L.phase_key('Lonsdaleite')
     assert _listed('Baryte', METEORITIC) and _listed('Apatite-(CaF)', METEORITIC) and 'Baryte' in {h['name'] for h in L.search('barite', 'raman')}
+    ag = _agree(['a', 'a', 'a', 'b'], [80, 78, 80, 81])  # the second 80 is a copy
+    assert abs(ag['a'] - 0.5 * np.exp(-1)) < 1e-9 and ag['b'] == 0 and _agree(['a'] * 9, 80 - np.arange(9) / 100)['a'] == 1.5
     fx = np.arange(400.0, 4001, 2)
     pad = 0.5 + _gauss(fx - 1000, 40)
     pad[[0, -1]] = 0  # ends not measured, as in RRUFF infrared files

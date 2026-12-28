@@ -80,7 +80,7 @@ const samePhase = (a: string, b: string) => { const x = phaseKey(a), y = phaseKe
 
 const shiftText = (s: number, t: Technique) => t === 'xrd' ? `lines ${s > 0 ? '+' : '−'}${Math.abs(s)}° from the reference` : `bands ${s > 0 ? '+' : '−'}${Math.abs(s)} cm⁻¹ from the reference`
 
-// 410 Raman and 250 reflectance spectra searched without themselves: a best score under 80 was the right mineral in 19 % (22 of 115), otherwise in 68-84 %
+// 618 RRUFF and ROD Raman spectra searched without themselves: under 70 right in 26 % (9 of 35), otherwise in 81 %; 324 of shocked meteorites: 36 % (65 of 179) and 72 %
 // 549 RRUFF and 75 Kimmel Center FTIR spectra: under 80 right in 35 % (29 of 84), otherwise in 85 %
 // 600 USGS and RELAB reflectance spectra: under 85 right in 24 % (19 of 78), otherwise in 70 %; within 3 points of the next in 41 %
 // 600 calculated XRD patterns (zero shift, noise, width) searched without themselves: under 75 right in 12 % (15 of 128), otherwise in 74 %
@@ -430,7 +430,7 @@ export default function MineralId() {
           Match score: how closely the spectrum resembles each reference, not a probability. It combines cos (cosine similarity), r ({st.technique === 'raman' || st.technique === 'ftir' || vnir ? 'correlation of the slopes' : 'Pearson correlation'}) and peaks (share of peaks matched).
           {(keep.ran && keep.ran !== settings || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}
           {st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
-          {weak && <p className="text-amber-700 dark:text-amber-400">Weak match: in tests, a best score under {weakBelow} % was the right mineral only about 1 time in {st.technique === 'xrd' ? 8 : st.technique === 'ftir' ? 2 : 5}. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture (tick the mixture search above) or need a better baseline'}.</p>}
+          {weak && <p className="text-amber-700 dark:text-amber-400">Weak match: in tests, a best score under {weakBelow} % was the right mineral only about 1 time in {{ xrd: 8, ftir: 2, raman: 3 }[st.technique as string] ?? 4}. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture (tick the mixture search above) or need a better baseline'}.</p>}
           {(st.matches[st.selMatch ?? 0]?.outside ?? 0) > 0.2 && <p className="text-amber-700 dark:text-amber-400">{st.matches[st.selMatch ?? 0].name}: this reference covers only {st.matches[st.selMatch ?? 0].ref.x[0]}–{st.matches[st.selMatch ?? 0].ref.x.at(-1)} cm⁻¹, so bands of your spectrum beyond that were not compared. Check them against the other candidates.</p>}
           {st.matches.filter(m => m.score >= 99.95).length > 2 && <p className="text-amber-700 dark:text-amber-400">Several candidates tie at 100%: lower the peak tolerance or give cosine or Pearson some weight.</p>}
         </div>
@@ -448,7 +448,7 @@ export default function MineralId() {
               <div className="ml-6 break-words text-[11px] text-slate-500">cos {m.cosine.toFixed(2)} · r {m.pearson.toFixed(2)} · peaks {(m.peak * 100).toFixed(0)}%{m.shift ? ` · ${shiftText(m.shift, st.technique)}` : ''} · {m.library} {m.info}</div>
               {i === 0 && close && <div className="ml-6 text-[11px] text-amber-700 dark:text-amber-400">Close call:{' '}
                 <button type="button" className="font-medium underline" onClick={e => { e.stopPropagation(); st.set({ selMatch: st.matches.indexOf(close) }) }}>{close.name}</button>{' '}
-                {close.score > m.score ? `scores ${(close.score - m.score).toFixed(1)} points more, but is a rarer mineral` : m.score - close.score < 0.05 ? 'scores the same' : `scores within ${(m.score - close.score).toFixed(1)} points`}. {st.technique === 'xrd' ? 'Minerals of the same structure, such as augite and diopside, have nearly the same pattern: enter the elements measured (EDS) to decide.' : 'Select it to see its mirror plot and compare the main bands.'}
+                {close.score > m.score ? `scores ${(close.score - m.score).toFixed(1)} points more, but ${st.technique === 'raman' ? 'is a rarer mineral or fewer of its references fit' : 'is a rarer mineral'}` : m.score - close.score < 0.05 ? 'scores the same' : `scores within ${(m.score - close.score).toFixed(1)} points`}. {st.technique === 'xrd' ? 'Minerals of the same structure, such as augite and diopside, have nearly the same pattern: enter the elements measured (EDS) to decide.' : 'Select it to see its mirror plot and compare the main bands.'}
                 <button type="button" className="mt-1 block min-h-9 font-medium underline md:hidden" onClick={e => { e.stopPropagation(); dispatchEvent(new Event('wavenum:show-plot')) }}>Open the plot</button></div>}
             </li>
           ))}

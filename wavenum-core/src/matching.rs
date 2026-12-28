@@ -324,8 +324,27 @@ fn match_spectra(store: &Store, x: &[f64], y: &[f64], technique: &str, libs: &[S
     Ok(Spectral { out, g, range: (i0, i1) })
 }
 
+/// Points by which a mineral goes up the list because other references of it score nearly as well as its best one:
+/// half a point each, less the further they lie below, 1.5 at most. The same spectrum in two libraries counts once.
+fn agree<'a>(keys: &'a [String], scores: &[f64]) -> HashMap<&'a str, f64> {
+    let mut by: HashMap<&str, Vec<f64>> = HashMap::new();
+    for (k, &s) in keys.iter().zip(scores) {
+        by.entry(k).or_default().push(s);
+    }
+    by.into_iter()
+        .map(|(k, mut v)| {
+            v.sort_by(|a, b| b.total_cmp(a));
+            let sum: f64 = v.windows(2).filter(|w| w[0] - w[1] > 1e-4).map(|w| ((w[1] - v[0]) / 2.0).exp()).sum();
+            (k, 0.5 * sum.min(3.0))
+        })
+        .collect()
+}
+
 fn distinct(res: Vec<Match>, n: usize, technique: &str) -> Vec<Match> {
-    let mut res: Vec<(f64, Match)> = res.into_iter().map(|r| (r.score + 100.0 * bonus(technique, &r.name), r)).collect();
+    let keys: Vec<String> = res.iter().map(|r| phase_key(&r.name)).collect();
+    let up = if technique == "raman" { agree(&keys, &res.iter().map(|r| r.score).collect::<Vec<_>>()) } else { HashMap::new() };
+    let mut res: Vec<(f64, Match)> =
+        res.into_iter().zip(&keys).map(|(r, k)| (r.score + 100.0 * bonus(technique, &r.name) + up.get(k.as_str()).unwrap_or(&0.0), r)).collect();
     res.sort_by(|a, b| b.0.total_cmp(&a.0));
     let mut seen = HashSet::new();
     let mut top = Vec::new();
@@ -1075,6 +1094,9 @@ mod tests {
         assert!(phase_key("Monazite") == phase_key("Monazite-(Ce)") && phase_key("Monazite") != phase_key("Monazite-(La)") && is_common("Monazite-(La)"));
         assert!(phase_key("Antarcticite (Sr)") != phase_key("Antarcticite") && phase_key("Diamond") != phase_key("Lonsdaleite"));
         assert!(is_meteoritic("Baryte") && is_meteoritic("Apatite-(CaF)"));
+        let keys: Vec<String> = ["a", "a", "a", "b"].map(String::from).to_vec();
+        let ag = agree(&keys, &[80.0, 78.0, 80.0, 81.0]); // the second 80 is a copy
+        assert!((ag["a"] - 0.5 * (-1f64).exp()).abs() < 1e-9 && ag["b"] == 0.0);
         let one: Vec<f64> = (0..500).map(|i| (-((i as f64 - 200.0) / 5.0).powi(2)).exp()).collect();
         let two: Vec<f64> = one.iter().zip(one.iter().rev()).map(|(a, b)| a + b).collect();
         assert!((few_bands(&one) - FEW_BANDS).abs() < 1e-9 && (few_bands(&two) - FEW_BANDS / 2.0).abs() < 1e-6);
