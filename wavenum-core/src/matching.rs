@@ -995,6 +995,12 @@ pub struct Query<'a> {
     pub elements: &'a [String],
 }
 
+/// Noise of a spectrum (standard deviation), from the difference between each point and the mean of its neighbours.
+fn noise(y: &[f64]) -> f64 {
+    let d: Vec<f64> = y.windows(3).map(|w| (w[1] - (w[0] + w[2]) / 2.0).abs()).collect();
+    crate::util::median(&d) / 0.6745 / 1.5f64.sqrt()
+}
+
 pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
     if qr.weights.len() < 3 {
         return Err("weights must have three values".into());
@@ -1014,6 +1020,7 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
         y = despike(&y, 7.0, 3); // one cosmic ray would shrink every band
     }
     let cut = qr.auto_baseline && y.len() > 20;
+    let sigma = if qr.technique == "raman" && y.len() > 20 { noise(&y) } else { 0.0 };
     if cut {
         // search copy only; the workspace spectrum is untouched
         // Raman: cut, not lifted by its deepest dip, which the square root would enlarge
@@ -1048,6 +1055,11 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
     }
     let s = match_spectra(store, &x, &y, qr.technique, qr.libraries, qr.tolerance, qr.weights, qr.peaks, qr.elements)?;
     let mix = if qr.mixture && !s.out.is_empty() {
+        if sigma > 0.0 {
+            // mixtures in Raman: twice the noise is taken off, or its square root looks like a second mineral
+            let floor = if cut { 2.0 * sigma } else { min_max(&y).0 + 5.0 * sigma }; // noise reaches about 3 times below its mean
+            y.iter_mut().for_each(|v| *v = (*v - floor).max(0.0));
+        }
         spectra_mixture(store, &s.g, s.range, &x, &y, qr.technique, qr.libraries, qr.tolerance, qr.elements)?
     } else {
         None
@@ -1098,6 +1110,7 @@ mod tests {
         assert!(phase_key("Antarcticite (Sr)") != phase_key("Antarcticite") && phase_key("Diamond") != phase_key("Lonsdaleite"));
         assert!(is_meteoritic("Baryte") && is_meteoritic("Apatite-(CaF)"));
         let keys: Vec<String> = ["a", "a", "a", "b"].map(String::from).to_vec();
+        assert!((noise(&[0.0, 1.0, 0.0, 1.0, 0.0]) - 1.0 / 0.6745 / 1.5f64.sqrt()).abs() < 1e-12);
         let ag = agree(&keys, &[80.0, 78.0, 80.0, 81.0]); // the second 80 is a copy
         assert!((ag["a"] - 0.5 * (-1f64).exp()).abs() < 1e-9 && ag["b"] == 0.0);
         let one: Vec<f64> = (0..500).map(|i| (-((i as f64 - 200.0) / 5.0).powi(2)).exp()).collect();

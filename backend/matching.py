@@ -683,6 +683,11 @@ def _distinct(res, n, technique=''):
     return top
 
 
+def _noise(y):
+    """Noise of a spectrum (standard deviation), from the difference between each point and the mean of its neighbours."""
+    return float(np.median(np.abs(y[1:-1] - (y[:-2] + y[2:]) / 2)) / 0.6745 / 1.5 ** 0.5)
+
+
 def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=None,
           wavelength=CU_KA, n=10, auto_baseline=False, elements=None):
     weights = weights or {'raman': (0.1, 0.8, 0.1), 'ftir': (0.4, 0.6, 0), 'vnir': (0.4, 0.6, 0)}.get(technique, (0.4, 0.2, 0.4))
@@ -694,6 +699,7 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=
     if technique == 'raman':
         y = despike(x, y, {})[1]  # one cosmic ray would shrink every band
     cut = auto_baseline and len(y) > 20 and technique != 'vnir'
+    noise = _noise(y) if technique == 'raman' and len(y) > 20 else 0.0
     if cut:  # search copy only; the workspace spectrum is untouched
         if technique == 'raman':
             y = np.clip(y - background(x, y), 0, None)  # cut, not lifted by its deepest dip: the square root would enlarge that
@@ -711,6 +717,8 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=
                     mixture=_xrd_mixture(x, y, lib_ids, tol, wavelength, elements) if mixture else None)
     res, g, q, rng = _match_spectra(x, y, technique, lib_ids, tol, weights, peaks, elements)
     top = _distinct(res, n, technique)
+    if noise:  # mixtures in Raman: twice the noise is taken off, or its square root looks like a second mineral
+        y = np.clip(y - (2 * noise if cut else y.min() + 5 * noise), 0, None)  # noise reaches about 3 times below its mean
     mix = _spectra_mixture(rng, x, y, technique, lib_ids, tol, elements) if mixture and top else None
     for t in top:
         _, M = L.load(t.pop('_lid'))
@@ -752,6 +760,7 @@ if __name__ == '__main__':
     assert _listed('Baryte', METEORITIC) and _listed('Apatite-(CaF)', METEORITIC) and 'Baryte' in {h['name'] for h in L.search('barite', 'raman')}
     ag = _agree(['a', 'a', 'a', 'b'], [80, 78, 80, 81])  # the second 80 is a copy
     assert abs(ag['a'] - 0.5 * np.exp(-1)) < 1e-9 and ag['b'] == 0 and _agree(['a'] * 9, 80 - np.arange(9) / 100)['a'] == 1.5
+    assert abs(_noise(np.random.default_rng(0).normal(5, 0.1, 4000)) - 0.1) < 0.01 and _noise(np.arange(9.0)) == 0
     fx = np.arange(400.0, 4001, 2)
     pad = 0.5 + _gauss(fx - 1000, 40)
     pad[[0, -1]] = 0  # ends not measured, as in RRUFF infrared files
