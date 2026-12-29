@@ -685,7 +685,7 @@ def _distinct(res, n, technique=''):
 
 def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=None,
           wavelength=CU_KA, n=10, auto_baseline=False, elements=None):
-    weights = weights or {'raman': (0.4, 0.4, 0.2), 'ftir': (0.4, 0.6, 0), 'vnir': (0.4, 0.6, 0)}.get(technique, (0.4, 0.2, 0.4))
+    weights = weights or {'raman': (0.1, 0.8, 0.1), 'ftir': (0.4, 0.6, 0), 'vnir': (0.4, 0.6, 0)}.get(technique, (0.4, 0.2, 0.4))
     x, y = np.asarray(x, float), np.asarray(y, float)
     o = np.argsort(x)
     x, y = x[o], y[o]

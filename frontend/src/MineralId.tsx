@@ -80,11 +80,11 @@ const samePhase = (a: string, b: string) => { const x = phaseKey(a), y = phaseKe
 
 const shiftText = (s: number, t: Technique) => t === 'xrd' ? `lines ${s > 0 ? '+' : '−'}${Math.abs(s)}° from the reference` : `bands ${s > 0 ? '+' : '−'}${Math.abs(s)} cm⁻¹ from the reference`
 
-// 618 RRUFF and ROD Raman spectra searched without themselves: under 70 right in 23 % (9 of 39), otherwise in 83 %; 324 of shocked meteorites: 37 % (67 of 180) and 74 %
+// 368 RRUFF and ROD Raman spectra searched without themselves: under 60 right in 33 % (7 of 21), otherwise in 84 %; 324 of shocked meteorites: 39 % (71 of 181) and 78 %
 // 549 RRUFF and 75 Kimmel Center FTIR spectra: under 80 right in 35 % (29 of 84), otherwise in 85 %
 // 600 USGS and RELAB reflectance spectra: under 85 right in 24 % (19 of 78), otherwise in 70 %; within 3 points of the next in 41 %
 // 600 calculated XRD patterns (zero shift, noise, width) searched without themselves: under 75 right in 12 % (15 of 128), otherwise in 74 %
-const weakUnder = (t: Technique) => t === 'xrd' ? 75 : t === 'raman' ? 70 : t === 'vnir' ? 85 : 80
+const weakUnder = (t: Technique) => t === 'xrd' ? 75 : t === 'raman' ? 60 : t === 'vnir' ? 85 : 80
 /** How far to trust the first match: another phase as close, or a score too low. */
 const doubts = (t: Technique, ms: Match[], libs: Lib[]) => {
   const top = ms[0], rival = ms.slice(1).find(m => !samePhase(top.name, m.name))
@@ -112,7 +112,7 @@ export default function MineralId() {
   const tolMax = +(tech.tol * 2).toFixed(2) // beyond ~2x the default window wrong phases overtake the right one (quartz example at 24 cm-1)
   const tolOk = tol >= tolMin && tol <= tolMax
   const [ws, setWs] = useState(keep.w)
-  const wOf = (t: Technique) => ws[t] ?? (t === 'raman' ? [0.4, 0.4, 0.2] : t === 'ftir' || t === 'vnir' ? [0.4, 0.6, 0] : [0.4, 0.2, 0.4]) // Raman, FTIR and VNIR: best in tests with spectra of RRUFF and other laboratories
+  const wOf = (t: Technique) => ws[t] ?? (t === 'raman' ? [0.1, 0.8, 0.1] : t === 'ftir' || t === 'vnir' ? [0.4, 0.6, 0] : [0.4, 0.2, 0.4]) // Raman, FTIR and VNIR: best in tests with spectra of RRUFF and other laboratories
   const w = wOf(st.technique), setW = (v: number[]) => setWs({ ...ws, [st.technique]: v })
   const [mixture, setMixture] = useState(keep.mixture)
   const [autoBase, setAutoBase] = useState(keep.autoBase)
