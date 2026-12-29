@@ -35,14 +35,13 @@ PCA, plot digitizing from published figures, and figure export as PNG, TIFF, SVG
 Wavenum is free and open source under the MIT License. Created by Kishan Tiwari, Indian Institute of Technology Kharagpur.
 
 ## What's new
-Version 0.16.0
-- Identify all open spectra at once, with a table you can save.
-- Much more accurate FTIR search.
-- XRD search allows for a zero-point error.
-- The plot shows which bands each mineral of a mixture explains, and your spectrum with the background removed.
-- Mixtures of up to four minerals, with fewer false alarms.
-- Different names of one mineral (barite, baryte) count as one.
-- Native version for Windows on ARM.
+Version 0.17.0
+- Raman search finds the right mineral first more often, most of all in noisy spectra.
+- Noise in a Raman spectrum is no longer reported as a second mineral.
+- More accurate FTIR and reflectance searches.
+- The FTIR and XRD mixture searches notice more mixtures.
+- Weak-match notes give the measured odds that the first mineral is right.
+- Martian meteorites in the RELAB library are named with their class.
 
 ## Product features (up to 20)
 - Raman, FTIR, XRD, reflectance and Mössbauer in one app

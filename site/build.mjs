@@ -15,7 +15,7 @@ const releases = [];
 for (const block of readFileSync(join(here, "..", "CHANGELOG.md"), "utf8").replace(/\r\n/g, "\n").split(/^## /m).slice(1)) {
   const [head, ...rest] = block.split("\n");
   const m = head.match(/^(\d+\.\d+\.\d+)\s*\((\d{4}-\d{2}-\d{2})\)/);
-  if (m) releases.push({ version: m[1], date: m[2], items: rest.filter((l) => l.startsWith("- ")).map((l) => esc(l.slice(2).trim()).replace(/`([^`]+)`/g, "<code>$1</code>")) });
+  if (m) releases.push({ version: m[1], date: m[2], items: rest.filter((l) => l.startsWith("- ")).map((l) => esc(l.slice(2).trim()).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")) });
 }
 if (!releases.length) throw new Error("no releases found in CHANGELOG.md");
 const file = join(here, "public", "index.html");
