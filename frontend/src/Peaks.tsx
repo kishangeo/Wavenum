@@ -155,6 +155,7 @@ export default function Peaks() {
     return () => clearTimeout(t)
   }, [prom, height, dist, auto, a?.proc])
 
+  const [wl, setWl] = useWl(), tube = tubeOf(wl), dNote = (t: typeof tube) => `, d for ${t[0] && t[0].slice(0, 2) + ' Kα1 '}${t[2]} Å`
   if (!a) return <p className="text-xs text-slate-500">Load a spectrum to analyse peaks.</p>
 
   if (a.technique === 'moss') return <Moss a={a} />
@@ -189,7 +190,6 @@ export default function Peaks() {
   const rows: number[][] = a.fit
     ? a.fit.table.map(r => [r.center, r.height, r.fwhm, r.area, r.r2])
     : a.peaks.map(p => [p.x, p.y, p.fwhm ?? NaN])
-  const [wl, setWl] = useWl(), tube = tubeOf(wl), dNote = (t: typeof tube) => `, d for ${t[0] && t[0].slice(0, 2) + ' Kα1 '}${t[2]} Å`
   const bragg = (x: number, ka1 = tube[2]) => ka1 / (2 * Math.sin((x * Math.PI) / 360)) // d-spacing from the K-alpha-1 line of the tube
   if (xrd) {
     head.push('d (Å)')

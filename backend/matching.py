@@ -59,17 +59,24 @@ def elements_of(formula):
             if e in ELEMENTS - LIGHT and (n in ('', '.') or float(n) >= 0.15)}
 
 
+def _tells(technique, e):
+    """Whether a Raman reference can point to a mineral. One without a band (only the rise beside the laser line) and the
+    rare-earth glass standards (GlassDy ...) fit what is left of any background."""
+    return technique != 'raman' or (any(p[0] >= e['lo'] + 20 for p in e['peaks']) and not re.fullmatch('Glass[A-Z][a-z]?', e['name']))
+
+
 def _allowed(meta, elements):
     """Which entries consist of the given elements only; entries without a formula stay. Structures under pressure,
     at high temperature or from theory ('cond') count only for minerals without an ordinary entry, or when the word
     'unusual' is among the elements. The word 'meteorite' there leaves only minerals known from meteorites."""
-    entries = meta['entries']
+    entries, own = meta['entries'], meta['id'].startswith('user_')  # own libraries stay
     known = set(elements or ())
-    meteorite = 'meteorite' in known and not meta['id'].startswith('user_')  # own libraries stay
+    meteorite = 'meteorite' in known and not own
     normal = set() if 'unusual' in known else {e['name'] for e in entries if not e.get('cond')}
     known -= {'meteorite', 'unusual'}
     return np.array([(not e.get('cond') or e['name'] not in normal) and (not known or elements_of(e['formula']) <= known)
                      and (not meteorite or _listed(e['name'], METEORITIC) or _listed(e['name'].split('(')[0], METEORITIC))
+                     and (own or _tells(meta['technique'], e))
                      for e in entries], bool)
 
 
@@ -790,7 +797,9 @@ if __name__ == '__main__':
     assert all(elements_of(m['formula']) <= {'Ca'} for m in match(G, ref['Calcite'], 'raman', libs, 8, elements=['Ca'])['matches'])
     names = [m['name'] for m in match(G, ref['Calcite'], 'raman', libs, 8, elements=['meteorite', 'Ca'])['matches']]
     assert names[0] == 'Calcite' and all(_listed(n.split('(')[0], METEORITIC) for n in names), names
-    two = dict(id='x', entries=[dict(name='Quartz', formula='SiO2'), dict(name='Quartz', formula='SiO2', cond='6 GPa'), dict(name='Seifertite', formula='SiO2', cond='6 GPa')])
+    two = dict(id='x', technique='xrd', entries=[dict(name='Quartz', formula='SiO2'), dict(name='Quartz', formula='SiO2', cond='6 GPa'), dict(name='Seifertite', formula='SiO2', cond='6 GPa')])
+    raman = [dict(name=n, lo=88.0, peaks=[[at, 100.0]]) for n, at in (('Miersite', 94.0), ('GlassDy', 990.0), ('Quartz', 464.0), ('Glassy', 500.0))]
+    assert [_tells('raman', e) for e in raman] == [False, False, True, True] and _tells('ftir', raman[0])
     assert _allowed(two, None).tolist() == [True, False, True] and _allowed(two, ['unusual', 'Si']).all()
     olivine = L.load('usgs_splib07_vnir')
     k = next(i for i, e in enumerate(olivine[0]['entries']) if e['info'].startswith('KI3054 Fo66'))

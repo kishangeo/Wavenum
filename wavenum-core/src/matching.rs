@@ -81,6 +81,13 @@ fn elements_of(formula: &str) -> HashSet<String> {
     out
 }
 
+/// Whether a Raman reference can point to a mineral. One without a band (only the rise beside the laser line) and the
+/// rare-earth glass standards (GlassDy ...) fit what is left of any background. Own libraries stay.
+fn tells(meta: &crate::library::Meta, e: &crate::library::Entry) -> bool {
+    let glass = e.name.strip_prefix("Glass").is_some_and(|r| { let b = r.as_bytes(); matches!(b.len(), 1 | 2) && b[0].is_ascii_uppercase() && b[1..].iter().all(u8::is_ascii_lowercase) });
+    meta.technique != "raman" || meta.id.starts_with("user_") || (!glass && e.peaks.iter().any(|p| p[0] >= e.lo.unwrap_or(0.0) + 20.0))
+}
+
 /// Whether a phase consists of the given elements only; phases without a formula stay. The word "meteorite" among
 /// the elements leaves only minerals known from meteorites; own libraries stay.
 fn allowed(lib: &str, e: &crate::library::Entry, elements: &[String]) -> bool {
@@ -273,7 +280,7 @@ fn match_spectra(store: &Store, x: &[f64], y: &[f64], technique: &str, libs: &[S
             let a = searchsorted(&g, e.lo.unwrap_or(g[0])).max(i0);
             let b = (searchsorted(&g, e.hi.unwrap_or(g[g.len() - 1])) + 1).min(i1);
             let n = b.saturating_sub(a) as f64;
-            if n < need || !allowed(&l.meta.id, e, elements) {
+            if n < need || !tells(&l.meta, e) || !allowed(&l.meta.id, e, elements) {
                 continue;
             }
             let raw: Vec<f64> = m.row(k)[i0..i1].iter().map(|&v| if use_slopes { (v as f64 / 255.0).sqrt() } else { v as f64 / 255.0 }).collect();
@@ -451,7 +458,7 @@ fn search(store: &Store, left: &[Vec<f64>], technique: &str, libs: &[String], g:
         let rows: Vec<Vec<(f64, isize)>> = l.meta.entries.par_iter().enumerate().map(|(k, e)| {
             let lo = searchsorted(g, e.lo.unwrap_or(g[0])).clamp(i0, i1) - i0;
             let hi = ((searchsorted(g, e.hi.unwrap_or(g[g.len() - 1])) + 1).clamp(i0, i1) - i0).max(lo);
-            if (s2[hi] - s2[lo]) / s2[n].max(f64::MIN_POSITIVE) < 0.8 || !allowed(&l.meta.id, e, elements) {
+            if (s2[hi] - s2[lo]) / s2[n].max(f64::MIN_POSITIVE) < 0.8 || !tells(&l.meta, e) || !allowed(&l.meta.id, e, elements) {
                 return Vec::new();
             }
             let mf = root(&m.row(k)[i0..i1].iter().map(|&v| v as f64 / 255.0).collect::<Vec<_>>());
@@ -1091,6 +1098,9 @@ mod tests {
         let hot = |name: &str| crate::library::Entry { cond: "6 GPa".into(), ..entry(name, "SiO2") };
         let two = crate::library::Meta { id: "x".into(), title: String::new(), technique: "xrd".into(), citation: String::new(), kind: "peaks".into(), entries: vec![entry("Quartz", "SiO2"), hot("Quartz"), hot("Seifertite")] };
         assert_eq!(usable(&two, &[]), [true, false, true]);
+        let raman = crate::library::Meta { id: "x".into(), title: String::new(), technique: "raman".into(), citation: String::new(), kind: "spectra".into(), entries: vec![] };
+        let band = |name: &str, at: f64| crate::library::Entry { lo: Some(88.0), peaks: vec![[at, 100.0]], ..entry(name, "") };
+        assert_eq!([("Miersite", 94.0), ("GlassDy", 990.0), ("Quartz", 464.0), ("Glassy", 500.0)].map(|(n, p)| tells(&raman, &band(n, p))), [false, false, true, true]);
         assert_eq!(usable(&two, &["unusual".to_string(), "Si".to_string()]), [true; 3]);
         let (s, pairs) = peak_score(&[[464.0, 1.0], [206.0, 0.3]], &[[466.0, 100.0], [128.0, 25.0]], 8.0);
         assert!((s - 2.0 * 0.8 * (1.0 / 1.3) / (0.8 + 1.0 / 1.3)).abs() < 1e-12);
