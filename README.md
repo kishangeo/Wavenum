@@ -222,10 +222,11 @@ owners listed on the Spectragryph page for the other collections.
 | Delimited text, RRUFF text | `.txt .csv .xy .xye .dat .asc .dpt .prn` | yes |
 | Excel | `.xlsx` | yes |
 | JCAMP-DX | `.jdx .dx .jcm .jcamp` | yes, real file |
-| Thermo / Galactic SPC | `.spc` (new format) | yes, real file |
+| Thermo / Galactic SPC | `.spc` (new and old format) | yes, real files |
 | Nicolet OMNIC | `.spa` | yes, real file |
 | Bruker OPUS | `.0 .1 …` | yes, real file |
 | Agilent | `.asp` | yes, real file |
+| PerkinElmer | `.sp` | yes, real file |
 | Crystal structure | `.cif` | yes |
 | PANalytical | `.xrdml` | synthetic input only |
 | Rigaku | `.rasx` | yes, real files |
@@ -234,8 +235,8 @@ owners listed on the Spectragryph page for the other collections.
 | Renishaw WiRE | `.wdf` (single spectra, maps, line and depth scans) | yes, real files |
 | specDB (MATLAB FTIR database) | `.mat` (v7.3); a picker lists every spectrum, spot maps as their mean | yes, real files |
 
-Files containing several spectra load the first non-empty one in the workspace; open them in the Map tab to use all of them. Old-format SPC, Horiba, WITec, older Bruker
-`.raw` and PerkinElmer `.sp` are not supported; export those to text or JCAMP-DX.
+Files containing several spectra load the first non-empty one in the workspace; open them in the Map tab to use all of them. Horiba, WITec and older Bruker
+`.raw` files are not supported; export those to text or JCAMP-DX.
 Sample files and bug reports for any format are welcome.
 
 ## Calibrations used

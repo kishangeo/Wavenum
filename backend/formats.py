@@ -4,7 +4,7 @@ Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
 Text tables (.txt .csv .xy .xye .dat .asc .dpt .prn, RRUFF .txt) and .xlsx are handled in processing.py.
 Here: JCAMP-DX (.jdx .dx .jcm), Galactic/Thermo SPC (.spc), Nicolet OMNIC (.spa), Bruker OPUS
-(.0 .1 ...), Renishaw WiRE (.wdf), Agilent (.asp), ASD (.asd), PANalytical (.xrdml), Rigaku (.ras .rasx),
+(.0 .1 ...), PerkinElmer (.sp), Renishaw WiRE (.wdf), Agilent (.asp), ASD (.asd), PANalytical (.xrdml), Rigaku (.ras .rasx),
 Bruker/Siemens (.uxd .raw .brml) and crystal structures (.cif -> computed powder pattern).
 Files holding several spectra (maps, multi-file SPC) yield the first one.
 """
@@ -66,11 +66,20 @@ def read_jcamp(raw):
 
 
 def read_spc(raw):
-    """Galactic SPC, new format (version byte 0x4B). Old 0x4D files are not supported."""
-    ftflgs, fversn, _, fexp, fnpts, ffirst, flast, fnsub = struct.unpack_from('<BBBbiddi', raw, 0)
-    if fversn != 0x4B:
-        raise ValueError(f'Unsupported SPC version {fversn:#x} (only new-format 0x4B)')
-    pos = 512
+    """Galactic SPC: new format (version byte 0x4B) and the old one (0x4D), with evenly spaced x."""
+    ftflgs, fversn = raw[:2]
+    old = fversn == 0x4D
+    if old:
+        fexp, fnpts, ffirst, flast = struct.unpack_from('<hfff', raw, 2)
+        fnpts, pos = int(fnpts), 224
+        step = (32 + (2 if ftflgs & 0x01 else 4) * fnpts) if fnpts > 0 else len(raw)
+        fnsub = (len(raw) - pos) // step if ftflgs & 0x04 else 1
+        ftflgs &= 0x07
+    elif fversn == 0x4B:
+        fexp, fnpts, ffirst, flast, fnsub = struct.unpack_from('<biddi', raw, 3)
+        pos = 512
+    else:
+        raise ValueError(f'This kind of SPC file ({fversn:#x}) is not read; save it as JCAMP-DX or text')
     xyxys, txvals, y16 = ftflgs & 0x40, ftflgs & 0x80, ftflgs & 0x01
     x = None
     if txvals and not xyxys:
@@ -90,10 +99,37 @@ def read_spc(raw):
     elif y16:
         y = np.frombuffer(raw, '<i2', n, pos) * 2.0 ** (exp - 16)
     else:
-        y = np.frombuffer(raw, '<i4', n, pos) * 2.0 ** (exp - 32)
+        y = np.frombuffer(raw, '<i4', n, pos)
+        if old:  # the two halves of each number are swapped
+            y = np.frombuffer(raw, '<u2', 2 * n, pos).reshape(-1, 2)[:, ::-1].tobytes()
+            y = np.frombuffer(y, '<i4')
+        y = y * 2.0 ** (exp - 32)
     if x is None:
         x = np.linspace(ffirst, flast, n)
     return _first_of(_xy(x, y), fnsub)
+
+
+def read_sp(raw):
+    """PerkinElmer .sp: nested blocks of type (int16), size (int32) and content; -29838 holds the first and last x,
+    -29828 the ordinates (float64 behind a six-byte head)."""
+    if raw[:4] != b'PEPE':
+        raise ValueError('This kind of .sp file is not read; save it as JCAMP-DX or text')
+    pos, ends, y = 44, None, None
+    while pos + 6 <= len(raw) and (ends is None or y is None):
+        kind, size = struct.unpack_from('<hi', raw, pos)
+        pos += 6
+        if kind == 120:  # the data set, which holds the other blocks
+            continue
+        if size < 0:
+            break
+        if kind == -29838:
+            ends = struct.unpack_from('<dd', raw, pos + 2)
+        elif kind == -29828:
+            y = np.frombuffer(raw, '<f8', (size - 6) // 8, pos + 6)
+        pos += size
+    if ends is None or y is None:
+        raise ValueError('No spectrum in this .sp file')
+    return _xy(np.linspace(*ends, len(y)), y, 'cm-1', 'Intensity')
 
 
 def read_spa(raw):
@@ -395,8 +431,33 @@ def read_specdb(raw):
 
 
 READERS = {'.jdx': read_jcamp, '.dx': read_jcamp, '.jcm': read_jcamp, '.jcamp': read_jcamp, '.spc': read_spc,
-           '.spa': read_spa, '.wdf': read_wdf, '.asp': read_asp, '.xrdml': read_xrdml, '.ras': read_ras,
+           '.sp': read_sp, '.spa': read_spa, '.wdf': read_wdf, '.asp': read_asp, '.xrdml': read_xrdml, '.ras': read_ras,
            '.rasx': read_rasx, '.uxd': read_uxd, '.brml': read_brml, '.raw': read_raw, '.asd': read_asd, '.cif': read_cif, '.mat': read_specdb}
+
+
+def wavelength_of(name, raw):
+    """X-ray wavelength (K-alpha 1, in angstrom) noted in a diffractometer file, or None."""
+    ext, w = os.path.splitext(name.lower())[1], None
+    tag = {'.xrdml': '<kAlpha1', '.ras': 'WAVE_LENGTH_ALPHA1', '.uxd': '_WL1', '.rasx': '<WavelengthKalpha1', '.brml': '<WaveLengthAlpha1'}.get(ext)
+    try:
+        if ext == '.raw' and raw[:7] == b'RAW1.01':
+            w = struct.unpack_from('<d', raw, 624)[0]
+        elif ext == '.raw' and raw[:4] == b'RAW4':
+            o = 61
+            while (k := struct.unpack_from('<II', raw, o))[0] not in (0, 160):
+                o += max(k[1], 8)
+            w = struct.unpack_from('<d', raw, o + 112)[0]
+        else:
+            if ext in ('.rasx', '.brml'):
+                names, read = _members(raw, r'(^|/)MesurementConditions\d+\.xml$' if ext == '.rasx' else r'(^|/)RawData\d+\.xml$')
+                raw = read(names[0])
+            elif tag is None and b'Anode:' in raw[:2000]:  # the head line of an .xy file from DIFFRAC.EVA
+                tag, raw = 'Wavelength:', raw[:2000]
+            m = tag and re.search(re.escape(tag) + r'[^\d]{0,60}(\d+\.\d+)', raw.decode('latin-1'))
+            w = float(m[1]) if m else None
+    except (struct.error, IndexError, KeyError, ValueError, zipfile.BadZipFile):
+        return None
+    return round(w, 6) if w and 0.1 < w < 3 else None
 
 
 def reader_for(name):
@@ -422,6 +483,19 @@ if __name__ == '__main__':  # self-check against the sample files, if present
     xr = b'<xrdMeasurements xmlns="http://www.xrdml.com/XRDMeasurement/1.5"><xrdMeasurement><scan><dataPoints>' \
          b'<positions axis="2Theta" unit="deg"><startPosition>10</startPosition><endPosition>20</endPosition></positions>' \
          b'<intensities unit="counts">1 2 3 9 3 2 1 1 1 1 1</intensities></dataPoints></scan></xrdMeasurement></xrdMeasurements>'
+    assert wavelength_of('a.xrdml', b'<usedWavelength intended="K-Alpha 1"><kAlpha1 unit="Angstrom">1.7890100</kAlpha1>') == 1.78901
+    assert wavelength_of('a.xrdml', xr) is None and wavelength_of('a.txt', b'10 1.5406\n11 2\n') is None
+    assert wavelength_of('a.xy', b"'Id: \"s\" Anode: \"Co\" Wavelength: \"1.78897\" X: \"4.7\"\n20 4\n") == 1.78897
+    assert wavelength_of('a.uxd', b"_WL_UNIT='A'\n_WL1=0.709300\n") == 0.7093
+    assert wavelength_of('a.ras', b'*MEAS_COND_XG_WAVE_LENGTH_ALPHA1 "1.540593"\r\n') == 1.540593
+    # old SPC: 32-bit numbers with swapped halves; PerkinElmer blocks
+    y = [3 << 20, -(5 << 20), 7]
+    o = struct.pack('<BBhfff', 0, 0x4D, 32, 3, 4000, 3998) + bytes(240) + b''.join(struct.pack('<hH', v >> 16, v & 0xFFFF) for v in y)
+    r = read_spc(o)
+    assert r['data'] == [[4000, 3999, 3998], y] and 'note' not in r, r
+    o = struct.pack('<hi', -29838, 18) + bytes(2) + struct.pack('<dd', 4000, 3998) + struct.pack('<hi', -29828, 30) + bytes(6) + struct.pack('<3d', .1, .2, .3)
+    r = read_sp(b'PEPE' + bytes(40) + struct.pack('<hi', 120, len(o)) + o)
+    assert r['data'] == [[4000, 3999, 3998], [.1, .2, .3]], r
     r = read_xrdml(xr)
     assert r['data'][0][3] == 13 and r['data'][1][3] == 9
     r = read_ras(b'*RAS_INT_START\n10.0 5 1\n10.1 7 2\n10.2 6 1\n*RAS_INT_END\n')

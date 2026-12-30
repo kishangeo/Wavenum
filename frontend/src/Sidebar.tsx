@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { DownIcon, UpIcon, XIcon } from './icons'
 import { loadDigitizerFile } from './Digitizer'
 import { RestoreOffer } from './Plot'
-import { MOD, decimal, STEP_LABEL, TECH, api, csvHead, extent, num, parseJson, saveSessionFile, isTyping, inTauri, dataOf, download, exampleFile, EXAMPLES, interp, newStep, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
+import { MOD, decimal, STEP_LABEL, TECH, api, csvHead, extent, num, parseJson, saveSessionFile, isTyping, inTauri, dataOf, download, TUBES, forTube, fromKa1, tubeOf, exampleFile, EXAMPLES, interp, newStep, WEB_LIMIT_MB, useActive, useStore, type Example, type StepType } from './store'
 
 type Pending = { name: string; columns: string[]; data: number[][]; xi: number; yi: number }
 
@@ -75,8 +75,8 @@ export default function Sidebar() {
         if (!inTauri && !browserMat && f.size > WEB_LIMIT_MB * 1e6)
           throw new Error(`${(f.size / 1e6).toFixed(1)} MB is more than the website accepts (${WEB_LIMIT_MB} MB). Crop or split the file, or use the Windows app, which has no limit.`)
         const t = browserMat
-          ? { columns: [] as string[], data: [] as number[][], note: undefined, spectra: await (await import('./specdb')).readSpecDB(await f.arrayBuffer()) }
-          : await api<{ columns: string[]; data: number[][]; spectra?: Named[]; note?: string }>('/parse', fd)
+          ? { columns: [] as string[], data: [] as number[][], note: undefined, wavelength: undefined, spectra: await (await import('./specdb')).readSpecDB(await f.arrayBuffer()) }
+          : await api<{ columns: string[]; data: number[][]; spectra?: Named[]; note?: string; wavelength?: number }>('/parse', fd)
         const name = f.name.replace(/\.[^.]+$/, '')
         if (t.spectra) {
           // specDB is an FTIR database: switch to FTIR, then plot the first spectrum so the file visibly loads
@@ -87,7 +87,15 @@ export default function Sidebar() {
         else if (t.columns.length === 2) {
           // wavenumbers (e.g. JCAMP, OPUS) become micrometres for reflectance
           const cm = useStore.getState().technique === 'vnir' && /cm|wavenumber/i.test(t.columns[0])
-          st.addSpectrum(name, cm ? t.data[0].map(v => 1e4 / v) : t.data[0], t.data[1])
+          // the scan of a diffractometer or a calculated powder pattern can only be XRD
+          const xrd = t.columns[0].startsWith('2theta'), now = useStore.getState()
+          if (xrd && now.technique !== 'xrd') st.setTechnique('xrd')
+          const wl = t.wavelength ? fromKa1(t.wavelength) : undefined
+          // a calculated pattern (CIF) is drawn for the radiation of the pattern it is opened beside
+          const beside = useStore.getState().spectra.find(s => s.id === useStore.getState().activeId && s.technique === 'xrd')?.wl
+          const calc = t.columns[0].startsWith('2theta (Cu')
+          st.addSpectrum(name, cm ? t.data[0].map(v => 1e4 / v) : calc ? forTube(t.data[0], beside ?? now.wl) : t.data[0], t.data[1], undefined, calc ? beside : wl)
+          if (wl && wl !== TUBES[0][1] && !t.note) st.done(`${f.name}: measured with ${tubeOf(wl)[0] || `${wl} Å`}, as noted in the file.`)
         }
         // Wavenum's all-spectra export: "<name> x, <name> y" column pairs, each its own spectrum
         else if (t.columns.length % 2 === 0 && t.columns.every((c, i) => c.endsWith(i % 2 ? ' y' : ' x') && c.slice(0, -2) === t.columns[i - (i % 2)].slice(0, -2)))
@@ -149,7 +157,7 @@ export default function Sidebar() {
     const cols = vis.map(d => interp(d.x, d.y, x))
     const keep = x.map((_, i) => cols.every(c => !Number.isNaN(c[i])))
     if (keep.filter(Boolean).length < 2) return st.fail('The visible spectra have no common x range to average')
-    st.addSpectrum(`average of ${vis.length}`, x.filter((_, i) => keep[i]), x.map((_, i) => cols.reduce((s, c) => s + c[i], 0) / cols.length).filter((_, i) => keep[i]))
+    st.addSpectrum(`average of ${vis.length}`, x.filter((_, i) => keep[i]), x.map((_, i) => cols.reduce((s, c) => s + c[i], 0) / cols.length).filter((_, i) => keep[i]), undefined, mine.find(s => s.visible)?.wl)
   }
   const subtract = () => {
     const b = mine.find(s => s.id === subId)
@@ -160,7 +168,7 @@ export default function Sidebar() {
     const y = a.y.map((v, i) => (op === '−' ? v - k * bi[i] : v / (k * bi[i])))
     const keep = y.map(Number.isFinite) // outside the common range, or divided by zero
     if (keep.filter(Boolean).length < 2) return st.fail(`“${active.name}” and “${b.name}” have no common x range`)
-    st.addSpectrum(`${active.name} ${op} ${k === 1 ? '' : `${k}×`}${b.name}`, a.x.filter((_, i) => keep[i]), y.filter((_, i) => keep[i]))
+    st.addSpectrum(`${active.name} ${op} ${k === 1 ? '' : `${k}×`}${b.name}`, a.x.filter((_, i) => keep[i]), y.filter((_, i) => keep[i]), undefined, active.wl)
   }
   const saveSession = saveSessionFile
   // One wide CSV: each spectrum contributes its own x and y column pair (grids may differ).
@@ -185,7 +193,7 @@ export default function Sidebar() {
         className={`flex cursor-pointer flex-col items-center gap-0.5 rounded-xl border border-dashed p-3 text-center text-xs transition-colors ${over ? 'border-teal-500 bg-teal-500/10' : 'border-slate-300 bg-white hover:border-teal-500 dark:border-slate-700 dark:bg-slate-900'}`}>
         <svg aria-hidden="true" viewBox="0 0 24 24" className="mb-1 size-7 text-teal-700 dark:text-teal-500" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15V4m-4 4 4-4 4 4M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /></svg>
         <span className="text-[13px] font-semibold"><span className="pointer-coarse:hidden">Drop spectra here or click to browse</span><span className="hidden pointer-coarse:inline">Tap to choose spectrum files</span></span>
-        <span className="text-slate-500">text · xlsx · JCAMP · SPC · SPA · OPUS · WDF · ASP · ASD · XRDML · RAS · UXD · CIF · specDB .mat</span>
+        <span className="text-slate-500">text · xlsx · JCAMP · SPC · SPA · SP · OPUS · WDF · ASP · ASD · XRDML · RAS(X) · RAW · BRML · UXD · CIF · specDB .mat</span>
         <span className="text-slate-500">loads as <b>{TECH[st.technique].label}</b> — switch technique first if needed</span>
         <input id="spectrum-file" type="file" multiple className="hidden" onChange={e => { if (e.target.files) upload(e.target.files); e.target.value = '' }} />
       </label>
@@ -273,7 +281,7 @@ export default function Sidebar() {
           <div className="mt-1 space-y-1 text-xs">
             <button className="btn w-full" disabled={mine.filter(s => s.visible).length < 2} onClick={average}>Average visible spectra</button>
             <button className="btn w-full" disabled={!active} title="A copy with the same processing steps, to try other settings side by side"
-              onClick={() => { if (!active) return; st.addSpectrum(`${active.name} copy`, active.x, active.y); st.setPipeline(useStore.getState().activeId!, structuredClone(active.pipeline)) }}>Duplicate selected spectrum</button>
+              onClick={() => { if (!active) return; st.addSpectrum(`${active.name} copy`, active.x, active.y, undefined, active.wl); st.setPipeline(useStore.getState().activeId!, structuredClone(active.pipeline)) }}>Duplicate selected spectrum</button>
             <div className="flex items-center gap-1">
               <span className="shrink-0">Active</span>
               <select className="field !w-11" aria-label="Operation" title="Subtract, or divide (ratio to a neutral spectrum)" value={op} onChange={e => setOp(e.target.value as typeof op)}><option>−</option><option>÷</option></select>

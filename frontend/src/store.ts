@@ -26,11 +26,18 @@ export type Proc = { x: number[]; y: number[]; baseline?: { x: number[]; y: numb
 // X-ray tubes: name, K-alpha weighted average (the XRD library is computed for Cu K-alpha 1.54184 A; used for
 // matching) and K-alpha-1 (used for the d-spacings of the peak table)
 export const TUBES: [string, number, number][] = [['Cu Kα', 1.54184, 1.5406], ['Cu Kα1', 1.5406, 1.5406], ['Co Kα', 1.79026, 1.78901],
-  ['Mo Kα', 0.71073, 0.70932], ['Fe Kα', 1.93736, 1.93604], ['Cr Kα', 2.29100, 2.28976]]
+  ['Mo Kα', 0.71073, 0.70932], ['Fe Kα', 1.93736, 1.93604], ['Cr Kα', 2.29100, 2.28976], ['Ag Kα', 0.56087, 0.55941]]
+/** The tube of a wavelength; any other wavelength (synchrotron) is one line. */
+export const tubeOf = (wl: number): [string, number, number] => TUBES.find(t => t[1] === wl) ?? ['', wl, wl]
+/** K-alpha 1 as noted in a file -> the wavelength used here (the average of a known tube). */
+export const fromKa1 = (w: number) => TUBES.find(t => Math.abs(t[2] - w) < 0.0015 || Math.abs(t[1] - w) < 0.0015)?.[1] ?? w
+/** A pattern calculated for Cu K-alpha (library, CIF) as it looks with another wavelength; NaN where it has no lines. */
+export const forTube = (x: number[], wl: number) => wl === TUBES[0][1] ? x : x.map(v => 360 / Math.PI * Math.asin(Math.sin(v * Math.PI / 360) * wl / TUBES[0][1]))
 
 export type Spectrum = {
   id: string; name: string; color: string; visible: boolean; technique: Technique
   x: number[]; y: number[]; pipeline: Step[]; proc?: Proc; peaks: Peak[]; fit?: Fit
+  wl?: number  // X-ray wavelength noted in its file; without one, that of the workspace counts
 }
 export type Match = {
   name: string; key: string; formula: string; system: string; info: string; library: string
@@ -200,12 +207,12 @@ type State = {
   sample?: { x: number[]; y: number[] }  // what was compared (background removed, band depths), for the mirror plot
   matches: Match[]; mixture: Mixture | null; selMatch: number | null // -1: the fit of the mixture
   matchOf?: { id: string; proc?: Proc }  // the spectrum (and its processing) the matches belong to
-  wl: number  // X-ray wavelength of the tube (a TUBES weighted average)
+  wl: number  // X-ray wavelength for patterns that do not have their own (a TUBES weighted average, or any other)
   fig: Fig; hiddenCurves: string[]; history: { id: string; pipeline: Step[]; batch?: number }[]; error: string | null; ok?: boolean  // the message shown; ok = it reports a success
   help: boolean
   set: (p: Partial<State>) => void
   setTechnique: (t: Technique) => void
-  addSpectrum: (name: string, x: number[], y: number[], technique?: Technique) => void
+  addSpectrum: (name: string, x: number[], y: number[], technique?: Technique, wl?: number) => void
   patch: (id: string, p: Partial<Spectrum>) => void
   remove: (id: string) => void
   replaced?: { spectra: Spectrum[]; technique: Technique; activeId: string | null; fig: Fig; wl: number; why: string } | null  // what was open before a session file or Remove all replaced it, for Undo
@@ -274,7 +281,7 @@ export const useStore = create<State>((set, get) => {
       technique, matches: [], mixture: null, selMatch: null,
       activeId: st.spectra.find(s => s.technique === technique)?.id ?? null,
     })),
-    addSpectrum: (name, x, y, technique) => {
+    addSpectrum: (name, x, y, technique, wl) => {
       const t = technique ?? get().technique
       if (t === 'vnir') {
         // fill values of deleted channels (-1.23e34, -999, 65535) and nanometres
@@ -294,7 +301,7 @@ export const useStore = create<State>((set, get) => {
       const names = new Set(get().spectra.map(s => s.name))
       for (let k = 2; names.has(name); k++) if (!names.has(`${name} (${k})`)) name = `${name} (${k})`
       set(st => ({
-        spectra: [...st.spectra, { id, name, color, visible: true, technique: t, x, y, pipeline: defaultPipeline(x, t), peaks: [] }],
+        spectra: [...st.spectra, { id, name, color, visible: true, technique: t, x, y, pipeline: defaultPipeline(x, t), peaks: [], ...(t === 'xrd' && wl ? { wl } : {}) }],
         activeId: id,
       }))
       reprocess(id)
@@ -354,18 +361,19 @@ export const useStore = create<State>((set, get) => {
     loadSession: o => {
       if (o?.app !== 'Wavenum' || !Array.isArray(o.spectra)) throw new Error('Not a Wavenum session file')
       // check everything before touching what is open: a damaged file must not replace it
+      const okWl = (w: any) => Number.isFinite(w) && w >= 0.1 && w <= 3
       const nums = (a: any) => Array.isArray(a) && a.length > 1 && a.every(Number.isFinite)
       const spectra: Spectrum[] = o.spectra.map((s: any, i: number) => {
         if (!nums(s?.x) || !nums(s.y) || s.x.length !== s.y.length) throw new Error(`The session file is damaged (spectrum ${i + 1} has no usable data); nothing was changed`)
         const fit = Array.isArray(s.fit?.table) && Array.isArray(s.fit.components) && nums(s.fit.x) ? { ...s.fit, moss: Array.isArray(s.fit.moss?.sites) ? s.fit.moss : undefined } : undefined
         return { ...s, id: uid(), name: String(s.name ?? `Spectrum ${i + 1}`), color: s.color ?? COLORS[i % COLORS.length], visible: s.visible !== false,
           technique: s.technique in TECH ? s.technique : 'raman', pipeline: readSteps(s.pipeline, s.x) ?? defaultPipeline(s.x, s.technique),
-          peaks: Array.isArray(s.peaks) ? s.peaks : [], proc: undefined, fit }
+          peaks: Array.isArray(s.peaks) ? s.peaks : [], proc: undefined, fit, wl: okWl(s.wl) ? s.wl : undefined }
       })
       const before = get()
       const replaced = before.spectra.length ? { spectra: before.spectra, technique: before.technique, activeId: before.activeId, fig: before.fig, wl: before.wl, why: `The session replaced ${count(before.spectra.length)}` } : null
       const technique: Technique = o.technique in TECH ? o.technique : 'raman'
-      set({ spectra, technique, wl: TUBES.some(t => t[1] === o.wl) ? o.wl : get().wl, fig: { ...get().fig, ...Object.fromEntries(Object.entries(o.fig ?? {}).filter(([k]) => k in get().fig)) }, history: [], removed: null, replaced, matches: [], mixture: null, selMatch: null,
+      set({ spectra, technique, wl: okWl(o.wl) ? o.wl : get().wl, fig: { ...get().fig, ...Object.fromEntries(Object.entries(o.fig ?? {}).filter(([k]) => k in get().fig)) }, history: [], removed: null, replaced, matches: [], mixture: null, selMatch: null,
         activeId: spectra.find(s => s.technique === technique)?.id ?? null })
       spectra.forEach(s => reprocess(s.id, true))
     },
@@ -374,6 +382,11 @@ export const useStore = create<State>((set, get) => {
   }
 })
 
+/** Wavelength of a pattern, and setting it: for this pattern when it has its own, else for all that have none. */
+export const useWl = () => {
+  const st = useStore(), a = useActive()
+  return [a?.wl ?? st.wl, (wl: number) => a?.wl ? st.patch(a.id, { wl }) : st.set({ wl })] as const
+}
 export const useActive = () => useStore(s => s.spectra.find(x => x.id === s.activeId && x.technique === s.technique))
 // What analysis (peaks, fitting, matching) operates on: the processed data once available.
 export const dataOf = (s: Spectrum) => s.proc ?? { x: s.x, y: s.y }

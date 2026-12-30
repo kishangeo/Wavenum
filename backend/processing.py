@@ -98,11 +98,12 @@ def parse_table(rows):
 
 def parse_file(name, raw):
     reader = formats.reader_for(name)
-    if reader is formats.read_raw and raw[:3] != b'RAW' and b'\0' not in raw[:2000]:
-        reader = None  # a text table that is called .raw
+    if reader in (formats.read_raw, formats.read_sp) and raw[:3] not in (b'RAW', b'PEP') and b'\0' not in raw[:2000]:
+        reader = None  # a text table that is called .raw or .sp
     if reader:
         try:
-            return reader(raw)
+            t, w = reader(raw), formats.wavelength_of(name, raw)
+            return dict(t, wavelength=w) if w else t
         except ValueError:
             raise
         except Exception as e:  # corrupt or unexpected variant of a binary format
@@ -128,7 +129,8 @@ def parse_file(name, raw):
         if len(found) > 1:
             t['note'] = f'Opened sheet “{found[0]}”. Not opened: ' + ', '.join(f'“{n}”' for n in found[1:])
         return t
-    return parse_table(_rows_from_text(_decode(raw)))
+    t, w = parse_table(_rows_from_text(_decode(raw))), formats.wavelength_of(name, raw)
+    return dict(t, wavelength=w) if w else t
 
 
 # ---------------------------------------------------------------- steps

@@ -12,7 +12,8 @@ import SeriesCsv from './SeriesCsv'
 import Water from './Water'
 
 declare const __APP_VERSION__: string
-import { TECH, TUBES, api, fitRange, dataOf, sameProc, download, num, useActive, useStore, type Fit, type FitRow, type Peak, type Spectrum } from './store'
+import { Radiation } from './Radiation'
+import { TECH, tubeOf, useWl, api, fitRange, dataOf, sameProc, download, num, useActive, useStore, type Fit, type FitRow, type Peak, type Spectrum } from './store'
 
 // Carbonaceous-matter Raman parameters from fitted D and G bands, with published thermometers.
 // Equations checked against the papers:
@@ -188,8 +189,8 @@ export default function Peaks() {
   const rows: number[][] = a.fit
     ? a.fit.table.map(r => [r.center, r.height, r.fwhm, r.area, r.r2])
     : a.peaks.map(p => [p.x, p.y, p.fwhm ?? NaN])
-  const tube = TUBES.find(t => t[1] === st.wl) ?? TUBES[0]
-  const bragg = (x: number) => tube[2] / (2 * Math.sin((x * Math.PI) / 360)) // d-spacing from the K-alpha-1 line of the selected tube
+  const [wl, setWl] = useWl(), tube = tubeOf(wl), dNote = (t: typeof tube) => `, d for ${t[0] && t[0].slice(0, 2) + ' Kα1 '}${t[2]} Å`
+  const bragg = (x: number, ka1 = tube[2]) => ka1 / (2 * Math.sin((x * Math.PI) / 360)) // d-spacing from the K-alpha-1 line of the tube
   if (xrd) {
     head.push('d (Å)')
     rows.forEach(r => r.push(bragg(r[0])))
@@ -263,15 +264,15 @@ export default function Peaks() {
             setTimeout(() => setCopied(null), 1500)
           }}>{copied === null ? 'Copy' : copied ? 'Copied' : 'Copy failed'}</button>
           <button className="btn" disabled={!rows.length} onClick={() => download(`${a.name}_peaks.csv`,
-            `# Wavenum ${__APP_VERSION__}, ${TECH[st.technique].label} spectrum ${a.name}, ${a.fit ? `${a.fit.profile} fit, R² ${a.fit.r2.toFixed(4)}` : 'peak positions only (not fitted)'}${xrd ? `, d for ${tube[0].slice(0, 2)} Kα1 ${tube[2]} Å` : ''}\n` + text(','), 'text/csv')}>CSV</button>
-          <SeriesCsv a={a} many name="peaks" what={`peaks of the visible ${TECH[st.technique].label} spectra${xrd ? `, d for ${tube[0].slice(0, 2)} Kα1 ${tube[2]} Å` : ''}`}
-            head={['profile', `Center (${tech.unit})`, 'Intensity', `FWHM (${tech.unit})`, 'Area', 'R²', ...sdHead, ...(xrd ? ['d (Å)'] : [])]}
+            `# Wavenum ${__APP_VERSION__}, ${TECH[st.technique].label} spectrum ${a.name}, ${a.fit ? `${a.fit.profile} fit, R² ${a.fit.r2.toFixed(4)}` : 'peak positions only (not fitted)'}${xrd ? dNote(tube) : ''}\n` + text(','), 'text/csv')}>CSV</button>
+          <SeriesCsv a={a} many name="peaks" what={`peaks of the visible ${TECH[st.technique].label} spectra${xrd ? ', d for the wavelength of each' : ''}`}
+            head={['profile', `Center (${tech.unit})`, 'Intensity', `FWHM (${tech.unit})`, 'Area', 'R²', ...sdHead, ...(xrd ? ['d (Å)', 'wavelength (Å)'] : [])]}
             rows={s => (s.fit ? s.fit.table.map(r => [s.fit!.profile, r.center, r.height, r.fwhm, r.area, r.r2, ...sdOf(r)]) : s.peaks.map(p => ['not fitted', p.x, p.y, p.fwhm ?? NaN, NaN, NaN, NaN, NaN, NaN, NaN]))
-              .map(r => (xrd ? [...r, bragg(r[1] as number)] : r))} />
+              .map(r => (xrd ? [...r, bragg(r[1] as number, tubeOf(s.wl ?? st.wl)[2]), tubeOf(s.wl ?? st.wl)[2]] : r))} />
         </div>
-        {xrd && <label className="mb-1 flex items-center justify-between gap-2 text-xs" title="Also used by Mineral ID">Radiation (d from Kα1, {tube[2]} Å)
-          <select className="field !w-28" value={tube[1]} onChange={e => st.set({ wl: +e.target.value })}>{TUBES.map(t => <option key={t[0]} value={t[1]}>{t[0]}</option>)}</select>
-        </label>}
+        {xrd && <div className="mb-1 flex items-center justify-between gap-2 text-xs"><span>Radiation{tube[0] && ` (d from ${tube[2]} Å)`}{a.wl && ', from the file'}</span>
+          <Radiation wl={wl} onWl={setWl} title="Also used by Mineral ID" />
+        </div>}
         {rows.length === 0 ? <p className="py-3 text-center text-xs text-slate-500">No peaks yet. Use Find peaks, or turn on manual edit and click the spectrum.</p> : <div className="max-h-72 overflow-auto">
           <table className="w-full text-right text-xs tabular-nums">
             <thead><tr className="text-slate-500">{head.map(h => <th key={h} className="px-1 font-medium">{h}</th>)}</tr></thead>

@@ -825,24 +825,27 @@ fn at_zero(rp: &[[f64; 2]], z: f64) -> Vec<[f64; 2]> {
 }
 
 /// Zero-point shift within the tolerance that brings the lines of a reference closest to those of the sample.
-fn zero(sp: &[[f64; 2]], rp: &[[f64; 2]], tol: f64) -> f64 {
+fn zero(sp: &[[f64; 2]], rp: &[[f64; 2]], tol: f64, narrow: f64) -> f64 {
     let n = (tol.min(0.2) / ZERO_STEP).round_ties_even() as i32;
     if sp.is_empty() || rp.is_empty() {
         return 0.0;
     }
     let mut best = (f64::NEG_INFINITY, 0.0);
     for k in -n..=n {
-        let z = k as f64 * ZERO_STEP;
-        let fit: f64 = rp.iter().flat_map(|r| sp.iter().map(move |s| (r[1] * s[1]).max(0.0).sqrt() * (-0.5 * ((r[0] + z - s[0]) / 0.08).powi(2)).exp())).sum();
+        let z = k as f64 * ZERO_STEP * narrow;
+        let fit: f64 = rp.iter().flat_map(|r| sp.iter().map(move |s| (r[1] * s[1]).max(0.0).sqrt() * (-0.5 * ((r[0] + z - s[0]) / (0.08 * narrow)).powi(2)).exp())).sum();
         if fit > best.0 {
             best = (fit, z);
         }
     }
-    (best.1 * 100.0).round() / 100.0
+    let digits = if narrow == 1.0 { 100.0 } else { 10000.0 };
+    (best.1 * digits).round() / digits
 }
 
 #[allow(clippy::too_many_arguments)]
 fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: &[f64], peaks: Option<&[[f64; 2]]>, wavelength: f64, elements: &[String]) -> Vec<Match> {
+    // lines crowd towards 0 with short wavelengths (Mo, synchrotron) and are as much narrower
+    let narrow = (wavelength / CU_KA).min(1.0);
     let (lo, hi) = min_max(y);
     let yn: Vec<f64> = y.iter().map(|v| (v - lo) / if hi > lo { hi - lo } else { 1.0 }).collect();
     let sp: Vec<[f64; 2]> = match peaks {
@@ -873,15 +876,15 @@ fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: 
         let e = &l.meta.entries[k];
         let mut best: Option<Match> = None;
         let mut shown = Vec::new();
-        let z1 = zero(&sp, &rp, tol);
+        let z1 = zero(&sp, &rp, tol, narrow);
         for z in [0.0, z1].into_iter().take(if z1 == 0.0 { 1 } else { 2 }) {
-            let mut r: Vec<f64> = x.iter().map(|&xi| rp.iter().map(|p| p[1] * (-0.5 * ((xi - p[0] - z) / 0.08).powi(2)).exp()).sum()).collect();
+            let mut r: Vec<f64> = x.iter().map(|&xi| rp.iter().map(|p| p[1] * (-0.5 * ((xi - p[0] - z) / (0.08 * narrow)).powi(2)).exp()).sum()).collect();
             let m = min_max(&r).1;
             let m = if m != 0.0 { m } else { 1.0 };
             r.iter_mut().for_each(|v| *v /= m);
             let (cos, pear) = cos_pearson(&r, &yn);
             let (ps, pairs) = peak_score(&sp, &at_zero(&rp, z), tol);
-            let score = (combine(cos, pear, ps, w) - ZERO_COST * z.abs()).max(0.0);
+            let score = (combine(cos, pear, ps, w) - ZERO_COST * z.abs() / narrow).max(0.0);
             if z == 0.0 {
                 shown = r; // drawn where the reference has its lines
             }
@@ -1093,8 +1096,8 @@ mod tests {
         assert!((s - 2.0 * 0.8 * (1.0 / 1.3) / (0.8 + 1.0 / 1.3)).abs() < 1e-12);
         assert_eq!(pairs, vec![[464.0, 466.0]]);
         let lines = [[26.64, 100.0], [20.86, 22.0], [50.14, 13.0]];
-        assert_eq!(zero(&at_zero(&lines, 0.12), &lines, 0.2), 0.12);
-        assert_eq!((zero(&lines, &lines, 0.2), zero(&[], &lines, 0.2)), (0.0, 0.0));
+        assert_eq!(zero(&at_zero(&lines, 0.12), &lines, 0.2, 1.0), 0.12);
+        assert_eq!((zero(&lines, &lines, 0.2, 1.0), zero(&[], &lines, 0.2, 1.0)), (0.0, 0.0));
         let y = [0.0, 1.0, 4.0, 1.0, 0.0, 2.0];
         let d = gradient(&y);
         assert_eq!(d, vec![1.0, 2.0, 0.0, -2.0, 0.5, 2.0]);

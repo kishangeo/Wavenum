@@ -513,24 +513,29 @@ def _first_scores(sp, R, I, tol):
     return out
 
 
-def _profile(x, rp, z):
+def _narrow(wavelength):
+    """Lines crowd towards 0 with short wavelengths (Mo, synchrotron) and are as much narrower: the scale for widths and shifts."""
+    return min(1.0, wavelength / CU_KA)
+
+
+def _profile(x, rp, z, k=1.0):
     """Pattern drawn from reflections moved by z; each line only where it is above 1e-21 of its height."""
     y = np.zeros(len(x))
     for p, h in rp:
-        a, b = np.searchsorted(x, (p + z - 0.8, p + z + 0.8))
-        y[a:b] += h * np.exp(-0.5 * ((x[a:b] - p - z) / 0.08) ** 2)
+        a, b = np.searchsorted(x, (p + z - 0.8 * k, p + z + 0.8 * k))
+        y[a:b] += h * np.exp(-0.5 * ((x[a:b] - p - z) / (0.08 * k)) ** 2)
     return y / (y.max(initial=0) or 1.0)
 
 
-def _zero(sp, rp, tol):
+def _zero(sp, rp, tol, k=1.0):
     """Zero-point shift within the tolerance that brings the lines of a reference closest to those of the sample."""
     n = round(min(tol, 0.2) / ZERO_STEP)
-    z = np.arange(-n, n + 1) * ZERO_STEP
+    z = np.arange(-n, n + 1) * ZERO_STEP * k
     if not len(sp) or not len(rp):
         return 0.0
     d = rp[None, :, None, 0] + z[:, None, None] - sp[None, None, :, 0]
-    fit = (np.sqrt(np.maximum(rp[None, :, None, 1] * sp[None, None, :, 1], 0)) * np.exp(-0.5 * (d / 0.08) ** 2)).sum((1, 2))
-    return round(float(z[fit.argmax()]), 2)
+    fit = (np.sqrt(np.maximum(rp[None, :, None, 1] * sp[None, None, :, 1], 0)) * np.exp(-0.5 * (d / (0.08 * k)) ** 2)).sum((1, 2))
+    return round(float(z[fit.argmax()]), 2 if k == 1 else 4)
 
 
 def _match_xrd(x, y, lib_ids, tol, w, peaks, wavelength, elements=None):
@@ -552,16 +557,17 @@ def _match_xrd(x, y, lib_ids, tol, w, peaks, wavelength, elements=None):
     out.sort(key=lambda t: -t[0])
     res = []
     yc, yl = yn - yn.mean(), np.linalg.norm(yn)
+    k = _narrow(wavelength)
     for _, e, title in out[:PREFILTER]:
         rp = _reflections(e, wavelength, x[0], x[-1])
         best = None
-        for z in dict.fromkeys((0.0, _zero(sp, rp, tol))):
-            ref = _profile(x, rp, z)
+        for z in dict.fromkeys((0.0, _zero(sp, rp, tol, k))):
+            ref = _profile(x, rp, z, k)
             cos = float(ref @ yn / (np.linalg.norm(ref) * yl or 1.0))
             rc = ref - ref.mean()
             pear = float(rc @ yc / (np.linalg.norm(rc) * np.linalg.norm(yc) or 1.0))
             ps, pairs = peak_score(sp, rp + [z, 0], tol)
-            score = max(0.0, _combine(cos, pear, ps, w) - ZERO_COST * abs(z))
+            score = max(0.0, _combine(cos, pear, ps, w) - ZERO_COST * abs(z) / k)
             if best is None or score > best['score']:
                 # shift: degrees by which the lines of the sample lie above those of the reference
                 best = dict(name=e['name'], formula=e['formula'], system=e['system'], info=e['info'], library=title, score=score,

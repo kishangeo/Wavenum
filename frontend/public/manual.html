@@ -306,7 +306,7 @@ technique (the visible ones, when they are of more than one technique). A minera
 for 82 to 86 % with one technique, for 88 % with Raman and FTIR, 93 % with Raman and XRD, and 95 % with FTIR and XRD or all three. The reference patterns and specimens under test were taken out first; the XRD patterns were calculated from structures.
 A note appears when the spectra do not point to one mineral. It appeared for 97 % or more of the pairs of spectra of different minerals, and for 2 to 9 % of those of one mineral.
 <span class="ui">Browse library</span> finds a reference by mineral name, formula or sample (RRUFF number, meteorite, landing site) and overlays it.
-For XRD choose the X-ray tube (Cu, Co, Mo, Fe, Cr) so 2θ positions are converted correctly. The lines of a reference may move by up to 0.2° 2θ to fit your pattern, at a small cost in score, because the zero point of a diffractometer or the height of the sample is often slightly off; the shift is shown with the match. About a quarter of the XRD references are structures under high pressure or at high temperature; their reference line shows it (<i>6.14 GPa</i>, <i>900 K</i>), and they are searched only when the mineral has no ordinary entry. If you measured in a diamond anvil cell, a press or a furnace, tick <b>Measured under pressure or heating</b>: then all of them are searched. In a test with 100 calculated patterns of such structures the right mineral came first for 72 % instead of 35 %; for ordinary samples the box makes no difference on average.</p>
+For XRD the radiation must be right: a cobalt pattern searched as copper is never identified. Wavenum reads the wavelength from Bruker, Rigaku and PANalytical files and keeps it with each pattern. For text files choose the tube (Cu, Co, Mo, Fe, Cr, Ag), or <b>Other</b> and type the wavelength, for example of a synchrotron. In a test with 100 calculated patterns the right mineral came first for about 80 % with copper, cobalt, molybdenum and 0.4133 Å radiation alike. Calculated patterns (CIF files and library references) are drawn for the radiation of the pattern you are working on. The lines of a reference may move by up to 0.2° 2θ to fit your pattern, at a small cost in score, because the zero point of a diffractometer or the height of the sample is often slightly off; the shift is shown with the match. About a quarter of the XRD references are structures under high pressure or at high temperature; their reference line shows it (<i>6.14 GPa</i>, <i>900 K</i>), and they are searched only when the mineral has no ordinary entry. If you measured in a diamond anvil cell, a press or a furnace, tick <b>Measured under pressure or heating</b>: then all of them are searched. In a test with 100 calculated patterns of such structures the right mineral came first for 72 % instead of 35 %; for ordinary samples the box makes no difference on average.</p>
 <p><span class="ui">Save .csv</span>, above the candidate list, saves the candidates with their match score, cosine, Pearson r, share of matched peaks and reference, for a lab notebook or a supplementary table.</p>
 <p class="note">The match score shows how closely the spectrum resembles each reference; it is not a probability. A high score does not prove that the mineral is in the library: with the right mineral taken out, half of the
 best (wrong) Raman matches still scored 75 % or more. Next to the first candidate Wavenum therefore says how often such a match was right in tests, for example
@@ -429,10 +429,11 @@ apply to whichever layer is shown.</p>
   <tr><td>Delimited text, RRUFF text</td><td><code>.txt .csv .xy .xye .dat .asc .dpt .prn</code></td></tr>
   <tr><td>Excel</td><td><code>.xlsx</code></td></tr>
   <tr><td>JCAMP-DX</td><td><code>.jdx .dx .jcm .jcamp</code></td></tr>
-  <tr><td>Thermo / Galactic SPC</td><td><code>.spc</code> (new format)</td></tr>
+  <tr><td>Thermo / Galactic SPC</td><td><code>.spc</code> (new and old format)</td></tr>
   <tr><td>Nicolet OMNIC</td><td><code>.spa</code></td></tr>
   <tr><td>Bruker OPUS</td><td><code>.0 .1 …</code></td></tr>
   <tr><td>Agilent</td><td><code>.asp</code></td></tr>
+  <tr><td>PerkinElmer</td><td><code>.sp</code></td></tr>
   <tr><td>ASD FieldSpec, TerraSpec</td><td><code>.asd</code></td></tr>
   <tr><td>ENVI cubes (Map tab) and spectral libraries</td><td><code>.hdr</code> with <code>.img .bsq .bil .bip .cub .qub .raw .sli</code></td></tr>
   <tr><td>PANalytical, Rigaku</td><td><code>.xrdml .ras .rasx</code></td></tr>
@@ -442,7 +443,7 @@ apply to whichever layer is shown.</p>
   <tr><td>Crystal structure</td><td><code>.cif</code> (computed powder pattern)</td></tr>
   <tr><td>Figures for the digitizer</td><td><code>.png .jpg .pdf</code></td></tr>
 </table>
-<p>Not supported: old-format SPC, Horiba, WITec, Bruker <code>.raw/.brml</code> and PerkinElmer <code>.sp</code>. Export those to text or JCAMP-DX.</p>
+<p>Not supported: Horiba, WITec and older Bruker <code>.raw</code> files. Export those to text or JCAMP-DX.</p>
 
 <h2 id="desktop">18. Desktop app, web app and hosted site</h2>
 <table>

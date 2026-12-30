@@ -5,14 +5,15 @@ import { XIcon } from './icons'
 import { NumField } from './NumField'
 import { chance, combine, inTen } from './chance'
 import { TransmittanceHint } from './Preprocess'
-import { TECH, TUBES, api, appConfig, csvHead, inTauri, dataOf, reflectanceOf, download, useActive, useStore, niceNames, isElement, pressable, type Lib, type Match, type Mixture, type Spectrum, type Technique } from './store'
+import { Radiation } from './Radiation'
+import { TECH, forTube, useWl, api, appConfig, csvHead, inTauri, dataOf, reflectanceOf, download, useActive, useStore, niceNames, isElement, pressable, type Lib, type Match, type Mixture, type Spectrum, type Technique } from './store'
 declare const __APP_VERSION__: string
 
 type Hit = { lib: string; k: number; name: string; formula: string; system: string; info: string; library: string }
 type Cross = ReturnType<typeof combine> & { from: string }
 type Answer = { matches: Match[]; mixture: Mixture | null; sample?: { x: number[]; y: number[] } }
 /** One spectrum in the table of "Identify all". */
-type Row = { id: string; name: string; proc: Spectrum['proc']; best?: Match; second?: Match; unclear: boolean; note: string; mixture: string; odds?: ReturnType<typeof chance> }
+type Row = { id: string; name: string; proc: Spectrum['proc']; wl: number; best?: Match; second?: Match; unclear: boolean; note: string; mixture: string; odds?: ReturnType<typeof chance> }
 type BuildStatus = { running: boolean; step: string; done: number; total: number; log: string[]; error: string | null }
 
 // Download the open databases and build the full libraries (RRUFF, ROD, COD and others) in the background.
@@ -47,7 +48,7 @@ function BuildLibraries({ onDone }: { onDone: () => void }) {
 // the tab unmounts when another tab is picked; keep the list so coming back shows it at once
 let libCache: Lib[] | null = null
 // matching settings outlive the tab too, so the results on screen keep matching the settings shown
-const keep = { off: new Set<string>(), seen: new Set<string>(), tol: {} as Partial<Record<Technique, number>>, w: {} as Partial<Record<Technique, number[]>>, mixture: false, meteorite: false, unusual: false, elements: '', autoBase: true, usePeaks: false, ran: '' }
+const keep = { off: new Set<string>(), seen: new Set<string>(), tol: {} as Partial<Record<Technique, number>>, w: {} as Partial<Record<Technique, number[]>>, mixture: false, meteorite: false, unusual: false, elements: '', autoBase: true, usePeaks: false, ran: '', wl: 0 }
 // table of the last "Identify all"; also outlives the tab
 let table: { technique: Technique; settings: string; total: number; rows: Row[] } | null = null
 let stop = false
@@ -79,7 +80,7 @@ const tagOf = (title: string, all: Lib[]) => {
 const phaseKey = (n: string) => n.toLowerCase().split(/[\s_(,]/)[0]
 const samePhase = (a: string, b: string) => { const x = phaseKey(a), y = phaseKey(b); return !!x && !!y && (b.toLowerCase().includes(x) || a.toLowerCase().includes(y)) }
 
-const shiftText = (s: number, t: Technique) => t === 'xrd' ? `lines ${s > 0 ? '+' : '−'}${Math.abs(s)}° from the reference` : `bands ${s > 0 ? '+' : '−'}${Math.abs(s)} cm⁻¹ from the reference`
+const shiftText = (s: number, t: Technique) => t === 'xrd' ? `lines ${s > 0 ? '+' : '−'}${+Math.abs(s).toFixed(3)}° from the reference` : `bands ${s > 0 ? '+' : '−'}${Math.abs(s)} cm⁻¹ from the reference`
 
 /** How far to trust the first match: another phase as close, or a score too low. */
 const doubts = (t: Technique, ms: Match[], libs: Lib[], standard: boolean) => {
@@ -121,9 +122,9 @@ export default function MineralId() {
   const [elText, setElText] = useState(keep.elements)
   const elWords = elText.split(/[^A-Za-z]+/).filter(Boolean).map(e => e[0].toUpperCase() + e.slice(1).toLowerCase())
   const elWrong = elWords.filter(e => !isElement(e))
-  const wl = st.wl, setWl = (wl: number) => st.set({ wl })
+  const [wl, setWl] = useWl()
   useEffect(() => { Object.assign(keep, { off, w: ws, mixture, meteorite, unusual, autoBase, usePeaks, elements: elText }) }, [off, ws, mixture, meteorite, unusual, autoBase, usePeaks, elText])
-  const settings = JSON.stringify([st.technique, tol, w, [...off].sort(), mixture, meteorite, unusual, autoBase, usePeaks, wl, elWords.join()])
+  const settings = JSON.stringify([st.technique, tol, w, [...off].sort(), mixture, meteorite, unusual, autoBase, usePeaks, elWords.join()])
   const [folder, setFolder] = useState('')
   const [busy, setBusy] = useState('')
   const [q, setQ] = useState('')
@@ -173,12 +174,13 @@ export default function MineralId() {
   const firstOf = (l: Spectrum[]) => (Object.keys(TECH) as Technique[]).flatMap(t => t === 'moss' ? [] : l.filter(s => s.technique === t).slice(0, 1))
   const shown = firstOf(st.spectra.filter(s => s.visible)), toCross = shown.length > 1 ? shown : firstOf(st.spectra)
 
-  const body = (t: Technique, d: { x: number[]; y: number[] }, extra: object) => ({
+  const wlOf = (s: Spectrum) => s.wl ?? st.wl
+  const body = (t: Technique, d: { x: number[]; y: number[] }, wavelength: number, extra: object) => ({
     x: d.x, y: d.y, technique: t, libraries: (libs ?? []).filter(l => l.technique === t && !off.has(l.id)).map(l => l.id),
-    tolerance: t === st.technique ? tol : TECH[t].tol, weights: wOf(t), wavelength: wl, elements: t === 'vnir' || t === 'moss' ? null : [...elWords, ...(meteorite ? ['meteorite'] : []), ...(unusual && t === 'xrd' ? ['unusual'] : [])], ...extra,
+    tolerance: t === st.technique ? tol : TECH[t].tol, weights: wOf(t), wavelength, elements: t === 'vnir' || t === 'moss' ? null : [...elWords, ...(meteorite ? ['meteorite'] : []), ...(unusual && t === 'xrd' ? ['unusual'] : [])], ...extra,
   })
   const ask = async (s: Spectrum): Promise<Answer> => {
-    const r = await api<Answer>('/match', body(st.technique, vnir ? await reflectanceOf(s) : dataOf(s), {
+    const r = await api<Answer>('/match', body(st.technique, vnir ? await reflectanceOf(s) : dataOf(s), wlOf(s), {
       mixture: mixture && !vnir && !moss, auto_baseline: autoBase && !correctedOf(s) && !vnir && !moss,
       peaks: usePeaks && s.peaks.length ? s.peaks.map(p => [p.x, p.y]) : null,
     }))
@@ -190,6 +192,7 @@ export default function MineralId() {
     try {
       const r = await ask(s)
       keep.ran = settings
+      keep.wl = wlOf(s)
       st.set({ activeId: s.id, matchOf: { id: s.id, proc: s.proc }, sample: r.sample, matches: r.matches, mixture: r.mixture, selMatch: r.mixture?.likely ? -1 : r.matches.length ? 0 : null })
       requestAnimationFrame(() => document.getElementById(r.mixture?.likely ? 'mi-mixture' : 'mi-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     } catch (e) { st.fail(e) } finally { setBusy('') }
@@ -200,7 +203,7 @@ export default function MineralId() {
     const rows: Row[] = [], show = () => setAll(table = { technique: st.technique, settings, total: group.length, rows: [...rows] })
     for (const s of group) {
       setBusy(`Searching ${rows.length + 1} of ${group.length}…`)
-      const row: Row = { id: s.id, name: s.name, proc: s.proc, unclear: true, note: '', mixture: '' }
+      const row: Row = { id: s.id, name: s.name, proc: s.proc, wl: wlOf(s), unclear: true, note: '', mixture: '' }
       try {
         const { matches: m, mixture: mix } = await ask(s)
         if (m.length) {
@@ -221,7 +224,7 @@ export default function MineralId() {
       const lists: [Technique, Match[]][] = []
       for (const s of toCross) {
         const t = s.technique
-        const r = await api<{ matches: Match[] }>('/match', body(t, t === 'vnir' ? await reflectanceOf(s) : dataOf(s), { n: 40, auto_baseline: autoBase && !correctedOf(s) && t !== 'vnir' }))
+        const r = await api<{ matches: Match[] }>('/match', body(t, t === 'vnir' ? await reflectanceOf(s) : dataOf(s), wlOf(s), { n: 40, auto_baseline: autoBase && !correctedOf(s) && t !== 'vnir' }))
         lists.push([t, niceNames(r.matches)])
       }
       setCross({ ...combine(lists), from: toCross.map(s => s.name).join(' + ') })
@@ -238,7 +241,7 @@ export default function MineralId() {
   const addRef = async (h: Hit) => {
     try {
       const e = await api<{ name: string; x: number[]; y: number[] }>(`/libraries/entry?lib=${h.lib}&k=${h.k}`)
-      st.addSpectrum(`${e.name} (${h.library}${h.info ? ' ' + h.info : ''})`, e.x, e.y)
+      st.addSpectrum(`${e.name} (${h.library}${h.info ? ' ' + h.info : ''})`, st.technique === 'xrd' ? forTube(e.x, wl) : e.x, e.y, undefined, a?.wl)
     } catch (err) { st.fail(err) }
   }
   const weight = (i: number, label: string) => (
@@ -282,9 +285,9 @@ export default function MineralId() {
           <NumField step={st.technique === 'xrd' ? 0.05 : vnir ? 0.005 : moss ? 0.01 : 1} className="field !w-20" value={tol} min={tolMin} max={tolMax} aria-invalid={!tolOk} onValue={v => setTol(v)} />
         </label>
         {st.technique === 'xrd' && (
-          <label className="flex items-center justify-between gap-2 text-xs">Radiation
-            <select className="field !w-44" value={wl} onChange={e => setWl(+e.target.value)}>{TUBES.map(([n, v]) => <option key={n} value={v}>{n} ({v} Å)</option>)}</select>
-          </label>
+          <div className="flex items-center justify-between gap-2 text-xs"><span>Radiation{a?.wl && ', from the file'}</span>
+            <Radiation wl={wl} onWl={setWl} title="Also used for the d-spacings in Peaks" />
+          </div>
         )}
         <details open={!w.some(x => x > 0)}>
           <summary className="label cursor-pointer">Score weights</summary>
@@ -379,7 +382,7 @@ export default function MineralId() {
                     {r.best && <span className="tabular-nums font-semibold text-teal-600 dark:text-teal-400">{r.best.score.toFixed(1)}%</span>}
                   </div>
                   {r.mixture && <div className="text-slate-500">Possible mixture: {r.mixture}</div>}
-                  {(r.note || (s && s.proc !== r.proc)) && <div className="text-[11px] text-amber-700 dark:text-amber-400">{[r.note, s && s.proc !== r.proc && 'processing changed since'].filter(Boolean).join(', ')}</div>}
+                  {(r.note || (s && (s.proc !== r.proc || wlOf(s) !== r.wl))) && <div className="text-[11px] text-amber-700 dark:text-amber-400">{[r.note, s && s.proc !== r.proc && 'processing changed since', s && wlOf(s) !== r.wl && 'radiation changed since'].filter(Boolean).join(', ')}</div>}
                 </li>
               )
             })}
@@ -424,7 +427,7 @@ export default function MineralId() {
               download(`${name}_mineral_id.csv`, [`# Wavenum ${__APP_VERSION__} Mineral ID, ${TECH[st.technique].label}, spectrum ${a?.name ?? ''}`, ...(st.mixture?.likely ? [`# possible mixture (spectral weights): ${mixText(st.mixture)}; R² ${st.mixture.r2.toFixed(3)}`] : odds ? [`# matches like the first one were right in ${(odds.p * 100).toFixed(0)} % of tests with minerals in the libraries${odds.group ? `; group ${odds.group.name}: ${(odds.group.p * 100).toFixed(0)} %` : ''}`] : []), head, ...rows].join('\n'), 'text/csv')
             }}>Save .csv</button></div>
           Match score: how closely the spectrum resembles each reference, not a probability{odds ? '; how often such a match was right is given with the first candidate' : ''}. It combines cos (cosine similarity), r ({st.technique === 'raman' || st.technique === 'ftir' || vnir ? 'correlation of the slopes' : 'Pearson correlation'}) and peaks (share of peaks matched).
-          {(keep.ran && keep.ran !== settings || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}
+          {(keep.ran && (keep.ran !== settings || st.technique === 'xrd' && keep.wl !== wl) || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}
           {st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
           {weak && !st.mixture?.likely && <p className="text-amber-700 dark:text-amber-400">Weak match: more often wrong than right in tests. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture (tick the mixture search above) or need a better baseline'}.</p>}
           {(st.matches[st.selMatch ?? 0]?.outside ?? 0) > 0.2 && <p className="text-amber-700 dark:text-amber-400">{st.matches[st.selMatch ?? 0].name}: this reference covers only {st.matches[st.selMatch ?? 0].ref.x[0]}–{st.matches[st.selMatch ?? 0].ref.x.at(-1)} cm⁻¹, so bands of your spectrum beyond that were not compared. Check them against the other candidates.</p>}

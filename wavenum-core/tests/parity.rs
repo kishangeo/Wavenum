@@ -141,7 +141,7 @@ fn library_matching() {
         let elements: Vec<String> = q["elements"].as_array().map_or(Vec::new(), |a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect());
         let r = matching::run(&s, &matching::Query {
             x: &x, y: &y, technique: q["technique"].as_str().unwrap(), libraries: &libs, tolerance: q["tol"].as_f64().unwrap(),
-            weights: &w, mixture: q["mixture"].as_bool().unwrap(), peaks: None, wavelength: matching::CU_KA, n: 10,
+            weights: &w, mixture: q["mixture"].as_bool().unwrap(), peaks: None, wavelength: q["wavelength"].as_f64().unwrap_or(matching::CU_KA), n: 10,
             auto_baseline: q["auto_baseline"].as_bool().unwrap(), elements: &elements,
         }).unwrap();
         let want = case["top"].as_array().unwrap();

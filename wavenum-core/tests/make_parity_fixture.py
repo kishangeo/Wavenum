@@ -134,6 +134,10 @@ ys = 60.0 + 0.5 * noise(len(xx), 11)
 for name, f in (('Forsterite', 1000), ('Magnetite', 600), ('Calcite', 400)):
     rp = np.array(next(e for e in meta['entries'] if e['name'] == name)['peaks'])
     ys = ys + f / 100 * (rp[:, 1, None] * np.exp(-0.5 * ((xx[None, :] - rp[:, 0, None] - 0.03) / 0.05) ** 2)).sum(0)
+rs = matching._reflections(dict(peaks=rp.tolist()), 0.4133, 2, 25)  # synchrotron: narrow lines at small angles
+xs = np.arange(2, 25, 0.005)
+queries['xrd_short'] = dict(x=xs, y=(rs[:, 1, None] * np.exp(-0.5 * ((xs[None, :] - rs[:, 0, None] - 0.01) / 0.02) ** 2)).sum(0)
+                            + 0.5 * noise(len(xs), 8) + 5, technique='xrd', tolerance=0.2, wavelength=0.4133)
 queries['xrd_three'] = dict(x=xx, y=ys, technique='xrd', tolerance=0.2, mixture=True, elements=['Mg', 'Si', 'Fe', 'Ca'])
 meta, M = L.load('usgs_splib07_vnir')
 gv = L.grid('vnir')
@@ -143,7 +147,7 @@ for k, e in enumerate(meta['entries']):
         queries['vnir_' + e['name']] = dict(x=gv[m], y=M[k][m] / 255.0, technique='vnir', tolerance=0.02)
 mres = {}
 for name, qd in queries.items():
-    kw = dict(tol=qd.get('tolerance', 8.0), mixture=qd.get('mixture', False), auto_baseline=qd.get('auto_baseline', False),
+    kw = dict(tol=qd.get('tolerance', 8.0), mixture=qd.get('mixture', False), auto_baseline=qd.get('auto_baseline', False), wavelength=qd.get('wavelength', matching.CU_KA),
               weights=qd.get('weights', [0.4, 0.6, 0] if qd['technique'] in ('ftir', 'vnir') else [0.4, 0.2, 0.4]), elements=qd.get('elements'))
     r = matching.match(qd['x'], qd['y'], qd['technique'], libs, **kw)
     mres[name] = dict(

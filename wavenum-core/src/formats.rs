@@ -2,7 +2,7 @@
 //! Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 //!
 //! Text tables (.txt .csv .xy .dat ... and RRUFF text), Excel (.xlsx .xls .ods), JCAMP-DX (.jdx .dx .jcm),
-//! Galactic/Thermo SPC, Nicolet OMNIC SPA, Bruker OPUS (.0 .1 ...), Renishaw WiRE WDF, Agilent ASP,
+//! Galactic/Thermo SPC, Nicolet OMNIC SPA, Bruker OPUS (.0 .1 ...), PerkinElmer SP, Renishaw WiRE WDF, Agilent ASP,
 //! PANalytical XRDML, Rigaku RAS and RASX, Bruker/Siemens UXD, RAW and BRML, specDB MATLAB projects (.mat) and CIF (computed powder pattern). Files holding several
 //! spectra yield the first.
 
@@ -20,6 +20,9 @@ pub struct Table {
     /// What the file holds that was not opened (further sheets or spectra).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// X-ray wavelength (K-alpha 1, in angstrom) noted in a diffractometer file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wavelength: Option<f64>,
 }
 
 fn first_of(mut t: Table, n: usize, more: &str) -> Table {
@@ -47,7 +50,7 @@ fn xy(x: Vec<f64>, y: Vec<f64>, xn: &str, yn: &str) -> Res<Table> {
     if xs.len() < 3 {
         return Err("No usable data points in file".into());
     }
-    Ok(Table { columns: vec![xn.into(), yn.into()], data: vec![xs, ys], spectra: vec![], note: None })
+    Ok(Table { columns: vec![xn.into(), yn.into()], data: vec![xs, ys], spectra: vec![], note: None, wavelength: None })
 }
 
 fn linspace(a: f64, b: f64, n: usize) -> Vec<f64> {
@@ -152,7 +155,7 @@ pub fn parse_table(rows: &[Vec<String>]) -> Res<Table> {
     if !named && names.len() == columns.len() {
         columns = names; // doubled separators in the data but not in the header
     }
-    Ok(Table { columns, data, spectra: vec![], note: None })
+    Ok(Table { columns, data, spectra: vec![], note: None, wavelength: None })
 }
 
 pub fn parse_text(text: &str) -> Res<Table> {
@@ -469,19 +472,28 @@ fn f32s(b: &[u8], o: usize, n: usize) -> Res<Vec<f64>> {
 
 // ------------------------------------------------------------------ SPC
 
-/// Galactic SPC, new format (version byte 0x4B).
+/// Galactic SPC: new format (version byte 0x4B) and the old one (0x4D), with evenly spaced x.
 pub fn read_spc(raw: &[u8]) -> Res<Table> {
-    if raw.len() < 512 {
+    if raw.len() < 256 {
         return Err("file too short for SPC".into());
     }
-    let (ftflgs, fversn, fexp) = (raw[0], raw[1], raw[3] as i8);
-    if fversn != 0x4B {
-        return Err(format!("Unsupported SPC version {fversn:#x} (only new-format 0x4B)"));
+    let (mut ftflgs, fversn) = (raw[0], raw[1]);
+    let old = fversn == 0x4D;
+    let (fexp, fnpts, ffirst, flast, mut pos, spectra);
+    if old {
+        (fexp, fnpts) = (u16le(raw, 2)? as i16 as i32, f32le(raw, 4)?.max(0.0) as usize);
+        (ffirst, flast, pos) = (f32le(raw, 8)? as f64, f32le(raw, 12)? as f64, 224);
+        let step = fnpts.saturating_mul(if ftflgs & 1 != 0 { 2 } else { 4 }).saturating_add(32);
+        spectra = if ftflgs & 4 != 0 { (raw.len() - pos) / step } else { 1 };
+        ftflgs &= 7;
+    } else if fversn == 0x4B {
+        (fexp, fnpts) = (raw[3] as i8 as i32, i32le(raw, 4)?.max(0) as usize);
+        (ffirst, flast, pos) = (f64le(raw, 8)?, f64le(raw, 16)?, 512);
+        spectra = i32le(raw, 24)?.max(0) as usize;
+    } else {
+        return Err(format!("This kind of SPC file ({fversn:#x}) is not read; save it as JCAMP-DX or text"));
     }
-    let fnpts = i32le(raw, 4)? as usize;
-    let (ffirst, flast) = (f64le(raw, 8)?, f64le(raw, 16)?);
     let (xyxys, txvals, y16, tmulti_exp) = (ftflgs & 0x40 != 0, ftflgs & 0x80 != 0, ftflgs & 0x01 != 0, ftflgs & 0x04 != 0);
-    let mut pos = 512;
     let mut x: Option<Vec<f64>> = None;
     if txvals && !xyxys {
         x = Some(f32s(raw, pos, fnpts)?);
@@ -497,16 +509,40 @@ pub fn read_spc(raw: &[u8]) -> Res<Table> {
         x = Some(f32s(raw, pos, n)?);
         pos += 4 * n;
     }
-    let exp = if tmulti_exp || xyxys { subexp } else { fexp };
+    let exp = if tmulti_exp || xyxys { subexp as i32 } else { fexp };
     let y: Vec<f64> = if exp == -128 {
         f32s(raw, pos, n)?
     } else if y16 {
-        (0..n).map(|i| u16le(raw, pos + 2 * i).map(|v| v as i16 as f64 * 2f64.powi(exp as i32 - 16))).collect::<Res<_>>()?
+        (0..n).map(|i| u16le(raw, pos + 2 * i).map(|v| v as i16 as f64 * 2f64.powi(exp - 16))).collect::<Res<_>>()?
     } else {
-        (0..n).map(|i| i32le(raw, pos + 4 * i).map(|v| v as f64 * 2f64.powi(exp as i32 - 32))).collect::<Res<_>>()?
+        // in the old format the two halves of each number are swapped
+        (0..n).map(|i| u32le(raw, pos + 4 * i).map(|v| if old { v.rotate_left(16) } else { v } as i32 as f64 * 2f64.powi(exp - 32))).collect::<Res<_>>()?
     };
     let x = x.unwrap_or_else(|| linspace(ffirst, flast, n));
-    Ok(first_of(xy(x, y, "x", "y")?, i32le(raw, 24)?.max(0) as usize, ""))
+    Ok(first_of(xy(x, y, "x", "y")?, spectra, ""))
+}
+
+/// PerkinElmer .sp: nested blocks of type (int16), size (int32) and content; -29838 holds the first and last x,
+/// -29828 the ordinates (float64 behind a six-byte head).
+pub fn read_sp(raw: &[u8]) -> Res<Table> {
+    if !raw.starts_with(b"PEPE") {
+        return Err("This kind of .sp file is not read; save it as JCAMP-DX or text".into());
+    }
+    let (mut pos, mut ends, mut y) = (44, None, None);
+    while pos + 6 <= raw.len() && (ends.is_none() || y.is_none()) {
+        let (kind, size) = (u16le(raw, pos)? as i16, i32le(raw, pos + 2)?);
+        pos += 6;
+        if kind == 120 { continue } // the data set, which holds the other blocks
+        if size < 0 { break }
+        if kind == -29838 {
+            ends = Some((f64le(raw, pos + 2)?, f64le(raw, pos + 10)?));
+        } else if kind == -29828 {
+            y = Some((0..(size as usize).saturating_sub(6) / 8).map(|i| f64le(raw, pos + 6 + 8 * i)).collect::<Res<Vec<f64>>>()?);
+        }
+        pos += size as usize;
+    }
+    let (Some((a, b)), Some(y)) = (ends, y) else { return Err("No spectrum in this .sp file".into()) };
+    xy(linspace(a, b, y.len()), y, "cm-1", "Intensity")
 }
 
 // ------------------------------------------------------------------ OMNIC SPA
@@ -940,10 +976,39 @@ pub fn read_specdb(raw: &[u8]) -> Res<Table> {
     if out.is_empty() {
         return Err("No spectra found in specDB file".into());
     }
-    Ok(Table { columns: vec![], data: vec![], spectra: out, note: None })
+    Ok(Table { columns: vec![], data: vec![], spectra: out, note: None, wavelength: None })
 }
 
 // ------------------------------------------------------------------ dispatch
+
+/// X-ray wavelength (K-alpha 1, in angstrom) noted in a diffractometer file.
+fn wavelength_of(ext: &str, raw: &[u8]) -> Option<f64> {
+    let after = |tag: &str, text: &str| -> Option<f64> {
+        let rest = &text[text.find(tag)? + tag.len()..];
+        let i = rest.find(|c: char| c.is_ascii_digit()).filter(|i| *i <= 60)?;
+        rest[i..].split(|c: char| !c.is_ascii_digit() && c != '.').next()?.parse().ok()
+    };
+    let head = String::from_utf8_lossy(&raw[..raw.len().min(2000)]);
+    let zipped = |stem, ext, tag| { let mut m = Members::new(raw, stem, ext).ok()?; let first = m.1.first()?.clone(); after(tag, &m.text(&first).ok()?) };
+    let w = match ext {
+        "xrdml" => after("<kAlpha1", &String::from_utf8_lossy(raw)),
+        "ras" => after("WAVE_LENGTH_ALPHA1", &String::from_utf8_lossy(raw)),
+        "uxd" => after("_WL1", &String::from_utf8_lossy(raw)),
+        "rasx" => zipped("MesurementConditions", ".xml", "<WavelengthKalpha1"),
+        "brml" => zipped("RawData", ".xml", "<WaveLengthAlpha1"),
+        "raw" if raw.starts_with(b"RAW1.01") => f64le(raw, 624).ok(),
+        "raw" if raw.starts_with(b"RAW4") => {
+            let mut o = 61;
+            while !matches!(u32le(raw, o).ok()?, 0 | 160) {
+                o += (u32le(raw, o + 4).ok()? as usize).max(8);
+            }
+            f64le(raw, o + 112).ok()
+        }
+        _ if head.contains("Anode:") => after("Wavelength:", &head), // the head line of an .xy file from DIFFRAC.EVA
+        _ => None,
+    }?;
+    (w > 0.1 && w < 3.0).then(|| (w * 1e6).round() / 1e6)
+}
 
 pub fn parse_file(name: &str, raw: &[u8]) -> Res<Table> {
     let lower = name.to_lowercase();
@@ -952,6 +1017,7 @@ pub fn parse_file(name: &str, raw: &[u8]) -> Res<Table> {
         "jdx" | "dx" | "jcm" | "jcamp" => read_jcamp(raw),
         "spc" => read_spc(raw),
         "spa" => read_spa(raw),
+        "sp" if raw.starts_with(b"PEP") || raw[..raw.len().min(2000)].contains(&0) => read_sp(raw), // otherwise a text table
         "wdf" => read_wdf(raw),
         "asp" => read_asp(raw),
         "xrdml" => read_xrdml(raw),
@@ -966,9 +1032,9 @@ pub fn parse_file(name: &str, raw: &[u8]) -> Res<Table> {
         "cif" => crate::crystal::cif_profile(&String::from_utf8_lossy(raw)).and_then(|(x, y)| xy(x, y, "2theta (Cu Ka, computed)", "Intensity")),
         e if !e.is_empty() && e.chars().all(|c| c.is_ascii_digit()) => if is_asd(raw) { read_asd(raw) } else { read_opus(raw) }, // older ASD files are numbered too
         // text tables: the message already says what is wrong, and the app puts the file name in front
-        _ => return parse_text(&decode(raw)),
+        _ => return parse_text(&decode(raw)).map(|t| Table { wavelength: wavelength_of(ext, raw), ..t }),
     };
-    r.map_err(|e| if e.starts_with("Could not read") { e } else { format!("Could not read {name}: {e}") })
+    r.map(|t| Table { wavelength: wavelength_of(ext, raw), ..t }).map_err(|e| if e.starts_with("Could not read") { e } else { format!("Could not read {name}: {e}") })
 }
 
 #[cfg(test)]
@@ -1032,6 +1098,31 @@ mod tests {
         assert_eq!(x.data[1][3], 9.0);
     }
     #[test]
+    fn wavelength_old_spc_and_sp() {
+        for (n, raw, w) in [("xrdml", &br#"<usedWavelength intended="K-Alpha 1"><kAlpha1 unit="Angstrom">1.7890100</kAlpha1>"#[..], Some(1.78901)), ("xrdml", b"<scan/>", None), ("txt", b"10 1.5406\n11 2\n", None),
+            ("xy", b"'Id: \"s\" Anode: \"Co\" Wavelength: \"1.78897\" X: \"4.7\"\n20 4\n", Some(1.78897)), ("uxd", b"_WL_UNIT='A'\n_WL1=0.709300\n", Some(0.7093)),
+            ("ras", b"*MEAS_COND_XG_WAVE_LENGTH_ALPHA1 \"1.540593\"\r\n", Some(1.540593))] {
+            assert_eq!(wavelength_of(n, raw), w, "{n}");
+        }
+        let y = [3i32 << 20, -(5 << 20), 7];
+        let mut o = vec![0u8, 0x4D, 32, 0];
+        [3f32, 4000.0, 3998.0].iter().for_each(|v| o.extend(v.to_le_bytes()));
+        o.resize(256, 0);
+        y.iter().for_each(|v| o.extend(((*v as u32).rotate_left(16)).to_le_bytes()));
+        let t = parse_file("a.spc", &o).unwrap();
+        assert!(t.data == [[4000.0, 3999.0, 3998.0], [(3 << 20) as f64, -(5 << 20) as f64, 7.0]], "{t:?}");
+        let mut b = Vec::new();
+        b.extend((-29838i16).to_le_bytes()); b.extend(18i32.to_le_bytes()); b.extend([0, 0]);
+        [4000f64, 3998.0].iter().for_each(|v| b.extend(v.to_le_bytes()));
+        b.extend((-29828i16).to_le_bytes()); b.extend(30i32.to_le_bytes()); b.extend([0; 6]);
+        [0.1f64, 0.2, 0.3].iter().for_each(|v| b.extend(v.to_le_bytes()));
+        let mut f = b"PEPE".to_vec();
+        f.resize(44, 0);
+        f.extend(120i16.to_le_bytes()); f.extend((b.len() as i32).to_le_bytes()); f.extend(b);
+        assert_eq!(parse_file("a.sp", &f).unwrap().data, [[4000.0, 3999.0, 3998.0], [0.1, 0.2, 0.3]]);
+        assert_eq!(parse_file("t.sp", b"10 5\n11 7\n12 6\n").unwrap().data[1], [5.0, 7.0, 6.0]);
+    }
+    #[test]
     fn diffractometer_files() {
         use std::io::Write;
         let zipped = |files: &[(&str, &str)]| {
@@ -1086,9 +1177,9 @@ mod tests {
         assert!(r.data == [[10.0, 10.5, 11.0], [1.0, 5.0, 2.0]] && two(&r), "{r:?}");
         assert_eq!(parse_file("t.raw", b"10 5\n11 7\n12 6\n").unwrap().data[1], [5.0, 7.0, 6.0]);
         // real files on this computer, if any: print what was read, for comparison with the Python version
-        for f in std::env::var("WAVENUM_XRD_FILES").unwrap_or_default().split(';').filter(|f| !f.is_empty()) {
+        for f in std::env::var("WAVENUM_FILES").unwrap_or_default().split(';').filter(|f| !f.is_empty()) {
             match parse_file(f, &std::fs::read(f).unwrap()) {
-                Ok(t) => println!("{f} {} {:?} {:?} {:.6} {:?}", t.data[0].len(), t.data[0][0], t.data[0].last(), t.data[1].iter().sum::<f64>(), t.note),
+                Ok(t) => println!("{f} {} {:?} {:?} {:.6} {:?}", t.data[0].len(), t.data[0][0], t.data[0].last(), t.data[1].iter().sum::<f64>(), (t.note, t.wavelength)),
                 Err(e) => println!("{f} {}", e.replace(f, "")),
             }
         }
