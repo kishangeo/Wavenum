@@ -30,7 +30,7 @@
     "applicationCategory": "EducationalApplication",
     "applicationSubCategory": "Spectroscopy",
     "operatingSystem": "Any (web browser), Windows 10, Windows 11",
-    "softwareVersion": "0.17.0",
+    "softwareVersion": "0.18.0",
     "license": "https://opensource.org/licenses/MIT",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -76,7 +76,7 @@
         </div>
         <p class="small hero-links">Nothing to install for the web app. For Windows without the Store: <a href="#download">installers for x64 and ARM</a>.</p>
         <!-- VERSION:start (written by build.mjs from CHANGELOG.md) -->
-        <p class="version-line">Version 0.17.0, 29 December 2026. <a href="#releases">What's new</a></p>
+        <p class="version-line">Version 0.18.0, 30 December 2026. <a href="#releases">What's new</a></p>
         <!-- VERSION:end -->
         <p class="small">Made by <a href="https://kishangeo.github.io/">Kishan Tiwari</a>, a researcher at IIT Kharagpur working on meteorites, who identifies the minerals of shocked meteorites with it. Questions go straight to <a href="mailto:kishantiwari@iitkgp.ac.in">the author</a>.</p>
       </div>
@@ -343,12 +343,12 @@
       <h2 id="cite-title">Cite Wavenum</h2>
       <p class="section-lead">If Wavenum helped your work, please cite it with the version you used, shown at the top of the app. Every release is archived on Zenodo.</p>
       <div class="cite reveal">
-        <p>Tiwari, K. (2026). <em>Wavenum: local-first Raman, FTIR and XRD processing and mineral identification</em> (Version 0.17.0). Zenodo. <a href="https://doi.org/10.5281/zenodo.24421170">https://doi.org/10.5281/zenodo.24421170</a></p>
+        <p>Tiwari, K. (2026). <em>Wavenum: local-first Raman, FTIR and XRD processing and mineral identification</em> (Version 0.18.0). Zenodo. <a href="https://doi.org/10.5281/zenodo.24421170">https://doi.org/10.5281/zenodo.24421170</a></p>
         <p class="small">This DOI covers all versions; its page lists a DOI for each one. The reference libraries have their own citations, listed in the app under Mineral ID and in the manual.</p>
 <pre>@software{tiwari_wavenum_2026,
   author    = {Tiwari, Kishan},
   title     = {Wavenum: local-first Raman, FTIR and XRD processing and mineral identification},
-  version   = {0.17.0},
+  version   = {0.18.0},
   year      = {2026},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.24421170}
@@ -361,7 +361,33 @@
       <p class="section-lead">The web app and the Windows app are released together.</p>
       <!-- RELEASES:start (written by build.mjs from CHANGELOG.md) -->
       <article class="release latest">
-        <header><h3>0.17.0 <span class="tag">Latest</span></h3><time datetime="2026-12-29">29 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.17.0">On GitHub</a></header>
+        <header><h3>0.18.0 <span class="tag">Latest</span></h3><time datetime="2026-12-30">30 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.18.0">On GitHub</a></header>
+        <ul>
+          <li>Mineral ID says how often a match like the first one was right in tests ("right in about 8 of 10 tests"), from its score and its lead over the next mineral. Measured with 942 Raman, 602 FTIR and 800 reflectance spectra and 995 XRD patterns, 695 of them measured. The <strong>Weak match</strong> note now follows this figure (fewer than 4 of 10). The table of <strong>Identify all</strong> and its CSV give it too.</li>
+          <li>Mineral ID names the mineral group (pyroxene, garnet, calcite and 36 others) when the first candidates belong to one, with its own figure: right in 92 % of 305 Raman and 99 % of 203 FTIR searches where it was given.</li>
+          <li><strong>Weight percent for XRD mixtures.</strong> The mixture search now gives the amounts as estimated weight percent (≈wt%) instead of shares of the peak heights. Every calculated pattern in the library carries its reference intensity ratio (I/I corundum), worked out from the crystal structure. In 229 simulated mixtures of two minerals the estimate was off by 5 percentage points in the median and by less than 14 in 9 of 10 cases (14 and 32 for the peak heights). In weighed mixtures of the IUCr round robin (corundum, fluorite, zincite) all 18 amounts were within 1 percentage point; with grains lying flat or strong differences in absorption the error was up to 23 points. It is an estimate; use a Rietveld refinement for exact amounts.</li>
+          <li><strong>Reflectance of rocks and soils.</strong> Mineral ID can now search the hydration bands only (1.7–2.6 µm; clays, sulfates, carbonates). In 73 mixtures of Mars simulant soil, half were named correctly from about 14 % of the added mineral on; divided by the same soil and searched this way, from about 4 % on. The manual says when dividing by plain ground helps and when it gives false names. In 562 laboratory mixtures the first mineral was in the sample for 69 %.</li>
+          <li>Bruker <code>.raw</code> (versions 1.01 and 4) and <code>.brml</code> and Rigaku <code>.rasx</code> files open directly. A <code>.brml</code> with two-dimensional detector frames gives a note on how to export it.</li>
+          <li>Philips PC-APD <code>.rd</code> and GSAS files (<code>.gss</code>, <code>.gsa</code>, <code>.fxye</code>) open. Before, GSAS files opened as a table of 20 columns that made no sense.</li>
+          <li>Old-format Galactic <code>.spc</code> and PerkinElmer <code>.sp</code> files open.</li>
+          <li>Windows installer for ARM PCs, and the MSIX package on the release page.</li>
+          <li>Desktop app: updates are installed without leaving the app, for copies from the Microsoft Store too (through the Store's own service; before, the Store or the website opened). A window offers Download and install, What's new and Later.</li>
+          <li><strong>XRD search tested with 695 measured patterns</strong> of 428 minerals (RRUFF): the right mineral comes first for 85 % (82 % in 0.17.0) and among the first ten for 96 %. It now allows for platy minerals such as micas and talc, whose grains lie flat and make the layer lines too strong, gives weak lines more weight, and leaves out frozen gases such as nitrogen and xenon unless <strong>Measured under pressure or heating</strong> is ticked.</li>
+          <li>The XRD search is faster with the same results: a pattern takes about 0.1 s instead of 1.4 s in the Windows app and 0.6 s instead of 1.1 s in the web version; with the mixture search the web version needs half the time too.</li>
+          <li><strong>Cross-technique ID</strong> ranks better: the right mineral came first for 88 % instead of 87 % with Raman and FTIR, 93 % instead of 91 % with Raman and XRD, 94 % instead of 93 % with FTIR and XRD, and 94 % instead of 90 % with all three (139 minerals, 278 tests). It now names the spectra it used, uses the visible ones, says how often such a first mineral was right, and warns when the spectra do not point to one mineral (found for 97 % or more of spectra of different minerals).</li>
+          <li>The digitizer follows a curve instead of averaging everything of its colour. One click on the curve is enough for black figures with a frame, peak labels, noise, grid lines or several stacked curves; further clicks correct the trace. In 265 figures drawn from known spectra, 75 of them with a grid, one click gave a trace on the line over more than 95 % of its width in 261; a second click where the trace strays brought it to 263. Axis clicks move to the tick, TIFF pictures open, figures without numbers on the y axis work, PDF pages are read at twice the resolution, reversed axes are handled. A picture dropped in the window or pasted with Ctrl+V, such as a screenshot of a figure, opens in the digitizer.</li>
+          <li>Mineral ID for Raman leaves out references that cannot point to a mineral: two of miersite that show no band, and the rare-earth glass standards (GlassDy and others). They came first for raw spectra with a remaining background. In 272 raw RRUFF spectra of specimens that are not in the libraries, the right mineral came among the first three for 75 % instead of 73 %.</li>
+          <li>Polytypes such as muscovite-2M1 and muscovite-3T count as one mineral in the match list, in mixtures and in the library search.</li>
+          <li>Diffractometer files and CIF files switch to the XRD workspace by themselves.</li>
+          <li>The results of Mineral ID stay when you switch to another technique and come back.</li>
+          <li>A sign over the plot shows when a spectrum is being processed, and the buttons above the plot fit in one row on smaller screens.</li>
+          <li>The X-ray wavelength is read from Bruker, Rigaku and PANalytical files (and <code>.xy</code> files saved by DIFFRAC.EVA) and kept with each pattern. Before, a cobalt pattern was searched as copper unless the tube was chosen by hand, and none of 100 test patterns was identified. Any wavelength can be typed (synchrotron), Ag Kα is in the list, reference lines are drawn narrower for short wavelengths, and CIF files and library references are drawn for the radiation in use.</li>
+          <li>The XRD search compares only the range that the references cover (4 to 90° for Cu Kα). Before, peaks beyond 90° counted as unexplained: in a weighed mixture measured to 150°, 20 % magnetite was missed.</li>
+          <li>A pattern without sharp peaks, as of glass, is now called amorphous. Before, silica glass was reported as a mixture of three minerals. None of 700 measured mineral patterns is called amorphous.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.17.0</h3><time datetime="2026-12-29">29 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.17.0">On GitHub</a></header>
         <ul>
           <li>The mixture search for XRD reports a second phase more often when there is one. In a test with 200 simulated patterns of two common minerals, 93 % were reported as mixtures at 60:40 (86 % before) and 47 % at 85:15 (40 % before); pure patterns wrongly reported as mixtures rose from 4 % to 5 %.</li>
           <li>The mixture search for XRD finds a weak second phase more often. In the same test at 85:15, both minerals were named in 51 % of the patterns (46 % before), and were named or listed under the alternatives in 64 % (57 % before). At 60:40 little changed (63 %; 78 % with the alternatives).</li>

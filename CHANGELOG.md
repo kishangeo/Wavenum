@@ -2,6 +2,38 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
+## 0.18.0 (2026-12-30)
+
+New:
+
+- Mineral ID says how often a match like the first one was right in tests ("right in about 8 of 10 tests"), from its score and its lead over the next mineral. Measured with 942 Raman, 602 FTIR and 800 reflectance spectra and 995 XRD patterns, 695 of them measured. The **Weak match** note now follows this figure (fewer than 4 of 10). The table of **Identify all** and its CSV give it too.
+- Mineral ID names the mineral group (pyroxene, garnet, calcite and 36 others) when the first candidates belong to one, with its own figure: right in 92 % of 305 Raman and 99 % of 203 FTIR searches where it was given.
+- **Weight percent for XRD mixtures.** The mixture search now gives the amounts as estimated weight percent (≈wt%) instead of shares of the peak heights. Every calculated pattern in the library carries its reference intensity ratio (I/I corundum), worked out from the crystal structure. In 229 simulated mixtures of two minerals the estimate was off by 5 percentage points in the median and by less than 14 in 9 of 10 cases (14 and 32 for the peak heights). In weighed mixtures of the IUCr round robin (corundum, fluorite, zincite) all 18 amounts were within 1 percentage point; with grains lying flat or strong differences in absorption the error was up to 23 points. It is an estimate; use a Rietveld refinement for exact amounts.
+- **Reflectance of rocks and soils.** Mineral ID can now search the hydration bands only (1.7–2.6 µm; clays, sulfates, carbonates). In 73 mixtures of Mars simulant soil, half were named correctly from about 14 % of the added mineral on; divided by the same soil and searched this way, from about 4 % on. The manual says when dividing by plain ground helps and when it gives false names. In 562 laboratory mixtures the first mineral was in the sample for 69 %.
+- Bruker `.raw` (versions 1.01 and 4) and `.brml` and Rigaku `.rasx` files open directly. A `.brml` with two-dimensional detector frames gives a note on how to export it.
+- Philips PC-APD `.rd` and GSAS files (`.gss`, `.gsa`, `.fxye`) open. Before, GSAS files opened as a table of 20 columns that made no sense.
+- Old-format Galactic `.spc` and PerkinElmer `.sp` files open.
+- Windows installer for ARM PCs, and the MSIX package on the release page.
+- Desktop app: updates are installed without leaving the app, for copies from the Microsoft Store too (through the Store's own service; before, the Store or the website opened). A window offers Download and install, What's new and Later.
+
+Improved:
+
+- **XRD search tested with 695 measured patterns** of 428 minerals (RRUFF): the right mineral comes first for 85 % (82 % in 0.17.0) and among the first ten for 96 %. It now allows for platy minerals such as micas and talc, whose grains lie flat and make the layer lines too strong, gives weak lines more weight, and leaves out frozen gases such as nitrogen and xenon unless **Measured under pressure or heating** is ticked.
+- The XRD search is faster with the same results: a pattern takes about 0.1 s instead of 1.4 s in the Windows app and 0.6 s instead of 1.1 s in the web version; with the mixture search the web version needs half the time too.
+- **Cross-technique ID** ranks better: the right mineral came first for 88 % instead of 87 % with Raman and FTIR, 93 % instead of 91 % with Raman and XRD, 94 % instead of 93 % with FTIR and XRD, and 94 % instead of 90 % with all three (139 minerals, 278 tests). It now names the spectra it used, uses the visible ones, says how often such a first mineral was right, and warns when the spectra do not point to one mineral (found for 97 % or more of spectra of different minerals).
+- The digitizer follows a curve instead of averaging everything of its colour. One click on the curve is enough for black figures with a frame, peak labels, noise, grid lines or several stacked curves; further clicks correct the trace. In 265 figures drawn from known spectra, 75 of them with a grid, one click gave a trace on the line over more than 95 % of its width in 261; a second click where the trace strays brought it to 263. Axis clicks move to the tick, TIFF pictures open, figures without numbers on the y axis work, PDF pages are read at twice the resolution, reversed axes are handled. A picture dropped in the window or pasted with Ctrl+V, such as a screenshot of a figure, opens in the digitizer.
+- Mineral ID for Raman leaves out references that cannot point to a mineral: two of miersite that show no band, and the rare-earth glass standards (GlassDy and others). They came first for raw spectra with a remaining background. In 272 raw RRUFF spectra of specimens that are not in the libraries, the right mineral came among the first three for 75 % instead of 73 %.
+- Polytypes such as muscovite-2M1 and muscovite-3T count as one mineral in the match list, in mixtures and in the library search.
+- Diffractometer files and CIF files switch to the XRD workspace by themselves.
+- The results of Mineral ID stay when you switch to another technique and come back.
+- A sign over the plot shows when a spectrum is being processed, and the buttons above the plot fit in one row on smaller screens.
+
+Fixed:
+
+- The X-ray wavelength is read from Bruker, Rigaku and PANalytical files (and `.xy` files saved by DIFFRAC.EVA) and kept with each pattern. Before, a cobalt pattern was searched as copper unless the tube was chosen by hand, and none of 100 test patterns was identified. Any wavelength can be typed (synchrotron), Ag Kα is in the list, reference lines are drawn narrower for short wavelengths, and CIF files and library references are drawn for the radiation in use.
+- The XRD search compares only the range that the references cover (4 to 90° for Cu Kα). Before, peaks beyond 90° counted as unexplained: in a weighed mixture measured to 150°, 20 % magnetite was missed.
+- A pattern without sharp peaks, as of glass, is now called amorphous. Before, silica glass was reported as a mixture of three minerals. None of 700 measured mineral patterns is called amorphous.
+
 ## 0.17.0 (2026-12-29)
 
 Changed:

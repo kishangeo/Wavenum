@@ -66,7 +66,9 @@ saved as a JSON preset and batch-applied to all spectra.
 - Library search scored by cosine similarity, Pearson correlation and shift-tolerant peak matching
   (adjustable weights and tolerance), with a mirror plot of sample against reference.
 - Automatic baseline correction of the search copy, so raw spectra can be searched directly.
-- Mixture search for Raman, FTIR and XRD: up to four minerals, with alternatives for each and other combinations that fit.
+- Each first match comes with the share of right answers measured in tests for such a match, and with its mineral group.
+- Mixture search for Raman, FTIR and XRD: up to four minerals, with alternatives for each and other combinations that fit;
+  estimated weight percent for XRD, from calculated reference intensity ratios.
 - Optional limits: elements in the sample (e.g. from EDS), or only minerals known from meteorites (after Rubin and Ma 2017).
 - **Many spectra at once:** *Identify all* lists the best match of every open spectrum in one table, with a count per
   mineral and notes on weak matches, saved as .csv.
@@ -92,7 +94,7 @@ saved as a JSON preset and batch-applied to all spectra.
   libraries; ASD FieldSpec files.
 - Identification by band depths against 3,864 mineral spectra (USGS Spectral Library 7 and RELAB), 1,902 spectra of meteorites in
   31 classes, 723 lunar samples, 242 spectra of 49 places on the Moon from orbit (M³ on Chandrayaan-1) and 31 CRISM type spectra from
-  Mars orbit.
+  Mars orbit; optionally the hydration bands alone (1.7–2.6 µm), for clays, sulfates and carbonates in soils and rocks.
 
 **Mössbauer spectra** (⁵⁷Fe; meteorites, Mars rovers)
 - Least-squares fit of singlets, doublets and sextets with start values for the usual minerals; isomer shift, quadrupole splitting,
@@ -259,13 +261,13 @@ the interface summarises these next to the result.
 ## Known limitations
 
 - Library spectra are stored on a 2 cm⁻¹ grid as 8-bit intensities: ample for matching, not for quantitative work.
-- XRD references are ideal powder patterns (no preferred orientation, fixed peak width); cells with more than
+- XRD references are ideal powder patterns with a fixed peak width (the search allows for platy grains lying flat); cells with more than
   400 atoms are skipped.
-- Mixture fractions are spectral weights, not modal abundances.
+- Mixture fractions of Raman and FTIR are spectral weights, not modal abundances. The weight percent for XRD is an estimate, not a refinement.
 - The digitizer assumes linear axes.
 - EPS figures are embedded high-resolution images; use PDF or SVG for vector output.
 - Maps are held in memory in the browser (a 100 × 100 map of 1,000-point spectra uses about 40 MB).
-- Each spectrum belongs to the technique selected when it was loaded.
+- Each spectrum belongs to the technique selected when it was loaded; diffractometer and CIF files go to XRD by themselves.
 
 ## Development
 
@@ -290,7 +292,7 @@ For interface work run `npm run dev` in `frontend/` (it proxies `/api` to the ba
 
 If Wavenum helps your research, please cite it as:
 
-> Tiwari, K. (2026). *Wavenum: local-first Raman, FTIR and XRD processing and mineral identification* (version 0.17.0).
+> Tiwari, K. (2026). *Wavenum: local-first Raman, FTIR and XRD processing and mineral identification* (version 0.18.0).
 > Zenodo. https://doi.org/10.5281/zenodo.24421170
 
 This DOI always resolves to the latest version; each release also has its own DOI on Zenodo
