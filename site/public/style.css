@@ -188,10 +188,10 @@ img.zoomable:focus-visible { outline: 2px solid var(--accent); outline-offset: 3
 
 /* Download. */
 .download-section { padding-bottom: 24px; }
-.platforms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-@media (max-width: 1100px) { .platforms { grid-template-columns: 1fr 1fr; } }
+.platforms { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .platform { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .platform .btn { margin: 4px 0 6px; }
+.platform .btn-pair { display: flex; flex-wrap: wrap; gap: 0 10px; }
 .platform .sub { color: var(--muted); margin: 0 0 4px; font-size: 0.93rem; }
 .platform a:not(.btn) { font-size: 0.94rem; }
 .platform.yours { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }

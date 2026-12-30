@@ -39,6 +39,23 @@ const digitize = async file => { const old = document.querySelector('canvas'); i
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })) }
   await zz(300); if (btn('Send to workspace').disabled) throw new Error(card(/Trace curve/)); await click('Send to workspace'); await zz(1500);
   const t = document.querySelector('.js-plotly-plot').data.at(-1); let m = 0; t.y.forEach((v, i) => { if (v > t.y[m]) m = i }); return `${t.x.length} points, band at ${t.x[m].toFixed(1)}, height ${t.y[m].toFixed(0)}` };
+// two stacked black curves in a frame, without numbers on the y axis, as an uncompressed grey TIFF; one click follows the lower one
+const stacked = async () => { const W = 1200, H = 800, g = new Uint8Array(W * H).fill(255), box = (a, b, c, d) => { for (let y = b; y <= d; y++) g.fill(0, y * W + a, y * W + c + 1) };
+  box(100, 50, 1100, 52); box(100, 700, 1100, 702); box(100, 50, 102, 700); box(1098, 50, 1100, 700); box(100, 700, 102, 715); box(1098, 700, 1100, 715); box(496, 180, 500, 235); box(504, 180, 508, 235);
+  const low = x => 650 - 400 / (1 + ((x - 502) / 8) ** 2) - 3 * Math.sin(x * 7), up = x => 160 - 60 / (1 + ((x - 800) / 10) ** 2);
+  for (const f of [low, up]) for (let x = 105; x < 1096; x++) { const a = f(x), b = f(x + 1); box(x, Math.round(Math.min(a, b)), x + 1, Math.round(Math.max(a, b)) + 1) }
+  const t = [[256, W], [257, H], [258, 8], [259, 1], [262, 1], [273, 122], [277, 1], [278, H], [279, W * H]], h = new DataView(new ArrayBuffer(122)); h.setUint16(0, 0x4949); h.setUint16(2, 42, true); h.setUint32(4, 8, true); h.setUint16(8, t.length, true);
+  t.forEach(([k, v], i) => { h.setUint16(10 + 12 * i, k, true); h.setUint16(12 + 12 * i, 4, true); h.setUint32(14 + 12 * i, 1, true); h.setUint32(18 + 12 * i, v, true) });
+  await click('Digitizer'); const d = new DataTransfer(), f = document.querySelector('input[type=file][accept*=tif]'); d.items.add(new File([h, g], 'stacked.tif')); f.files = d.files; f.dispatchEvent(new Event('change', { bubbles: true }));
+  const c = await until(() => { const c = document.querySelector('canvas'); return c && c.width === W && c.height === H && c }); await zz(300); const no = () => [...document.querySelectorAll('label')].find(l => /No numbers/.test(l.textContent)).querySelector('input'); if (!no().checked) no().click(); await zz(300);
+  const at = async (x, y) => { const b = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: b.left + x / W * b.width, clientY: b.top + y / H * b.height })); await zz(300) };
+  await at(104, 710); await at(1096, 710); for (const [n, v] of [['Xmin', 200], ['Xmax', 1200]]) { const e = document.querySelector(`[aria-label="${n} value"]`); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })) }
+  await at(800, 652); await click('Send to workspace'); await zz(1500); const q = document.querySelector('.js-plotly-plot').data.at(-1); let m = 0; q.y.forEach((v, i) => { if (v > q.y[m]) m = i }); const near = q.y.filter((v, i) => Math.abs(q.x[i] - 900) < 20);
+  return `${q.x.length > 970 ? 'whole curve' : q.x.length + ' points'}, height ${q.y[m].toFixed(2)}, ${Math.max(...near) < 0.03 ? 'flat' : 'not flat'} beside it, band ${Math.abs(q.x[m] - 601.8) < 2 ? 'in place' : 'at ' + q.x[m].toFixed(1)}` };
+// a newer version is announced and its download fails: the window says so and nothing else opens
+const update = async () => { const real = window.fetch; window.fetch = (u, o) => String(u).includes('api.github.com') ? Promise.resolve(new Response('{"tag_name":"v9.9.9"}')) : real(u, o);
+  try { (await until(() => btn('Up to date') || btn('Offline: retry') || btn('Check for updates') || btn('Update'))).click(); const w = await until(() => document.querySelector('[role=dialog][aria-label="Update available"]')); const t = w.innerText.split('\n')[0];
+    await click('Download and install'); const e = await until(() => w.querySelector('[role=alert]')); const r = `${t}: ${e.innerText}`; await click('Later'); return r + (document.querySelector('[role=dialog]') ? ' still open' : '') } finally { window.fetch = real } };
 // exports the figure as PDF and returns the text written into it; the file is caught as it is made, so no Save dialog opens
 const pdfText = async () => { const Real = Blob; const file = new Promise(done => { window.Blob = class extends Real {
     constructor(p, o) { super(p, o); if (o?.type === 'application/pdf') { window.Blob = Real; done(super.arrayBuffer()); this.arrayBuffer = () => new Promise(() => {}) } } } });
@@ -143,6 +160,8 @@ try:
         ('classes', 'await click("Classify pixels"); await until(() => /classes added/.test(document.body.innerText)); return document.body.innerText.match(/.*classes added.*/)[0]', 'classes added'),
         ('png', 'return digitize("hematite_raman_figure.png")', 'band at 29'),  # hematite 292 cm-1
         ('pdf', 'return digitize("hematite_raman_figure.pdf")', 'band at 29'),
+        ('stacked tiff', 'return stacked()', 'whole curve, height 1.00, flat beside it, band in place'),
+        *([('update', 'return update()', 'Wavenum 9.9.9 is available: Could not download the update. Check your internet connection and try again.')] if WIN else []),
         ('pdf labels', 'await click("XRD"); await click("Preprocess"); return pdfText()', '2|q| '),  # 2 theta: q in the Symbol font
         ('painted', 'return String(await Promise.race([new Promise(r => requestAnimationFrame(() => r(true))), zz(3000).then(() => false)]))', ''),  # is the window drawn at all? (screenshots)
     ):

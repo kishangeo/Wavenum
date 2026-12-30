@@ -29,7 +29,8 @@ bundled reference libraries.
 - Drag-and-drop loading of text tables (`.txt .csv .xy .dat …`, delimiter and header detection, column picker),
   Excel, JCAMP-DX, Thermo SPC, Nicolet SPA, Bruker OPUS, Agilent ASP, PANalytical XRDML, Rigaku RAS,
   Bruker UXD, Renishaw WDF and CIF (loaded as a computed powder pattern). See [File formats](#file-formats).
-- Plot digitizer: extract a spectrum from a PNG/JPG or a PDF page with four-point axis calibration.
+- Plot digitizer: click a curve in a PNG, JPG, TIFF or PDF page and it is followed into a spectrum, past
+  peak labels, grid lines and stacked neighbours; figures without numbers on the y axis work too.
 - Example files for learning: **Open an example file…** in the sidebar loads Raman, FTIR, XRD and reflectance examples
   in each common format (CSV, RRUFF text, Excel, JCAMP-DX, `.xy`, XRDML, CIF) plus figures for the digitizer
   (`samples/examples`).
@@ -127,6 +128,8 @@ with downloads, is [wavenum.vercel.app](https://wavenum.vercel.app/).
 
 On Windows, the simplest way is the desktop app from the
 [Microsoft Store](https://apps.microsoft.com/detail/9MW3K9068R9X): it needs no Python or Node.js and works offline.
+Without the Store, take the installer for [x64](https://github.com/kishangeo/Wavenum/releases/latest/download/Wavenum-windows-x64-setup.exe)
+or [ARM](https://github.com/kishangeo/Wavenum/releases/latest/download/Wavenum-windows-arm64-setup.exe) PCs. The app looks for updates and installs them itself.
 Its source code (a Rust core and a Tauri shell around the same interface) is in this repository too; building it is
 described in [DESKTOP.md](DESKTOP.md).
 To run the web version from source instead:

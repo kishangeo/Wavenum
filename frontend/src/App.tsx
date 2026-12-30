@@ -1,5 +1,6 @@
 // Wavenum shell: header + three-panel studio. Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Analytics } from '@vercel/analytics/react'
 import { MoonIcon, SunIcon, XIcon } from './icons'
 import DigitizerPanel, { DigitizerCanvas } from './Digitizer'
@@ -194,44 +195,76 @@ export default function App() {
   )
 }
 
-/** In-app user manual (public/manual.html). Save as PDF uses the print dialog of the browser / webview. */
 const newer = (a: string, b: string) => {
   const x = a.split('.').map(Number), y = b.split('.').map(Number)
   for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0)
   return false
 }
 
-// Desktop app: checks GitHub for a newer release at launch and on click. The update button downloads the installer
-// and starts it (Microsoft Store copies open the Store, which updates them).
+// Desktop app: looks for a newer version at launch and on click (copies from the Microsoft Store ask the Store, others
+// GitHub), and installs it without leaving Wavenum. "Later" keeps the window away at launch until the next version.
+const invoke = <T,>(cmd: string, args?: Record<string, unknown>) => import('@tauri-apps/api/core').then(m => m.invoke<T>(cmd, args))
+const LATER = 'wavenum-update-later'
+const PAGE = /Windows/.test(navigator.userAgent) ? '' : 'Open the download page'  // the installer is for Windows
 function UpdateCheck() {
-  const [state, setState] = useState<'idle' | 'checking' | 'latest' | 'error' | string>('idle')
-  const check = () => {
+  const [state, setState] = useState<'idle' | 'checking' | 'latest' | 'error'>('idle')
+  const [v, setV] = useState<string | null>(null)  // the newer version; '' when the Store does not say which
+  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [why, setWhy] = useState('')
+  const check = async (asked: boolean) => {
     setState('checking')
-    fetch('https://api.github.com/repos/kishangeo/Wavenum/releases/latest')
-      .then(r => r.ok ? r.json() : Promise.reject())
-      .then(j => { const v = String(j.tag_name).replace(/^v/, ''); setState(newer(v, __APP_VERSION__) ? v : 'latest') })
-      .catch(() => setState('error'))
+    try {
+      const store = await invoke<boolean | null>('store_update')
+      let found: string | null = store ? '' : null
+      if (store === null) {
+        const r = await fetch('https://api.github.com/repos/kishangeo/Wavenum/releases/latest')
+        if (!r.ok) throw new Error()
+        const tag = String((await r.json()).tag_name).replace(/^v/, '')
+        if (newer(tag, __APP_VERSION__)) found = tag
+      }
+      setV(found); setState('latest')
+      let later: string | null = null
+      try { later = localStorage.getItem(LATER) } catch { /* storage blocked */ }
+      if (found !== null && (asked || later !== (found || `after ${__APP_VERSION__}`))) setOpen(true)
+    } catch { setState('error') }
   }
-  useEffect(check, [])
-  const install = (v: string) => {
-    setState('downloading')
-    import('@tauri-apps/api/core').then(({ invoke }) => invoke<string>('install_update', { version: v }))
-      .then(() => setState(v))
-      .catch(e => { setState(v); useStore.getState().fail(e) })
+  useEffect(() => { check(false) }, [])
+  const later = () => { try { localStorage.setItem(LATER, v || `after ${__APP_VERSION__}`) } catch { /* storage blocked */ } setOpen(false) }
+  const install = () => {
+    setBusy(true); setWhy('')
+    // the open spectra are saved a second after the last change (store.ts): let that finish, Wavenum closes at the end
+    new Promise(r => setTimeout(r, 1200)).then(() => invoke('install_update', { version: v || '' }))
+      .then(() => setOpen(false), e => setWhy(String(e))).finally(() => setBusy(false))
   }
-  if (state === 'downloading') return <button className="btn btn-primary" disabled aria-live="polite">Downloading update…</button>
-  if (/^\d/.test(state)) return (
-    <button className="btn btn-primary" onClick={() => install(state)}
-      title={`Wavenum ${state} is available. Downloads and installs it; Wavenum restarts when the installer finishes.`}>Update to v{state}</button>
-  )
-  return (
-    <button className="btn btn-plain" onClick={check} disabled={state === 'checking'} aria-live="polite"
-      title="Check whether a newer version of Wavenum is available">
-      {state === 'checking' ? 'Checking…' : state === 'latest' ? 'Up to date' : state === 'error' ? 'Offline: retry' : 'Check for updates'}
-    </button>
-  )
+  useEffect(() => {
+    if (!open || busy) return
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    addEventListener('keydown', k)
+    return () => removeEventListener('keydown', k)
+  }, [open, busy])
+  return (<>
+    {v !== null
+      ? <button className="btn btn-primary" onClick={() => setOpen(true)}>{busy ? 'Downloading update…' : v ? `Update to v${v}` : 'Update available'}</button>
+      : <button className="btn btn-plain" onClick={() => check(true)} disabled={state === 'checking'} aria-live="polite"
+          title="Check whether a newer version of Wavenum is available">
+          {state === 'checking' ? 'Checking…' : state === 'latest' ? 'Up to date' : state === 'error' ? 'Offline: retry' : 'Check for updates'}
+        </button>}
+    {open && createPortal(
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm" onClick={() => !busy && setOpen(false)}>
+        <div role="dialog" aria-modal="true" aria-label="Update available" className="w-full max-w-md space-y-3 rounded-2xl bg-white p-5 text-sm shadow-2xl dark:bg-slate-900" onClick={e => e.stopPropagation()}>
+          <p className="text-base font-semibold">{v ? `Wavenum ${v} is available` : 'A new version of Wavenum is available'}</p>
+          <p>You have version {__APP_VERSION__}.{!PAGE && ' Wavenum closes to install the update and opens again when it is done. Your open spectra are kept: choose Restore then.'}</p>
+          {why && <p role="alert" className="text-rose-600 dark:text-rose-400">{why}</p>}
+          <div className="flex flex-wrap gap-2" aria-live="polite">
+            <button autoFocus className="btn btn-primary" disabled={busy} onClick={install}>{busy ? 'Downloading…' : PAGE || 'Download and install'}</button>
+            <a className="btn" href="https://github.com/kishangeo/Wavenum/releases/latest" target="_blank" rel="noopener noreferrer">What’s new</a>
+            <button className="btn" disabled={busy} onClick={later}>Later</button>
+          </div>
+        </div>
+      </div>, document.body)}
+  </>)
 }
 
+/** In-app user manual (public/manual.html). Save as PDF uses the print dialog of the browser / webview. */
 function Help({ version, onClose }: { version: string; onClose: () => void }) {
   const src = `${import.meta.env.BASE_URL}manual.html?v=${encodeURIComponent(version)}`
   let frame: HTMLIFrameElement | null = null

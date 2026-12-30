@@ -8,6 +8,9 @@ use tauri::ipc::{InvokeBody, Request};
 use tauri::{Manager, State};
 use wavenum_core::{analysis, formats, library::Store, matching, peaks, processing};
 
+#[cfg(windows)]
+mod ms_store;
+
 struct AppState {
     store: Store,
     user_dir: PathBuf,
@@ -70,25 +73,38 @@ async fn save_file(app: tauri::AppHandle, request: Request<'_>) -> Out<String> {
     Ok(dest.display().to_string())
 }
 
-/// Update button: Microsoft Store copies (installed under WindowsApps) are updated by the Store, so its page
-/// opens. Otherwise the release's installer is downloaded to the temp folder and started, and Wavenum closes
-/// so that the installer can replace it; the installer offers to start the new version at the end.
+/// Whether the Microsoft Store has an update ready for this copy; null for copies that did not come from the Store.
 #[tauri::command]
-async fn install_update(app: tauri::AppHandle, version: String) -> Out<String> {
+async fn store_update() -> Out<Option<bool>> {
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(|| match ms_store::copy() {
+        true => ms_store::available().map(Some).map_err(|e| e.message()),
+        false => Ok(None),
+    }).await.map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    Ok(None)
+}
+
+const SETUP: &str = if cfg!(target_arch = "aarch64") { "Wavenum-windows-arm64-setup.exe" } else { "Wavenum-windows-x64-setup.exe" };
+
+/// Downloads and installs an update without leaving the app. A copy from the Microsoft Store is updated through the
+/// Store's own service. Otherwise the release's installer is downloaded to the temp folder and started with only a
+/// progress bar; Wavenum closes so that it can be replaced, and the installer opens the new version.
+#[tauri::command]
+async fn install_update(window: tauri::WebviewWindow, version: String) -> Out<()> {
+    #[cfg(windows)]
+    if ms_store::copy() {
+        let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+        return tauri::async_runtime::spawn_blocking(move || ms_store::install(hwnd, |f| { let _ = window.run_on_main_thread(f); })).await.map_err(|e| e.to_string())?;
+    }
     if version.is_empty() || !version.chars().all(|c| c.is_ascii_digit() || c == '.') {
         return Err("Unexpected version number".into());
     }
     if !cfg!(windows) {
         // the installer is for Windows only; elsewhere the release page has the packages
-        open_url(format!("https://github.com/kishangeo/Wavenum/releases/tag/v{version}")).await?;
-        return Ok("page".into());
+        return open_url(format!("https://github.com/kishangeo/Wavenum/releases/tag/v{version}")).await;
     }
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    if exe.to_string_lossy().to_lowercase().contains("\\windowsapps\\") {
-        open_url("https://apps.microsoft.com/detail/9MW3K9068R9X?mode=direct".into()).await?;
-        return Ok("store".into());
-    }
-    let url = format!("https://github.com/kishangeo/Wavenum/releases/download/v{version}/Wavenum-windows-x64-setup.exe");
+    let url = format!("https://github.com/kishangeo/Wavenum/releases/download/v{version}/{SETUP}");
     let dir = std::env::temp_dir().join("wavenum-update");
     let dest = dir.join(format!("Wavenum-{version}-setup.exe"));
     let path = dest.clone();
@@ -107,9 +123,10 @@ async fn install_update(app: tauri::AppHandle, version: String) -> Out<String> {
         }
         std::fs::rename(&part, &dest).map_err(|e| e.to_string())
     }).await.map_err(|e| e.to_string())??;
-    std::process::Command::new(&path).spawn().map_err(|e| format!("Could not start the installer: {e}"))?;
-    app.exit(0);
-    Ok("installing".into())
+    // /P: progress bar only, /R: open Wavenum when done, /UPDATE: keep settings and shortcuts
+    std::process::Command::new(&path).args(["/P", "/R", "/UPDATE"]).spawn().map_err(|e| format!("Could not start the installer: {e}"))?;
+    window.app_handle().exit(0);
+    Ok(())
 }
 
 /// External links (website, release notes, manual) open in the system browser; only http(s) is allowed.
@@ -381,6 +398,7 @@ async fn pca(req: PcaReq) -> Out<analysis::PcaOut> {
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
+            let _ = std::fs::remove_dir_all(std::env::temp_dir().join("wavenum-update")); // the installer of the last update
             // libraries: those bundled with the installer, then the user's own folder (imports land there)
             let bundled = app.path().resource_dir()?.join("library");
             let user = app.path().app_data_dir()?.join("library");
@@ -402,7 +420,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             parse, process, peaks_find, peaks_fit, peaks_mc, libraries, stats, libraries_search, libraries_entry,
-            libraries_import, libraries_folder, libraries_build, libraries_build_status, match_spectrum, pca, examples, example_file, config, map_wdf, save_file, open_url, install_update
+            libraries_import, libraries_folder, libraries_build, libraries_build_status, match_spectrum, pca, examples, example_file, config, map_wdf, save_file, open_url, store_update, install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running Wavenum");

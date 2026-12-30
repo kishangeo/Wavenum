@@ -74,11 +74,11 @@
           <a class="btn btn-primary" href="/app/">Open the web app</a>
           <a class="btn btn-ghost store-btn" href="https://apps.microsoft.com/detail/9MW3K9068R9X?mode=direct"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#f25022" d="M2 2h9.5v9.5H2z"/><path fill="#7fba00" d="M12.5 2H22v9.5h-9.5z"/><path fill="#00a4ef" d="M2 12.5h9.5V22H2z"/><path fill="#ffb900" d="M12.5 12.5H22V22h-9.5z"/></svg>Get it from Microsoft Store</a>
         </div>
-        <p class="small hero-links">Nothing to install for the web app. For Windows without the Store: <a href="#download">download the installer</a>.</p>
+        <p class="small hero-links">Nothing to install for the web app. For Windows without the Store: <a href="#download">installers for x64 and ARM</a>.</p>
         <!-- VERSION:start (written by build.mjs from CHANGELOG.md) -->
         <p class="version-line">Version 0.17.0, 29 December 2026. <a href="#releases">What's new</a></p>
         <!-- VERSION:end -->
-        <p class="small">Made by <a href="https://kishangeo.github.io/">Kishan Tiwari</a>, a PhD researcher at IIT Kharagpur working on meteorites, who identifies the minerals of shocked meteorites with it. Questions go straight to <a href="mailto:kishantiwari@iitkgp.ac.in">the author</a>.</p>
+        <p class="small">Made by <a href="https://kishangeo.github.io/">Kishan Tiwari</a>, a researcher at IIT Kharagpur working on meteorites, who identifies the minerals of shocked meteorites with it. Questions go straight to <a href="mailto:kishantiwari@iitkgp.ac.in">the author</a>.</p>
       </div>
       <figure class="hero-shot">
         <img src="/assets/shots/mineral-id.webp" width="2000" height="1194" fetchpriority="high" alt="Wavenum identifying a quartz Raman spectrum: processing pipeline on the left, mirror plot of the sample against the RRUFF quartz reference in the middle, ranked matches with Quartz at 95.2 % on the right">
@@ -141,7 +141,7 @@
         <div class="spot-text">
           <p class="kicker">Tools → Digitizer</p>
           <h3>A spectrum out of a figure in a paper</h3>
-          <p>Only have the published figure? Load the PNG, JPG or PDF page, click four axis values and the curve's colour, and Wavenum traces it into a spectrum you can process and search like any other.</p>
+          <p>Only have the published figure? Load the PNG, JPG, TIFF or PDF page, click the axis values and the curve, and Wavenum follows it, past labels and stacked neighbours, into a spectrum you can process and search like any other.</p>
           <p class="kicker">FTIR → Water content</p>
           <p>Beer–Lambert water contents from the integrated O–H absorbance (after SpecDB, Gies et al. 2024), with the absorption coefficients of Libowitzky &amp; Rossman (1997), Bell et al. (1995, 2003), Withers et al. (2012), Johnson &amp; Rossman (2003) or your own.</p>
         </div>
@@ -289,13 +289,20 @@
           <h3>Microsoft Store</h3>
           <p class="sub">Windows 10 and 11. Installs with every library and keeps itself up to date.</p>
           <a class="btn btn-primary store-btn" href="https://apps.microsoft.com/detail/9MW3K9068R9X?mode=direct"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#f25022" d="M2 2h9.5v9.5H2z"/><path fill="#7fba00" d="M12.5 2H22v9.5h-9.5z"/><path fill="#00a4ef" d="M2 12.5h9.5V22H2z"/><path fill="#ffb900" d="M12.5 12.5H22V22h-9.5z"/></svg>Get it from Microsoft Store</a>
-          <span class="small">Recommended for Windows.</span>
+          <a href="https://get.microsoft.com/installer/download/9MW3K9068R9X">Or its small installer (.exe, signed by Microsoft)</a>
+          <span class="small">Recommended for Windows, x64 and ARM.</span>
         </div>
         <div class="platform">
           <h3>Windows installer</h3>
-          <p class="sub">For PCs without the Store. Installs for your user, no administrator rights.</p>
-          <a class="btn btn-ghost" href="https://github.com/kishangeo/Wavenum/releases/latest/download/Wavenum-windows-x64-setup.exe">Download .exe (x64)</a>
+          <p class="sub">For PCs without the Store. Installs for your user, no administrator rights, and updates itself from inside the app.</p>
+          <div class="btn-pair">
+            <a class="btn btn-ghost" href="https://github.com/kishangeo/Wavenum/releases/latest/download/Wavenum-windows-x64-setup.exe">Download for x64</a>
+            <a class="btn btn-ghost" href="https://github.com/kishangeo/Wavenum/releases/latest/download/Wavenum-windows-arm64-setup.exe">Download for ARM</a>
+          </div>
+          <span class="small">x64 is right for most PCs (Intel, AMD); ARM is for Snapdragon PCs.</span>
           <span class="small">Not code-signed yet: if SmartScreen stops it, choose More info → Run anyway.</span>
+          <a href="https://github.com/kishangeo/Wavenum/releases/latest/download/Wavenum-windows.msixbundle">MSIX package (x64 and ARM)</a>
+          <span class="small">For IT departments: unsigned, so Windows installs it only after you sign it with your own certificate. The Store has the same package signed by Microsoft.</span>
         </div>
         <div class="platform">
           <h3>From source</h3>

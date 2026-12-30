@@ -5073,6 +5073,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "wavenum-core",
+ "windows",
 ]
 
 [[package]]

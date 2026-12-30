@@ -403,12 +403,17 @@ apply to whichever layer is shown.</p>
 </ul>
 
 <h2 id="dig">15. Digitizer</h2>
-<p>Recover a spectrum from a published figure (PNG, JPG or a PDF page):</p>
+<p>Recover a spectrum from a published figure (PNG, JPG, TIFF or a PDF page):</p>
 <ol>
   <li>Load the image or PDF page in the Digitizer tab.</li>
-  <li>Click the four calibration points in order (two on the x axis, two on the y axis) and type their values.</li>
-  <li>Click the curve to pick its colour and adjust the colour tolerance: for every pixel column between the x calibration points
-  Wavenum takes the mean position of pixels close to that colour.</li>
+  <li>Click the calibration points in order (two on the x axis, two on the y axis) and type their values. A click moves to the middle of the
+  tick or axis line next to it. For a figure without numbers on the y axis (a.u.), tick <span class="ui">No numbers on the y axis</span>: two points
+  on the x axis are enough, and the curve is scaled from 0 to 1.</li>
+  <li>Click the curve, away from its labels. Wavenum takes the colour and follows the line from there in both directions; it leaves out the frame,
+  grid lines, peak labels and other curves of the same colour.</li>
+  <li>Where the trace leaves the curve, for example where a label joins two stacked curves, click the curve there: the trace then passes through
+  every click. <span class="ui">Undo last click</span> takes the last one back, <span class="ui">Another curve</span> starts the next curve of the same figure.
+  The colour tolerance is set by itself; lower it when a neighbour of a similar colour is taken along, raise it when a pale line has gaps.</li>
   <li>Check the trace, then <span class="ui">Send to workspace</span>: it is added as the technique selected in the header, which the button names. <span class="ui">Reset points</span> starts again.</li>
 </ol>
 <p>The digitizer assumes linear axes. Accuracy depends on the image resolution; check positions against the original values.</p>
@@ -441,7 +446,7 @@ apply to whichever layer is shown.</p>
   <tr><td>Renishaw WiRE</td><td><code>.wdf</code> (single spectra, maps, line and depth scans)</td></tr>
   <tr><td>specDB (MATLAB)</td><td><code>.mat</code> (v7.3 FTIR database)</td></tr>
   <tr><td>Crystal structure</td><td><code>.cif</code> (computed powder pattern)</td></tr>
-  <tr><td>Figures for the digitizer</td><td><code>.png .jpg .pdf</code></td></tr>
+  <tr><td>Figures for the digitizer</td><td><code>.png .jpg .tif .pdf</code></td></tr>
 </table>
 <p>Not supported: Horiba, WITec and older Bruker <code>.raw</code> files. Export those to text or JCAMP-DX.</p>
 
@@ -454,6 +459,10 @@ apply to whichever layer is shown.</p>
   <tr><td>CIF files</td><td>Yes</td><td>Yes (with the optional XRD packages)</td><td>No</td></tr>
 </table>
 <p>Use your own computer for unpublished data. To run the web app locally see the README on GitHub.</p>
+<p><b>Updates.</b> The Windows app looks for a newer version when it starts, and when you click <span class="ui">Check for updates</span> in the header.
+<span class="ui">Download and install</span> does the rest inside the app: Wavenum closes, is replaced and opens again, and the open spectra can be restored.
+Copies from the Microsoft Store get the update from the Store, a few days after the release on GitHub at times; the Store may also install it by itself.
+<span class="ui">Later</span> keeps the window away until the next version; the button in the header stays.</p>
 
 <h2 id="trouble">19. Troubleshooting</h2>
 <table>
