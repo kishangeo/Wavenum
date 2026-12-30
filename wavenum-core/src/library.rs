@@ -43,6 +43,9 @@ pub struct Entry {
     /// Pressure or temperature of a structure that does not show the mineral at ordinary conditions.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub cond: String,
+    /// XRD: reference intensity ratio to corundum (I/Ic), for amounts in a mixture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rir: Option<f64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -355,7 +358,7 @@ impl Store {
             let Some((row, lo, hi)) = to_grid(&it.x, &it.y, technique) else { continue };
             let peaks = top_peaks(&row, technique, 15);
             rows.extend(&row);
-            entries.push(Entry { name: it.name, formula: it.formula, system: it.system, info: it.info, lo: Some(lo), hi: Some(hi), peaks, cond: String::new() });
+            entries.push(Entry { name: it.name, formula: it.formula, system: it.system, info: it.info, lo: Some(lo), hi: Some(hi), peaks, cond: String::new(), rir: None });
         }
         if entries.is_empty() {
             return Ok(0);

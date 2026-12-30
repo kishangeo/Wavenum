@@ -166,6 +166,10 @@ fn library_matching() {
             assert_eq!(m.likely, wm["likely"].as_bool().unwrap(), "{name}: mixture flag");
             let want_names: Vec<&str> = wm["names"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
             assert_eq!(names, want_names, "{name}: mixture phases");
+            for (c, w) in m.components.iter().zip(wm["weights"].as_array().unwrap()) {
+                assert_eq!(c.weight.is_some(), w.is_number(), "{name}: weight of {}", c.name);
+                assert!((c.weight.unwrap_or(0.0) - w.as_f64().unwrap_or(0.0)).abs() < 0.002, "{name}: weight of {} {:?} {w}", c.name, c.weight);
+            }
             assert_eq!(m.x.len(), wm["n"].as_u64().unwrap() as usize, "{name}: axis of the fit");
             for (k, c) in m.components.iter().enumerate() {
                 let area = wm["areas"][k].as_f64().unwrap();

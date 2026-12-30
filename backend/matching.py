@@ -9,6 +9,7 @@ import numpy as np
 from pybaselines import Baseline
 from scipy.ndimage import uniform_filter1d
 from scipy.signal import find_peaks, peak_widths
+from scipy.sparse import csr_matrix
 
 import library as L
 from processing import background, despike
@@ -343,10 +344,11 @@ def _xrd_mixture(x, y, lib_ids, tol, wavelength, elements=None):
         meta, _ = L.load(lid)
         if meta['kind'] != 'peaks' or meta['technique'] != 'xrd':
             continue
-        for j, (e, use) in enumerate(zip(meta['entries'], _allowed(meta, elements))):
-            rp = _reflections(e, wavelength, g[0], g[-1]) if use else ()
-            if len(rp):
-                th.append(rp[:, 0]); amp.append(np.sqrt(rp[:, 1])); own.append(np.full(len(rp), len(ent))); ent.append((e['name'], lid, j))
+        ks, R, I = _lines_within(lid, meta, elements, wavelength, g[0], g[-1])
+        row, at = np.nonzero(~np.isnan(R))
+        have, row = np.unique(row, return_inverse=True)  # those with a line in the range
+        th.append(R[have[row], at]); amp.append(np.sqrt(I[have[row], at])); own.append(row + len(ent))
+        ent += [(meta['entries'][j]['name'], lid, int(j)) for j in ks[have]]
     if not ent:
         return None
     th, amp, own = map(np.concatenate, (th, amp, own))
@@ -362,15 +364,13 @@ def _xrd_mixture(x, y, lib_ids, tol, wavelength, elements=None):
     kern2 = _gauss(np.arange(-round(1.5 * w2 / XRD_STEP), round(1.5 * w2 / XRD_STEP) + 1) * XRD_STEP, w2)
     if len(kern2) > len(g):
         return None
-    at = np.round((th - g[0]) / XRD_STEP).astype(int)
+    drawn = csr_matrix((amp, (own, np.round((th - g[0]) / XRD_STEP).astype(int))), (len(ent), len(g)))
     sh = np.array([-1, 0, 1]) * round(tol / 4 / XRD_STEP)
 
     def search(Y):
-        out = []
-        for r in Y:
-            q = np.sqrt(r)
-            v = np.convolve(q, kern2, 'same')
-            S = np.stack([np.bincount(own, amp * v[np.clip(at + s, 0, len(g) - 1)], len(ent)) for s in sh])
+        out, Q = [], np.sqrt(Y)
+        V = np.array([np.convolve(q, kern2, 'same')[np.clip(np.arange(len(g)) + s, 0, len(g) - 1)] for q in Q for s in sh])
+        for q, S in zip(Q, (drawn @ V.T).T.reshape(len(Q), len(sh), -1)):
             by, S = S.argmax(0), S.max(0) / np.sqrt(norm) / (np.linalg.norm(q) * np.linalg.norm(kern2) or 1) + common
             seen, best = set(), []
             for n in np.argsort(-S, kind='stable')[:400]:
@@ -381,16 +381,20 @@ def _xrd_mixture(x, y, lib_ids, tol, wavelength, elements=None):
             out.append(best)
         return out
 
+    per = {}  # reference -> weight that gives a drawn pattern of height 1
+
     def row(t):
-        rp = _reflections(L.load(t[1])[0]['entries'][t[2]], wavelength, g[0], g[-1])
+        e = L.load(t[1])[0]['entries'][t[2]]
+        rp = _reflections(e, wavelength, g[0], g[-1])
         f = (rp[:, 1, None] * _gauss(g - rp[:, 0, None] - t[3], width)).sum(0)
+        per[t] = 1 / (f.max() or 1) / e['rir'] if e.get('rir') else np.nan  # matrix-flushing method (Chung 1974)
         return (f / (f.max() or 1)).astype(np.float32)
 
     # 0.05 is passed by 93-94 % of simulated 60:40 patterns, 42-47 % of 85:15 and 5-6 % of pure ones (two draws of 200 each)
-    return _drawn(_mixture(yq, lambda pool: np.array([extra[t[1:3]] for t in pool]), lambda a: a, search, row, second=0.05, take=(2, 1)), g, 1)
+    return _drawn(_mixture(yq, lambda pool: np.array([extra[t[1:3]] for t in pool]), lambda a: a, search, row, second=0.05, take=(2, 1), per=per), g, 1)
 
 
-def _mixture(yq, bonus, smooth, search, row, cost=lambda r: 0.0, second=0.06, take=(1, 0.6), h=1):
+def _mixture(yq, bonus, smooth, search, row, cost=lambda r: 0.0, second=0.06, take=(1, 0.6), h=1, per=None):
     """Phases of a mixture, up to MOST. Phases are added one at a time: candidates are the best phases of the
     sample and of what the best combinations so far leave unexplained, after `take` times their fit is taken out (twice for XRD,
     where grain orientation leaves parts of the strong peaks that would hide a weak phase). Every
@@ -458,8 +462,13 @@ def _mixture(yq, bonus, smooth, search, row, cost=lambda r: 0.0, second=0.06, ta
 
     def describe(v, c, w):
         o = np.argsort(-w, kind='stable')
-        return dict(score=100 * v, r2=float(1 - ((b - w @ B[list(c)]) ** 2).sum() / ss),
-                    components=[dict(name=pool[c[i]][0], fraction=float(w[i] / w.sum())) for i in o])
+        parts = [dict(name=pool[c[i]][0], fraction=float(w[i] / w.sum())) for i in o]
+        if per:
+            m = np.array([w[i] * per[pool[c[i]]] for i in o])
+            for part, q in zip(parts, m / m.sum()):
+                if np.isfinite(q):  # known only when it is for all of them
+                    part['weight'] = float(q)
+        return dict(score=100 * v, r2=float(1 - ((b - w @ B[list(c)]) ** 2).sum() / ss), components=parts)
 
     best, seen = [], set()
     for v, c, w in level:
@@ -508,20 +517,42 @@ def _line_rows(lid, entries):
     return _lines[lid][1:]
 
 
+def _lines_within(lid, meta, elements, wavelength, lo, hi):
+    """The references that may be searched, as rows of their library, with their lines from lo to hi for the wavelength of the sample."""
+    ks = np.flatnonzero(_allowed(meta, elements))
+    R, I = (v[ks] for v in _line_rows(lid, meta['entries']))
+    with np.errstate(invalid='ignore'):
+        if abs(wavelength - CU_KA) > 1e-4:  # re-map 2-theta via d-spacing
+            R = 2 * np.degrees(np.arcsin(np.sin(np.radians(R / 2)) * wavelength / CU_KA))
+        R = np.where((R >= lo) & (R <= hi), R, np.nan)
+    return ks, R, np.where(np.isnan(R), 0, I)
+
+
 def _first_scores(sp, R, I, tol):
     """peak_score of many references at once (rows of positions R, NaN where unused, and intensities I), at its best
     with the lines in place or moved by 0.6 of the tolerance either way: the first choice allows for a zero-point error."""
-    out = np.zeros(len(R))
-    for c in range(0, len(R) if len(sp) else 0, 1000):
-        d, i = R[c:c + 1000, None, :] - sp[None, :, 0, None], I[c:c + 1000]
+    if not len(sp):
+        return np.zeros(len(R))
+    s, best = sp[np.argsort(sp[:, 0], kind='stable')], np.full(len(R), -np.inf)
+    own, at = np.nonzero(~np.isnan(R))
+    p, h = R[own, at], I[own, at]
+    with np.errstate(divide='ignore', invalid='ignore'):
         for z in (0, -0.6 * tol, 0.6 * tol):
-            with np.errstate(divide='ignore', invalid='ignore'):
-                hit = np.abs(d + z) <= tol
-                a = (i * hit.any(1)).sum(1) / i.sum(1)
-                b = hit.any(2) @ sp[:, 1] / sp[:, 1].sum()
-                p = np.nan_to_num(2 * a * b / (a + b)) - abs(z) * ZERO_COST / 100
-            out[c:c + 1000] = p if z == 0 else np.maximum(out[c:c + 1000], p)
-    return out
+            i, j = _spans(np.searchsorted(s[:, 0], p + z - tol - 1e-6), np.searchsorted(s[:, 0], p + z + tol + 1e-6))  # only the pairs close by
+            hit = np.abs(p[i] - s[j, 0] + z) <= tol
+            line, peak = np.zeros(len(p), bool), np.zeros((len(R), len(s)), bool)
+            line[i[hit]] = peak[own[i[hit]], j[hit]] = True
+            a = np.bincount(own, h * line, len(R)) / np.bincount(own, h, len(R))
+            b = peak @ s[:, 1] / s[:, 1].sum()
+            best = np.maximum(best, np.nan_to_num(2 * a * b / (a + b)) - abs(z) * ZERO_COST / 100)
+    return best
+
+
+def _spans(a, b):
+    """Every whole number from a[i] up to b[i], for all i in one go: (i, number)."""
+    m = np.maximum(b - a, 0)
+    i = np.repeat(np.arange(len(m)), m)
+    return i, np.arange(len(i)) + np.repeat(a - np.cumsum(m) + m, m)
 
 
 def _narrow(wavelength):
@@ -531,16 +562,8 @@ def _narrow(wavelength):
 
 def _drawn_lines(x, rp, z, k=1.0):
     """Sum of reflections moved by z; each line only where it is above 1e-21 of its height."""
-    y = np.zeros(len(x))
-    for p, h in rp:
-        a, b = np.searchsorted(x, (p + z - 0.8 * k, p + z + 0.8 * k))
-        y[a:b] += h * np.exp(-0.5 * ((x[a:b] - p - z) / (0.08 * k)) ** 2)
-    return y
-
-
-def _profile(x, rp, z, k=1.0):
-    y = _drawn_lines(x, rp, z, k)
-    return y / (y.max(initial=0) or 1.0)
+    i, j = _spans(*(np.searchsorted(x, rp[:, 0] + z + d * k) for d in (-0.8, 0.8)))
+    return np.bincount(j, rp[i, 1] * np.exp(-0.5 * ((x[j] - rp[i, 0] - z) / (0.08 * k)) ** 2), len(x))
 
 
 def _zero(sp, rp, tol, k=1.0):
@@ -572,20 +595,14 @@ def _match_xrd(x, y, lib_ids, tol, w, peaks, wavelength, elements=None):
         meta, _ = L.load(lid)
         if meta['kind'] != 'peaks' or meta['technique'] != 'xrd':
             continue
-        ks = np.flatnonzero(_allowed(meta, elements))
-        R, I = (v[ks] for v in _line_rows(lid, meta['entries']))
-        with np.errstate(invalid='ignore'):
-            if abs(wavelength - CU_KA) > 1e-4:  # re-map 2-theta via d-spacing
-                R = 2 * np.degrees(np.arcsin(np.sin(np.radians(R / 2)) * wavelength / CU_KA))
-            R = np.where((R >= x[0]) & (R <= x[-1]), R, np.nan)
-        I = np.where(np.isnan(R), 0, I)
+        ks, R, I = _lines_within(lid, meta, elements, wavelength, x[0], x[-1])
         out += [(p, meta['entries'][k], meta['title']) for p, k in zip(_first_scores(sp, R, I, tol), ks)]
     out.sort(key=lambda t: -t[0])
     res = []
     yc, base = yn - yn.mean(), np.median(yn)
     # square roots, as for Raman and FTIR: weak lines count too; the background and twice its scatter are taken off first
     yq = np.sqrt(np.clip(yn - base - 2 * 1.4826 * np.median(np.abs(yn - base)), 0, None))
-    yl = np.linalg.norm(yq)
+    yl, ylen, seen = np.linalg.norm(yq), np.linalg.norm(yc), yq > 0
     k = _narrow(wavelength)
     for _, e, title in out[:PREFILTER]:
         rp = _reflections(e, wavelength, x[0], x[-1])
@@ -593,22 +610,22 @@ def _match_xrd(x, y, lib_ids, tol, w, peaks, wavelength, elements=None):
         flat = _layers(rp, np.sin(np.radians(min(p[0] for p in e['peaks']) / 2)) * wavelength / CU_KA, k) if len(rp) else np.zeros(0, bool)
         for z in dict.fromkeys((0.0, _zero(sp, rp, tol, k))):
             plain, layer = _drawn_lines(x, rp[~flat], z, k), _drawn_lines(x, rp[flat], z, k)
+            pp, pl, ll, py, ly = plain @ plain, plain @ layer, layer @ layer, plain @ yc, layer @ yc
             for step, f in enumerate(TEXTURE):
                 lines = rp * np.c_[np.ones(len(rp)), np.where(flat, f, 1)]
                 ref = plain + f * layer
-                ref /= ref.max(initial=0) or 1.0
-                cos = float(np.sqrt(ref) @ yq / (np.sqrt(ref.sum()) * yl or 1.0))
-                rc = ref - ref.mean()
-                pear = float(rc @ yc / (np.linalg.norm(rc) * np.linalg.norm(yc) or 1.0))
+                total = ref.sum()
+                cos = float(np.sqrt(ref[seen]) @ yq[seen] / (np.sqrt(total) * yl or 1.0))
+                pear = float((py + f * ly) / (np.sqrt(max(pp + 2 * f * pl + f * f * ll - total ** 2 / len(x), 0)) * ylen or 1.0))
                 ps, pairs = peak_score(sp, lines + [z, 0], tol)
                 score = max(0.0, _combine(cos, pear, ps, w) - ZERO_COST * abs(z) / k - TEXTURE_COST * step)
                 if best is None or score > best['score']:
                     # shift: degrees by which the lines of the sample lie above those of the reference
                     best = dict(name=e['name'], formula=e['formula'], system=e['system'], info=e['info'], library=title, score=score,
                                 cosine=cos, pearson=pear, peak=ps, pairs=[[a, b - z] for a, b in pairs], shift=z, texture=f,
-                                ref_peaks=rp.tolist())
+                                ref_peaks=rp)
                     if not z and f == 1:
-                        shown = dict(x=x.tolist(), y=ref.tolist())  # drawn where the reference has its lines
+                        shown = ref / (ref.max(initial=0) or 1.0)  # drawn where the reference has its lines
         res.append(dict(best, ref=shown))
     return res
 
@@ -753,7 +770,10 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=
     # what was compared, 0 to 1, for the mirror plot; left out when it is the spectrum as sent
     sample = dict(x=x.tolist(), y=((y - y.min()) / (np.ptp(y) or 1.0)).round(4).tolist()) if cut or technique == 'moss' else None
     if technique == 'xrd':
-        return dict(sample=sample, matches=_distinct(_match_xrd(x, y, lib_ids, tol, weights, peaks, wavelength, elements), n, technique),
+        top = _distinct(_match_xrd(x, y, lib_ids, tol, weights, peaks, wavelength, elements), n, technique)
+        for t in top:
+            t.update(ref=dict(x=x.tolist(), y=t['ref'].tolist()), ref_peaks=t['ref_peaks'].tolist())
+        return dict(sample=sample, matches=top,
                     mixture=_xrd_mixture(x, y, lib_ids, tol, wavelength, elements) if mixture else None)
     res, g, q, rng = _match_spectra(x, y, technique, lib_ids, tol, weights, peaks, elements)
     top = _distinct(res, n, technique)
@@ -791,6 +811,9 @@ if __name__ == '__main__':
     yt = 50 + sum(f * _gauss(xt[:, None] - np.array(xm[n])[:, 0] - 0.03, 0.12) @ np.array(xm[n])[:, 1] for n, f in (('Quartz', 9), ('Calcite', 6), ('Hematite', 4)))
     m = match(xt, yt, 'xrd', ['cod_minerals_xrd'], 0.2, mixture=True)['mixture']
     assert m['likely'] and [c['name'] for c in m['components']] == ['Quartz', 'Calcite', 'Hematite'], m
+    rir = {e['name']: e['rir'] for e in L.load('cod_minerals_xrd')[0]['entries'][::-1] if 'rir' in e}
+    true = np.array([9 / rir['Quartz'], 6 / rir['Calcite'], 4 / rir['Hematite']])
+    assert np.abs([c['weight'] for c in m['components']] - true / true.sum()).max() < 0.05, (m['components'], true / true.sum())
     off = 50 + _gauss(xt[:, None] - np.array(xm['Quartz'])[:, 0] - 0.16, 0.12) @ np.array(xm['Quartz'])[:, 1]  # zero point 0.16° off
     top = match(xt, off, 'xrd', ['cod_minerals_xrd'], 0.2)['matches'][0]
     assert top['name'].startswith('Quartz') and abs(top['shift'] - 0.16) < 0.03 and top['score'] > 90, (top['name'], top['shift'], top['score'])

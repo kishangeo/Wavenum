@@ -47,7 +47,7 @@ export type Match = {
   texture?: number // XRD: layer lines of the reference raised this many times for grains lying flat
   outside?: number // part of the sample's signal beyond the ends of the reference, which was not compared
 }
-export type Combination = { score: number; r2: number; components: { name: string; fraction: number; alternatives?: string[]; shift?: number; y?: number[] }[] }
+export type Combination = { score: number; r2: number; components: { name: string; fraction: number; weight?: number; alternatives?: string[]; shift?: number; y?: number[] }[] }
 export type Mixture = Combination & { single_r2: number; gain: number; likely: boolean; others: Combination[]; x?: number[] } // x and the components' y: the fit, 1 at the top of the sum
 
 // RRUFF glues the species suffix onto the name ("AllaniteCe"): show it the IMA way, "Allanite-(Ce)".

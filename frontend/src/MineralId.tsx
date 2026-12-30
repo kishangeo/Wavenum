@@ -60,7 +60,9 @@ const tally = (rows: Row[]) => {
   const none = rows.filter(r => r.unclear).length
   return [...[...n].sort((p, q) => q[1] - p[1]).map(([k, v]) => `${k} ${v}`), ...(none ? [`unclear ${none}`] : [])].join(' · ')
 }
-const mixText = (m: Mixture | null) => m?.likely ? m.components.map(c => `${c.name} ${(c.fraction * 100).toFixed(0)} %`).join(' + ') : ''
+/** Share of a mineral in a mixture: by weight when it can be worked out (XRD), else of the fitted signal. */
+const amount = (c: Mixture['components'][number]) => c.weight != null ? `≈${(c.weight * 100).toFixed(0)} wt%` : `${(c.fraction * 100).toFixed(0)} %`
+const mixText = (m: Mixture | null) => m?.likely ? m.components.map(c => `${c.name} ${amount(c)}`).join(' + ') : ''
 // non-mineral reference sets: off until chosen, and their matches carry a tag
 const OTHER: Record<string, string> = {
   chsos_raman_pigments: 'pigment', ucl_raman_pigments: 'pigment', archaeometrielabor: 'artwork material',
@@ -363,7 +365,7 @@ export default function MineralId() {
         <div id="mi-all" className="card text-xs">
           <div className="flex items-center"><span className="label flex-1">{all.rows.length < all.total ? `${all.rows.length} of ${all.total} spectra` : `All ${all.total} spectra`}</span>
             <button type="button" className="btn btn-plain !py-0.5 text-[11px]" title="Save this table as CSV" onClick={() => download(`wavenum_mineral_id_all.csv`, [csvHead(`Mineral ID, ${tech.label}`),
-              'spectrum,best match,formula,library,reference,score %,right in tests %,group,group right in tests %,second match,score %,note,possible mixture (spectral weights)',
+              'spectrum,best match,formula,library,reference,score %,right in tests %,group,group right in tests %,second match,score %,note,possible mixture (spectral weights or wt%)',
               ...all.rows.map(r => [r.name, r.best?.name ?? '', r.best?.formula ?? '', r.best?.library ?? '', r.best?.info ?? '', r.best?.score.toFixed(1) ?? '', r.odds ? (r.odds.p * 100).toFixed(0) : '', r.odds?.group?.name ?? '', r.odds?.group ? (r.odds.group.p * 100).toFixed(0) : '', r.second?.name ?? '', r.second?.score.toFixed(1) ?? '', r.note, r.mixture].map(cell).join(','))].join('\n'), 'text/csv')}>Save .csv</button>
             <button className="text-slate-400 hover:text-rose-500" aria-label="Close the table" onClick={() => setAll(table = null)}><XIcon /></button></div>
           <p className="text-[11px] text-slate-500">Best match of each spectrum: a first sorting, not a confirmed identification. Click a row to see all its candidates and the plot.</p>
@@ -399,18 +401,18 @@ export default function MineralId() {
         <div id="mi-mixture" className={`card text-xs ${st.mixture.likely ? '!border-amber-500' : ''}`}>
           <div className="label">{st.mixture.likely ? `Possible mixture of ${st.mixture.components.length} minerals` : 'Mixture search: one mineral fits about as well'}</div>
           {st.mixture.components.map(c => <div key={c.name}>
-            <div className="flex justify-between"><span>{c.name}</span><span className="tabular-nums">{(c.fraction * 100).toFixed(0)}%</span></div>
+            <div className="flex justify-between"><span>{c.name}</span><span className="tabular-nums" title={c.weight != null ? `Share of the peak heights: ${(c.fraction * 100).toFixed(0)} %` : undefined}>{amount(c)}</span></div>
             {!!c.shift && <div className="ml-3 text-slate-500">{shiftText(c.shift, st.technique)}</div>}
             {st.mixture!.likely && !!c.alternatives?.length && <div className="ml-3 text-slate-500">or {c.alternatives.join(', ')}</div>}
           </div>)}
           {st.mixture.x && (st.selMatch === -1
             ? <p className="text-slate-500">The plot shows your spectrum above and the fit below, one colour per mineral. Click a candidate to compare a single mineral instead.</p>
             : <button type="button" className="btn my-1 w-full" onClick={() => { st.set({ selMatch: -1 }); dispatchEvent(new Event('wavenum:show-plot')) }}>Show the mixture fit in the plot</button>)}
-          <div className="text-slate-500">R² {st.mixture.r2.toFixed(3)} vs {st.mixture.single_r2.toFixed(3)} for the best single phase. {st.technique === 'xrd' ? 'Fractions compare peak heights, not weight percent; use a Rietveld refinement for amounts.' : 'Fractions are spectral weights, not modal abundances.'}</div>
+          <div className="text-slate-500">R² {st.mixture.r2.toFixed(3)} vs {st.mixture.single_r2.toFixed(3)} for the best single phase. {st.technique === 'xrd' ? st.mixture.components[0].weight != null ? 'Weight percents are estimates from the peak heights and the reference intensity ratios (I/Ic) of the structures, off by less than 14 points in 9 of 10 simulated mixtures. They count only the minerals named, not glass or minerals that were missed. Use a Rietveld refinement for exact amounts.' : 'Fractions compare peak heights, not weight percent; use a Rietveld refinement for amounts.' : 'Fractions are spectral weights, not modal abundances.'}</div>
           {st.mixture.likely && shortXrd && <p className="text-amber-700 dark:text-amber-400">Short 2θ range: in tests with patterns from 20 to 40°, only 60 % of the minerals named were present (81 % from 5 to 80°). Measure a wider range or enter the elements in the sample.</p>}
           {st.mixture.others.length > 0 && <details className="mt-1">
             <summary className="cursor-pointer text-slate-500">Other combinations that fit</summary>
-            {st.mixture.others.map(p => <div key={p.components.map(c => c.name).join()} className="flex justify-between gap-2"><span>{p.components.map(c => `${c.name} ${(c.fraction * 100).toFixed(0)}%`).join(' + ')}</span><span className="tabular-nums text-slate-500">{p.score.toFixed(1)}%</span></div>)}
+            {st.mixture.others.map(p => <div key={p.components.map(c => c.name).join()} className="flex justify-between gap-2"><span>{p.components.map(c => `${c.name} ${amount(c)}`).join(' + ')}</span><span className="tabular-nums text-slate-500">{p.score.toFixed(1)}%</span></div>)}
           </details>}
           {st.mixture.likely && <p className="text-slate-500">Match of this combination: {st.mixture.score.toFixed(1)}%. {st.technique === 'xrd' ? 'In tests with simulated patterns of one to four phases, about 3 of 4 minerals named were present; minerals with the same structure are easily confused. Check the peaks of each;' : 'In tests with one to four minerals, about 6 to 7 of 10 minerals named were present. Check the bands of each;'} entering the elements of the sample makes the result more reliable.</p>}
         </div>
@@ -424,7 +426,7 @@ export default function MineralId() {
               const head = 'rank,mineral,formula,crystal system,library,reference,score %,cosine,pearson r,peaks matched %'
               const rows = st.matches.map((m, i) => [i + 1, m.name, m.formula, m.system, m.library, m.info, m.score.toFixed(1), m.cosine.toFixed(3), m.pearson.toFixed(3), (m.peak * 100).toFixed(0)].map(cell).join(','))
               const name = (a?.name ?? 'spectrum').replace(/[^\w.-]+/g, '_')
-              download(`${name}_mineral_id.csv`, [`# Wavenum ${__APP_VERSION__} Mineral ID, ${TECH[st.technique].label}, spectrum ${a?.name ?? ''}`, ...(st.mixture?.likely ? [`# possible mixture (spectral weights): ${mixText(st.mixture)}; R² ${st.mixture.r2.toFixed(3)}`] : odds ? [`# matches like the first one were right in ${(odds.p * 100).toFixed(0)} % of tests with minerals in the libraries${odds.group ? `; group ${odds.group.name}: ${(odds.group.p * 100).toFixed(0)} %` : ''}`] : []), head, ...rows].join('\n'), 'text/csv')
+              download(`${name}_mineral_id.csv`, [`# Wavenum ${__APP_VERSION__} Mineral ID, ${TECH[st.technique].label}, spectrum ${a?.name ?? ''}`, ...(st.mixture?.likely ? [`# possible mixture (spectral weights or wt%): ${mixText(st.mixture)}; R² ${st.mixture.r2.toFixed(3)}`] : odds ? [`# matches like the first one were right in ${(odds.p * 100).toFixed(0)} % of tests with minerals in the libraries${odds.group ? `; group ${odds.group.name}: ${(odds.group.p * 100).toFixed(0)} %` : ''}`] : []), head, ...rows].join('\n'), 'text/csv')
             }}>Save .csv</button></div>
           Match score: how closely the spectrum resembles each reference, not a probability{odds ? '; how often such a match was right is given with the first candidate' : ''}. It combines cos (cosine similarity), r ({st.technique === 'raman' || st.technique === 'ftir' || vnir ? 'correlation of the slopes' : 'Pearson correlation'}) and peaks (share of peaks matched).
           {(keep.ran && (keep.ran !== settings || st.technique === 'xrd' && keep.wl !== wl) || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}

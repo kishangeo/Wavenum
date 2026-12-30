@@ -155,6 +155,7 @@ for name, qd in queries.items():
         top=[dict(name=t['name'], score=t['score']) for t in r['matches'][:5]],
         sample=None if not r.get('sample') else [len(r['sample']['y']), sum(r['sample']['y'])],
         mixture=None if r['mixture'] is None else dict(names=[c['name'] for c in r['mixture']['components']],
+                                                       weights=[c.get('weight') for c in r['mixture']['components']],
                                                        shifts=[c['shift'] for c in r['mixture']['components']],
                                                        areas=[sum(c['y']) for c in r['mixture']['components']], n=len(r['mixture']['x']),
                                                        alternatives=[c['alternatives'] for c in r['mixture']['components']],

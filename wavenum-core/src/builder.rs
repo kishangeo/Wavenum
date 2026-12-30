@@ -2,7 +2,7 @@
 //! and backend/build_library.py, producing the same files.
 //! Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
-use crate::crystal::{crystal_from_cif, parse_cif, top_xrd_peaks, xrd_pattern};
+use crate::crystal::{crystal_from_cif, parse_cif, rir, top_xrd_peaks, xrd_pattern_abs};
 use crate::library::{grid, Entry, Item, Meta, Store};
 use crate::matching::CU_KA;
 use crate::sgd::read_sgdr;
@@ -215,10 +215,11 @@ pub fn build_cod(raw: &Path, lib: &Path, p: &Progress) -> Res<usize> {
         if c.mineral.is_empty() || c.sites.len() > 400 {
             return None;
         }
-        let pat = xrd_pattern(&c, CU_KA, 4.0, 90.0).ok()?;
+        let (pat, strongest) = xrd_pattern_abs(&c, CU_KA, 4.0, 90.0).ok()?;
+        let rir = rir(&c, strongest).map(|r| (r * 1000.0).round() / 1000.0);
         let cond = conditions(&text);
         let info = format!("COD {}{}{cond}", f.file_stem()?.to_string_lossy(), if cond.is_empty() { "" } else { ", " });
-        Some(Entry { name: c.mineral, formula: c.formula, system: c.system, info, lo: None, hi: None, peaks: top_xrd_peaks(&pat, 40), cond })
+        Some(Entry { name: c.mineral, formula: c.formula, system: c.system, info, lo: None, hi: None, peaks: top_xrd_peaks(&pat, 40), cond, rir })
     }).collect();
     let entries: Vec<Entry> = res.into_iter().flatten().collect();
     let mut minerals: HashMap<String, [String; 2]> = HashMap::new();
@@ -363,7 +364,7 @@ pub fn build_community(store: &Store, pack: &Path, lib: &Path) -> Res<usize> {
             let mut pk: Vec<[f64; 2]> = peaks.iter().filter(|(d, _)| *d > 0.78)
                 .map(|(d, i)| [((2.0 * (CU_KA / (2.0 * d)).asin().to_degrees()) * 1000.0).round() / 1000.0, *i]).collect();
             pk.sort_by(|a, b| a[0].partial_cmp(&b[0]).unwrap());
-            xrd.push(Entry { name: s(m, "name"), formula: s(m, "formula"), system: s(m, "system"), info, lo: None, hi: None, peaks: pk, cond: String::new() });
+            xrd.push(Entry { name: s(m, "name"), formula: s(m, "formula"), system: s(m, "system"), info, lo: None, hi: None, peaks: pk, cond: String::new(), rir: None });
             continue;
         }
         let (g, w) = if t == "ftir" { (grid("ftir"), 16.0_f64) } else { (grid("raman"), 8.0_f64) };

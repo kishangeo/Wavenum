@@ -19,21 +19,29 @@ ELEMENTS = ('H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe
             'Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc '
             'Lv Ts Og').split()
 Z = {e: i + 1 for i, e in enumerate(ELEMENTS)} | {'D': 1, 'T': 1}
-_SCAT = None
+_DATA = {}
 SITE_TOL = 1e-4
 
 
-def _scattering():
-    global _SCAT
-    if _SCAT is None:
+def _data(name):
+    if name not in _DATA:
         here = Path(__file__).resolve().parent
-        for p in (here / 'atomic_scattering_params.json', here.parent / 'wavenum-core' / 'src' / 'data' / 'atomic_scattering_params.json'):
+        for p in (here / name, here.parent / 'wavenum-core' / 'src' / 'data' / name):
             if p.exists():
-                _SCAT = json.loads(p.read_text(encoding='utf-8'))
+                _DATA[name] = json.loads(p.read_text(encoding='utf-8'))
                 break
         else:
-            raise ValueError('atomic scattering table not found')
-    return _SCAT
+            raise ValueError(f'{name} not found')
+    return _DATA[name]
+
+
+def _scattering():
+    return _data('atomic_scattering_params.json')
+
+
+def _elements():
+    """Element -> atomic mass (u) and the anomalous scattering f', f'' for Cu K-alpha (Henke et al. 1993, from the periodictable package)."""
+    return _data('elements.json')
 
 
 # ---------------------------------------------------------------- minimal CIF reader
@@ -277,7 +285,24 @@ def _lattice_matrix(c):
 
 
 def xrd_pattern(cr, wavelength=1.54184, tt_min=4.0, tt_max=90.0):
-    """[(two_theta, intensity scaled to 100)] sorted by angle, like pymatgen's XRDCalculator."""
+    return _pattern(cr, wavelength, tt_min, tt_max)[0]
+
+
+CORUNDUM = 5.585  # its strongest line (COD 9007498) for one cell, over the volume and mass of the cell: the unit of rir
+
+
+def rir(cr):
+    """Reference intensity ratio I/Ic: the strongest line of a mineral against that of corundum in a 1:1 mixture by weight,
+    for Cu K-alpha and from the structure alone (Hubbard & Snyder 1988)."""
+    el = _elements()
+    mass = sum(o * el[s][0] for _, species in cr['sites'] for s, o in species)
+    return _pattern(cr)[1] / abs(np.linalg.det(_lattice_matrix(cr['cell']))) / mass / CORUNDUM
+
+
+def _pattern(cr, wavelength=1.54184, tt_min=4.0, tt_max=90.0):
+    """[(two_theta, intensity scaled to 100)] sorted by angle, like pymatgen's XRDCalculator, and the intensity of the
+    strongest line for one unit cell, before scaling and with anomalous scattering (Cu K-alpha)."""
+    el = _elements()
     table = _scattering()
     m = _lattice_matrix(cr['cell'])
     rl = np.linalg.inv(m).T  # crystallographic reciprocal lattice (rows)
@@ -289,7 +314,7 @@ def xrd_pattern(cr, wavelength=1.54184, tt_min=4.0, tt_max=90.0):
             if s not in table:
                 raise ValueError(f'Unable to calculate XRD pattern as there is no scattering coefficients for {s}.')
             groups.setdefault(s, []).append((frac, o))
-    grp = [(Z.get(s, 0), np.array(table[s]), np.array([f for f, _ in v]), np.array([o for _, o in v])) for s, v in groups.items()]
+    grp = [(Z.get(s, 0), el.get(s, (0, 0, 0)), np.array(table[s]), np.array([f for f, _ in v]), np.array([o for _, o in v])) for s, v in groups.items()]
     h, k, l = np.meshgrid(*(np.arange(-n, n + 1) for n in nmax), indexing='ij')
     hkl = np.stack([h.ravel(), k.ravel(), l.ravel()], 1)
     hkl = hkl[(hkl[:, 0] > 0) | ((hkl[:, 0] == 0) & (hkl[:, 1] > 0)) | ((hkl[:, 0] == 0) & (hkl[:, 1] == 0) & (hkl[:, 2] > 0))]
@@ -299,25 +324,28 @@ def xrd_pattern(cr, wavelength=1.54184, tt_min=4.0, tt_max=90.0):
     order = np.lexsort((-hkl[:, 2], -hkl[:, 1], -hkl[:, 0], gl))  # Rust/pymatgen order: by |g|, then -h, -k, -l
     hkl, gl = hkl[order], gl[order]
     s2 = (gl / 2) ** 2
-    f = np.zeros(len(gl), complex)
-    for z, coeff, fr, occ in grp:
+    f, a, b = np.zeros((3, len(gl)), complex)  # a, b: from f0 + f' and from f''
+    for z, (_, f1, f2), coeff, fr, occ in grp:
         fs = z - 41.78214 * s2 * (coeff[:, 0][None, :] * np.exp(-coeff[:, 1][None, :] * s2[:, None])).sum(1)
-        f += fs * (occ[None, :] * np.exp(2j * np.pi * (hkl @ fr.T))).sum(1)
+        ph = (occ[None, :] * np.exp(2j * np.pi * (hkl @ fr.T))).sum(1)
+        f, a, b = f + fs * ph, a + (fs + f1) * ph, b + f2 * ph
     theta = np.arcsin(np.clip(wavelength * gl / 2, -1, 1))
-    inten = 2 * np.abs(f) ** 2 * (1 + np.cos(2 * theta) ** 2) / (np.sin(theta) ** 2 * np.cos(theta))
+    lorentz = (1 + np.cos(2 * theta) ** 2) / (np.sin(theta) ** 2 * np.cos(theta))
+    inten, full = 2 * np.abs(f) ** 2 * lorentz, 2 * (np.abs(a) ** 2 + np.abs(b) ** 2) * lorentz  # full: mean of the Friedel pair
     tt = np.degrees(2 * theta)
     peaks = {}
-    for b, i, t in zip(np.round(tt / 1e-5).astype(np.int64), inten, tt):
-        if b in peaks:
-            peaks[b][0] += i
+    for k, i, t, j in zip(np.round(tt / 1e-5).astype(np.int64), inten, tt, full):
+        if k in peaks:
+            peaks[k][0] += i
+            peaks[k][2] += j
         else:
-            peaks[b] = [i, t]
+            peaks[k] = [i, t, j]
     if not peaks:
-        return []
-    mx = max(v[0] for v in peaks.values())
+        return [], 0.0
+    mx, _, top = max(peaks.values(), key=lambda v: v[0])
     if mx <= 0:
-        return []
-    return [(t, i / mx * 100) for _, (i, t) in sorted(peaks.items()) if i / mx * 100 > 1e-3]
+        return [], 0.0
+    return [(t, i / mx * 100) for _, (i, t, _) in sorted(peaks.items()) if i / mx * 100 > 1e-3], float(top)
 
 
 def cif_profile(text, wavelength=1.54184):
@@ -341,4 +369,5 @@ if __name__ == '__main__':  # self-check: halite, the same case as the Rust test
     best = max(p, key=lambda q: q[1])
     assert abs(best[0] - 31.70) < 0.02, best
     assert any(abs(q[0] - 27.36) < 0.03 and q[1] < 20 for q in p)
+    assert abs(rir(c) - 4.70) < 0.05, rir(c)
     print('crystal ok')

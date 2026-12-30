@@ -454,6 +454,31 @@ fn inv3(m: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
 
 /// Powder pattern [(two_theta, intensity scaled to 100)], sorted by angle, like pymatgen's XRDCalculator.
 pub fn xrd_pattern(cr: &Crystal, wavelength: f64, tt_min: f64, tt_max: f64) -> Res<Vec<(f64, f64)>> {
+    Ok(xrd_pattern_abs(cr, wavelength, tt_min, tt_max)?.0)
+}
+
+/// Corundum's strongest line (COD 9007498) for one cell, over the volume and mass of the cell: the unit of `rir`.
+const CORUNDUM: f64 = 5.585;
+
+/// Element -> atomic mass (u) and the anomalous scattering f', f'' for Cu Ka (Henke et al. 1993, from the periodictable package).
+fn elements() -> &'static HashMap<String, [f64; 3]> {
+    static T: std::sync::OnceLock<HashMap<String, [f64; 3]>> = std::sync::OnceLock::new();
+    T.get_or_init(|| serde_json::from_str(include_str!("data/elements.json")).expect("element table"))
+}
+
+/// Reference intensity ratio I/Ic: the strongest line of a mineral against that of corundum in a 1:1 mixture by weight,
+/// from the structure alone (Hubbard & Snyder 1988). `strongest` is the second result of `xrd_pattern_abs` for Cu Ka.
+pub fn rir(cr: &Crystal, strongest: f64) -> Option<f64> {
+    let m = lattice_matrix(&cr.cell);
+    let cross = [m[1][1] * m[2][2] - m[1][2] * m[2][1], m[1][2] * m[2][0] - m[1][0] * m[2][2], m[1][0] * m[2][1] - m[1][1] * m[2][0]];
+    let volume = (m[0][0] * cross[0] + m[0][1] * cross[1] + m[0][2] * cross[2]).abs();
+    let mass: f64 = cr.sites.iter().flat_map(|s| &s.species).map(|(sym, o)| o * elements().get(sym).map_or(f64::NAN, |e| e[0])).sum();
+    let r = strongest / (volume * mass) / CORUNDUM;
+    (r.is_finite() && r > 0.0).then_some(r)
+}
+
+/// Also the intensity of the strongest line for one unit cell, before scaling and with anomalous scattering (Cu Ka).
+pub fn xrd_pattern_abs(cr: &Crystal, wavelength: f64, tt_min: f64, tt_max: f64) -> Res<(Vec<(f64, f64)>, f64)> {
     let table = scattering();
     let m = lattice_matrix(&cr.cell);
     let inv = inv3(&m);
@@ -465,6 +490,7 @@ pub fn xrd_pattern(cr: &Crystal, wavelength: f64, tt_min: f64, tt_max: f64) -> R
     // species groups
     struct Grp<'a> {
         z: f64,
+        anomalous: [f64; 2],
         coeff: &'a [[f64; 2]],
         sites: Vec<([f64; 3], f64)>,
     }
@@ -475,7 +501,7 @@ pub fn xrd_pattern(cr: &Crystal, wavelength: f64, tt_min: f64, tt_max: f64) -> R
             let z = atomic_number(sym).unwrap_or(0) as f64;
             match groups.iter_mut().find(|g| g.0 == *sym) {
                 Some(g) => g.1.sites.push((s.frac, *o)),
-                None => groups.push((sym.clone(), Grp { z, coeff, sites: vec![(s.frac, *o)] })),
+                None => groups.push((sym.clone(), Grp { z, anomalous: elements().get(sym).map_or([0.0; 2], |e| [e[1], e[2]]), coeff, sites: vec![(s.frac, *o)] })),
             }
         }
     }
@@ -495,12 +521,12 @@ pub fn xrd_pattern(cr: &Crystal, wavelength: f64, tt_min: f64, tt_max: f64) -> R
         }
     }
     refl.sort_by(|a, b| a.0.total_cmp(&b.0).then((-a.1[0], -a.1[1], -a.1[2]).cmp(&(-b.1[0], -b.1[1], -b.1[2]))));
-    let mut peaks: Vec<(i64, f64, f64)> = Vec::new(); // (bin, intensity, two_theta)
+    let mut peaks: Vec<(i64, f64, f64, f64)> = Vec::new(); // (bin, intensity, two_theta, intensity with anomalous scattering)
     let mut index: HashMap<i64, usize> = HashMap::new();
     for (gl, hkl) in refl {
         let theta = (wavelength * gl / 2.0).clamp(-1.0, 1.0).asin();
         let s2 = (gl / 2.0) * (gl / 2.0);
-        let mut f = Complex64::new(0.0, 0.0);
+        let (mut f, mut a, mut b) = (Complex64::ZERO, Complex64::ZERO, Complex64::ZERO); // a, b: from f0 + f' and from f''
         for (_, g) in &groups {
             let fs = g.z - 41.78214 * s2 * g.coeff.iter().map(|c| c[0] * (-c[1] * s2).exp()).sum::<f64>();
             let mut ph = Complex64::new(0.0, 0.0);
@@ -509,29 +535,32 @@ pub fn xrd_pattern(cr: &Crystal, wavelength: f64, tt_min: f64, tt_max: f64) -> R
                 ph += Complex64::from_polar(*o, 2.0 * PI * gr);
             }
             f += fs * ph;
+            a += (fs + g.anomalous[0]) * ph;
+            b += g.anomalous[1] * ph;
         }
         let i_hkl = f.norm_sqr();
         let lorentz = (1.0 + (2.0 * theta).cos().powi(2)) / (theta.sin().powi(2) * theta.cos());
         let inten = 2.0 * i_hkl * lorentz;
+        let full = 2.0 * (a.norm_sqr() + b.norm_sqr()) * lorentz; // mean of the Friedel pair
         let tt = (2.0 * theta).to_degrees();
         let bin = (tt / 1e-5).round() as i64;
         match index.get(&bin) {
-            Some(&p) => peaks[p].1 += inten,
+            Some(&p) => { peaks[p].1 += inten; peaks[p].3 += full }
             None => {
                 index.insert(bin, peaks.len());
-                peaks.push((bin, inten, tt));
+                peaks.push((bin, inten, tt, full));
             }
         }
     }
     if peaks.is_empty() {
-        return Ok(vec![]);
+        return Ok((vec![], 0.0));
     }
     peaks.sort_by_key(|p| p.0);
-    let mx = peaks.iter().map(|p| p.1).fold(0.0, f64::max);
+    let (mx, full) = peaks.iter().fold((0.0, 0.0), |m, p| if p.1 > m.0 { (p.1, p.3) } else { m });
     if mx <= 0.0 {
-        return Ok(vec![]);
+        return Ok((vec![], 0.0));
     }
-    Ok(peaks.into_iter().filter(|p| p.1 / mx * 100.0 > 1e-3).map(|p| (p.2, p.1 / mx * 100.0)).collect())
+    Ok((peaks.into_iter().filter(|p| p.1 / mx * 100.0 > 1e-3).map(|p| (p.2, p.1 / mx * 100.0)).collect(), full))
 }
 
 /// The strongest `n` peaks (intensity >= 1) as [[two_theta, I], ...] sorted by angle, rounded as in the
@@ -570,6 +599,8 @@ mod tests {
         let best = p.iter().cloned().fold((0.0, 0.0), |b, q| if q.1 > b.1 { q } else { b });
         assert!((best.0 - 31.70).abs() < 0.02, "{best:?}");
         assert!(p.iter().any(|q| (q.0 - 27.36).abs() < 0.03 && q.1 < 20.0));
+        let strongest = xrd_pattern_abs(&c, crate::matching::CU_KA, 4.0, 90.0).unwrap().1;
+        assert!((rir(&c, strongest).unwrap() - 4.70).abs() < 0.05);
     }
 
     #[test]

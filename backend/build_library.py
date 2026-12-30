@@ -16,6 +16,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import library as L  # noqa: E402
+from crystal import crystal_from_cif, rir  # noqa: E402
 from sgd import read_sgdr  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -373,7 +374,7 @@ def _xrd_one(path):
         except Exception:
             system = ''
         return dict(name=name, formula=_cif_tag(text, '_chemical_formula_sum'), system=system,
-                    info=f'COD {Path(path).stem}' + (f', {cond}' if cond else ''), peaks=peaks, **(dict(cond=cond) if cond else {}))
+                    info=f'COD {Path(path).stem}' + (f', {cond}' if cond else ''), peaks=peaks, rir=round(rir(crystal_from_cif(text)), 3), **(dict(cond=cond) if cond else {}))
     except Exception:
         return None
 

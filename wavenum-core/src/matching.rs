@@ -149,6 +149,9 @@ pub struct Match {
 pub struct Component {
     pub name: String,
     pub fraction: f64,
+    /// XRD: its share by weight, when the reference intensity ratio of every phase is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weight: Option<f64>,
     /// Phases that fit nearly as well in its place.
     pub alternatives: Vec<String>,
     /// By how much the bands of the sample lie above those of the reference.
@@ -531,7 +534,7 @@ fn spectra_mixture(store: &Store, g: &[f64], range: (usize, usize), x: &[f64], y
         let m = l.matrix.as_ref().ok_or("Library without spectra")?;
         Ok(moved(&m.row(t.2)[i0..i1].iter().map(|&v| v as f64 / 255.0).collect::<Vec<_>>(), t.3))
     };
-    mixture(&yq, &|t| bonus(technique, &t.0), &|v| uniform_filter_nearest(v, blur), &|left| search(store, left, technique, libs, g, range, blur, &sh, &yq, elements), &row, &few_bands, if technique == "ftir" { 0.035 } else { 0.06 }, [1.0, 0.6], &high(technique, &g[i0..i1])).map(|m| drawn(m, &g[i0..i1], grid_spec(technique).unwrap().2))
+    mixture(&yq, &|t| bonus(technique, &t.0), &|v| uniform_filter_nearest(v, blur), &|left| search(store, left, technique, libs, g, range, blur, &sh, &yq, elements), &row, &few_bands, if technique == "ftir" { 0.035 } else { 0.06 }, [1.0, 0.6], &high(technique, &g[i0..i1]), &|_| f64::NAN).map(|m| drawn(m, &g[i0..i1], grid_spec(technique).unwrap().2))
 }
 
 /// Adds the x axis of the fit, and gives shifts in its unit.
@@ -653,6 +656,7 @@ fn xrd_mixture(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w
             out
         }).collect())
     };
+    let per = std::cell::RefCell::new(HashMap::new()); // reference -> weight that gives a drawn pattern of height 1
     let row = |t: &Phase| -> Res<Vec<f64>> {
         let l = store.load(&t.1)?;
         let mut f = vec![0.0; g.len()];
@@ -662,12 +666,14 @@ fn xrd_mixture(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w
             }
         }
         let m = min_max(&f).1;
-        f.iter_mut().for_each(|v| *v /= if m > 0.0 { m } else { 1.0 });
+        let m = if m > 0.0 { m } else { 1.0 };
+        per.borrow_mut().insert(t.clone(), l.meta.entries[t.2].rir.map_or(f64::NAN, |r| 1.0 / m / r)); // matrix-flushing method (Chung 1974)
+        f.iter_mut().for_each(|v| *v /= m);
         Ok(f)
     };
     let extra: HashMap<(&str, usize), f64> = refs.iter().map(|r| ((r.lid.as_str(), r.k), r.extra)).collect();
     // 0.05 is passed by 93-94 % of simulated 60:40 patterns, 42-47 % of 85:15 and 5-6 % of pure ones (two draws of 200 each)
-    mixture(&yq, &|t| extra[&(t.1.as_str(), t.2)], &|v| v.to_vec(), &find, &row, &|_| 0.0, 0.05, [2.0, 1.0], &vec![1.0; g.len()]).map(|m| drawn(m, &g, XRD_STEP))
+    mixture(&yq, &|t| extra[&(t.1.as_str(), t.2)], &|v| v.to_vec(), &find, &row, &|_| 0.0, 0.05, [2.0, 1.0], &vec![1.0; g.len()], &|t| per.borrow()[t]).map(|m| drawn(m, &g, XRD_STEP))
 }
 
 /// Raman and FTIR: score taken off a combination for a phase with a single band, half of it for two.
@@ -686,7 +692,7 @@ fn few_bands(r: &[f64]) -> f64 {
 /// the slopes), less the cost of every phase. Another phase counts only when it raises the score clearly:
 /// the second by more than `second`, which 84 % of two-phase Raman mixtures pass and about 1 in 10 pure spectra from other laboratories.
 #[allow(clippy::type_complexity)]
-fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -> Vec<f64> + Sync), find: &dyn Fn(&[Vec<f64>]) -> Res<Vec<Vec<Phase>>>, row: &dyn Fn(&Phase) -> Res<Vec<f64>>, cost: &dyn Fn(&[f64]) -> f64, second: f64, take: [f64; 2], h: &[f64]) -> Res<Option<Mixture>> {
+fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -> Vec<f64> + Sync), find: &dyn Fn(&[Vec<f64>]) -> Res<Vec<Vec<Phase>>>, row: &dyn Fn(&Phase) -> Res<Vec<f64>>, cost: &dyn Fn(&[f64]) -> f64, second: f64, take: [f64; 2], h: &[f64], per: &dyn Fn(&Phase) -> f64) -> Res<Option<Mixture>> {
     let root = |v: &[f64]| smooth(&v.iter().map(|a| a.sqrt()).collect::<Vec<_>>());
     let qs = root(yq);
     let qd = weighted(gradient(&qs), h);
@@ -785,8 +791,10 @@ fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -
         let mut o: Vec<usize> = (0..i.len()).collect();
         o.sort_by(|&p, &q| w[q].total_cmp(&w[p]));
         let all: f64 = w.iter().sum();
+        let mass = |p: usize| w[p] * per(&pool[i[p]]);
+        let mass_all: f64 = (0..i.len()).map(mass).sum();
         best.push(Combination { score: 100.0 * (plain(*v, i) + i.iter().map(|&p| costs[p]).sum::<f64>()), r2: r2(i, w),
-            components: o.iter().map(|&p| Component { name: pool[i[p]].0.clone(), fraction: w[p] / all, alternatives: Vec::new(), shift: pool[i[p]].3 as f64, y: Vec::new() }).collect() });
+            components: o.iter().map(|&p| Component { name: pool[i[p]].0.clone(), fraction: w[p] / all, weight: Some(mass(p) / mass_all).filter(|v| v.is_finite()), alternatives: Vec::new(), shift: pool[i[p]].3 as f64, y: Vec::new() }).collect() });
     }
     let mut top = best.remove(0);
     let (v0, i0, w0) = &level[0];
@@ -883,24 +891,24 @@ fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: 
             continue;
         }
         let use_it = usable(&l.meta, elements);
-        for (k, e) in l.meta.entries.iter().enumerate() {
-            if !use_it[k] {
-                continue;
-            }
+        scored.par_extend(l.meta.entries.par_iter().enumerate().filter(|(k, _)| use_it[*k]).map(|(k, e)| {
             let rp = reflections(&e.peaks, wavelength, x[0], x[x.len() - 1]);
             // the first choice also allows for a zero-point error
             let first = [0.0, -0.6 * tol, 0.6 * tol].iter().map(|z| peak_score(&sp, &at_zero(&rp, *z), tol).0 - z.abs() * ZERO_COST / 100.0).fold(f64::NEG_INFINITY, f64::max);
-            scored.push((first, rp, lid.clone(), k, l.meta.title.clone()));
-        }
+            (first, rp, lid.clone(), k, l.meta.title.clone())
+        }));
     }
     scored.sort_by(|a, b| b.0.total_cmp(&a.0));
     // square roots, as for Raman and FTIR: weak lines count too; the background and twice its scatter are taken off first
     let base = crate::util::median(&yn);
     let scatter = 1.4826 * crate::util::median(&yn.iter().map(|v| (v - base).abs()).collect::<Vec<_>>());
     let yq: Vec<f64> = yn.iter().map(|v| (v - base - 2.0 * scatter).max(0.0).sqrt()).collect();
-    let mut res = Vec::new();
-    for (_, rp, lid, k, title) in scored.into_iter().take(PREFILTER) {
-        let Ok(l) = store.load(&lid) else { continue };
+    let mean = crate::util::mean(&yn);
+    let yc: Vec<f64> = yn.iter().map(|v| v - mean).collect();
+    let (ql, cl) = (dot(&yq, &yq).sqrt(), dot(&yc, &yc).sqrt());
+    scored.truncate(PREFILTER);
+    scored.into_par_iter().filter_map(|(_, rp, lid, k, title)| {
+        let l = store.load(&lid).ok()?;
         let e = &l.meta.entries[k];
         let mut best: Option<Match> = None;
         let mut shown = Vec::new();
@@ -909,19 +917,31 @@ fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: 
         let flat = layers(&rp, (first / 2.0).to_radians().sin() * wavelength / CU_KA, narrow);
         for z in [0.0, z1].into_iter().take(if z1 == 0.0 { 1 } else { 2 }) {
           // the layer lines and the others are drawn once, then added in each proportion
-          let part = |which: bool| -> Vec<f64> { x.iter().map(|&xi| rp.iter().zip(&flat).filter(|(_, l)| **l == which).map(|(p, _)| p[1] * (-0.5 * ((xi - p[0] - z) / (0.08 * narrow)).powi(2)).exp()).sum()).collect() };
+          let part = |which: bool| -> Vec<f64> {
+              let mut out = vec![0.0; x.len()];
+              for (p, _) in rp.iter().zip(&flat).filter(|(_, l)| **l == which) {
+                  // each line only where it is above 1e-21 of its height
+                  let (a, b) = (searchsorted(x, p[0] + z - 0.8 * narrow), searchsorted(x, p[0] + z + 0.8 * narrow));
+                  for i in a..b {
+                      out[i] += p[1] * (-0.5 * ((x[i] - p[0] - z) / (0.08 * narrow)).powi(2)).exp();
+                  }
+              }
+              out
+          };
           let (plain, layer) = (part(false), part(true));
+          let (pp, pl, ll, py, ly) = (dot(&plain, &plain), dot(&plain, &layer), dot(&layer, &layer), dot(&plain, &yc), dot(&layer, &yc));
           for (step, f) in TEXTURE.into_iter().enumerate() {
             let lines: Vec<[f64; 2]> = rp.iter().zip(&flat).map(|(p, l)| [p[0], if *l { p[1] * f } else { p[1] }]).collect();
             let mut r: Vec<f64> = plain.iter().zip(&layer).map(|(a, b)| a + f * b).collect();
-            let m = min_max(&r).1;
-            let m = if m != 0.0 { m } else { 1.0 };
-            r.iter_mut().for_each(|v| *v /= m);
-            let cos = cos_pearson(&r.iter().map(|v| v.sqrt()).collect::<Vec<_>>(), &yq).0;
-            let pear = cos_pearson(&r, &yn).1;
+            let total: f64 = r.iter().sum();
+            let over = |a: f64, n: f64| if n > 0.0 { a / n } else { 0.0 };
+            let cos = over(r.iter().zip(&yq).filter(|(_, q)| **q > 0.0).map(|(v, q)| v.sqrt() * q).sum(), total.sqrt() * ql);
+            let pear = over(py + f * ly, (pp + 2.0 * f * pl + f * f * ll - total * total / x.len() as f64).max(0.0).sqrt() * cl);
             let (ps, pairs) = peak_score(&sp, &at_zero(&lines, z), tol);
             let score = (combine(cos, pear, ps, w) - ZERO_COST * z.abs() / narrow - TEXTURE_COST * step as f64).max(0.0);
             if z == 0.0 && step == 0 {
+                let m = min_max(&r).1;
+                r.iter_mut().for_each(|v| *v /= if m != 0.0 { m } else { 1.0 });
                 shown = r; // drawn where the reference has its lines
             }
             if best.as_ref().is_none_or(|b| score > b.score) {
@@ -933,18 +953,8 @@ fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: 
             }
           }
         }
-        res.extend(best.map(|b| Match { reference: Some(RefCurve { x: x.to_vec(), y: shown }), ..b }));
-    }
-    res
-}
-
-fn cos_pearson(u: &[f64], v: &[f64]) -> (f64, f64) {
-    let cos = |a: &[f64], b: &[f64]| {
-        let n = (dot(a, a) * dot(b, b)).sqrt();
-        if n > 0.0 { dot(a, b) / n } else { 0.0 }
-    };
-    let centred = |a: &[f64]| { let m = crate::util::mean(a); a.iter().map(|v| v - m).collect::<Vec<_>>() };
-    (cos(u, v), cos(&centred(u), &centred(v)))
+        best.map(|b| Match { reference: Some(RefCurve { x: x.to_vec(), y: shown }), ..b })
+    }).collect()
 }
 
 /// Reflectance: compared as band depths (continuum removed over the shared range), so brightness, grain
@@ -1121,7 +1131,7 @@ mod tests {
     use super::*;
     #[test]
     fn peak_score_and_slopes() {
-        let entry = |name: &str, formula: &str| crate::library::Entry { name: name.into(), formula: formula.into(), system: String::new(), info: String::new(), lo: None, hi: None, peaks: vec![], cond: String::new() };
+        let entry = |name: &str, formula: &str| crate::library::Entry { name: name.into(), formula: formula.into(), system: String::new(), info: String::new(), lo: None, hi: None, peaks: vec![], cond: String::new(), rir: None };
         let may = |formula: &str, el: &[String]| allowed("rod_raman", &entry("Calcite", formula), el);
         let met = ["meteorite".to_string()];
         assert!(allowed("rod_raman", &entry("Forsterite (Olivine)", "Mg2SiO4"), &met) && !allowed("rod_raman", &entry("Berlinite", "AlPO4"), &met) && allowed("user_mine", &entry("Berlinite", "AlPO4"), &met));
