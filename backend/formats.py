@@ -4,14 +4,16 @@ Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
 Text tables (.txt .csv .xy .xye .dat .asc .dpt .prn, RRUFF .txt) and .xlsx are handled in processing.py.
 Here: JCAMP-DX (.jdx .dx .jcm), Galactic/Thermo SPC (.spc), Nicolet OMNIC (.spa), Bruker OPUS
-(.0 .1 ...), Renishaw WiRE (.wdf), Agilent (.asp), ASD (.asd), PANalytical (.xrdml), Rigaku (.ras),
-Bruker/Siemens (.uxd) and crystal structures (.cif -> computed powder pattern).
+(.0 .1 ...), Renishaw WiRE (.wdf), Agilent (.asp), ASD (.asd), PANalytical (.xrdml), Rigaku (.ras .rasx),
+Bruker/Siemens (.uxd .raw .brml) and crystal structures (.cif -> computed powder pattern).
 Files holding several spectra (maps, multi-file SPC) yield the first one.
 """
+import io
 import os
 import re
 import struct
 import tempfile
+import zipfile
 import xml.etree.ElementTree as ET
 
 import numpy as np
@@ -226,8 +228,90 @@ def read_ras(raw):
     m = re.search(r'\*RAS_INT_START(.*?)\*RAS_INT_END', raw.decode('latin-1'), re.S)
     if not m:
         raise ValueError('No intensity block in .ras file')
-    a = np.array([ln.split()[:3] for ln in m.group(1).strip().splitlines()], float)
-    return _first_of(_xy(a[:, 0], a[:, 1] * (a[:, 2] if a.shape[1] > 2 else 1), '2theta', 'Counts'), raw.count(b'*RAS_INT_START'))
+    return _first_of(_attenuated(m.group(1)), raw.count(b'*RAS_INT_START'))
+
+
+def _attenuated(text):
+    a = np.array([ln.split()[:3] for ln in text.strip().splitlines()], float)
+    return _xy(a[:, 0], a[:, 1] * (a[:, 2] if a.shape[1] > 2 else 1), '2theta', 'Counts')
+
+
+def _members(raw, pattern):
+    """The matching files of a zip archive, in the order of their numbers, with a reader."""
+    z = zipfile.ZipFile(io.BytesIO(raw))
+    names = [n for n in z.namelist() if re.search(pattern, n)]
+    names.sort(key=lambda n: [int(d) for d in re.findall(r'\d+', n)])
+
+    def read(n):
+        if z.getinfo(n).file_size > 200e6:
+            raise ValueError('The scan in this file is too large')
+        return z.read(n)
+    return names, read
+
+
+def read_rasx(raw):
+    """Rigaku .rasx: a zip archive with 'x y attenuation' rows in Data0/Profile0.txt."""
+    names, read = _members(raw, r'(^|/)Profile\d+\.txt$')
+    if not names:
+        raise ValueError('No profile in .rasx file')
+    return _first_of(_attenuated(read(names[0]).decode('utf-8-sig')), len(names))
+
+
+def read_brml(raw):
+    """Bruker DIFFRAC .brml: a zip archive with one RawData<n>.xml per range. A Datum row holds one step; the
+    RawDataView elements say which of its columns are the angles and which the counts."""
+    names, read = _members(raw, r'(^|/)RawData\d+\.xml$')
+    xsi = '{http://www.w3.org/2001/XMLSchema-instance}type'
+    found, frames = [], False
+    for name in names:
+        for route in ET.fromstring(read(name)).iter('DataRoute'):
+            cx, cy = None, []
+            for v in route.iter('RawDataView'):
+                start, kind = int(v.get('Start', 0)), v.get(xsi, '')
+                fields = [f.get('FieldName') for f in v.iter('FieldDefinitions')]
+                if 'TwoTheta' in fields and cx is None:
+                    cx = start + fields.index('TwoTheta')
+                r = v.find('Recording')
+                frames |= kind == 'ExternallyRecordedRawDataView'
+                if kind == 'RecordedRawDataView' and v.get('Length') == '1' and r is not None:
+                    cy.append((not re.search('count', r.get('LogicName', '') + r.get('Category', ''), re.I), start))
+            rows = [d.text.split(',') for d in route.iter('Datum') if d.text]
+            if cx is not None and cy and len(rows) > 2:
+                found.append((rows, cx, min(cy)[1]))
+                break
+        if found:
+            break
+    if not found:
+        raise ValueError('This file holds two-dimensional detector frames, not a scan; integrate them in DIFFRAC.EVA and save the result as .xy' if frames
+                         else 'No 2theta scan in this .brml file; save it as .xy in DIFFRAC.EVA')
+    rows, cx, cy = found[0]
+    return _first_of(_xy([r[cx] for r in rows], [r[cy] for r in rows], '2theta', 'Counts'), len(names))
+
+
+def read_raw(raw):
+    """Bruker .raw: 'RAW1.01' (DIFFRACplus) and 'RAW4.00' (DIFFRAC.EVA)."""
+    u32, f64 = (lambda o: struct.unpack_from('<I', raw, o)[0]), (lambda o: struct.unpack_from('<d', raw, o)[0])
+    if raw[:7] == b'RAW1.01':
+        o, ranges = 712, u32(12)
+        n, start, step, size = u32(o + 4), f64(o + 16), f64(o + 176), 4
+        data = o + u32(o) + u32(o + 256)
+    elif raw[:4] == b'RAW4':
+        o, ranges = 61, 1
+        while u32(o) not in (0, 160):  # blocks of remarks, each with its type and length
+            if u32(o + 4) < 8:
+                raise ValueError('damaged header')
+            o += u32(o + 4)
+        n, start, step, size = u32(o + 88), f64(o + 72), f64(o + 80), u32(o + 136)
+        data = o + 160 + u32(o + 140)
+        p = data + n * size
+        while p + 160 <= len(raw) and u32(p + 136):  # further ranges follow, built the same way
+            ranges, p = ranges + 1, p + 160 + u32(p + 140) + u32(p + 88) * u32(p + 136)
+    else:
+        raise ValueError('This kind of .raw file is not read here. Save the scan as .xy, .uxd or .ras in the program of the diffractometer; image cubes (.raw with .hdr) open in Maps')
+    if size < 4 or not 0 < step < 90 or data + n * size > len(raw):
+        raise ValueError('No 2theta scan in this .raw file; save it as .xy in DIFFRAC.EVA')
+    y = np.ndarray(n, '<f4', raw, data, size)
+    return _first_of(_xy(start + step * np.arange(n), y, '2theta', 'Counts'), ranges)
 
 
 def read_uxd(raw):
@@ -312,7 +396,7 @@ def read_specdb(raw):
 
 READERS = {'.jdx': read_jcamp, '.dx': read_jcamp, '.jcm': read_jcamp, '.jcamp': read_jcamp, '.spc': read_spc,
            '.spa': read_spa, '.wdf': read_wdf, '.asp': read_asp, '.xrdml': read_xrdml, '.ras': read_ras,
-           '.uxd': read_uxd, '.asd': read_asd, '.cif': read_cif, '.mat': read_specdb}
+           '.rasx': read_rasx, '.uxd': read_uxd, '.brml': read_brml, '.raw': read_raw, '.asd': read_asd, '.cif': read_cif, '.mat': read_specdb}
 
 
 def reader_for(name):
@@ -342,6 +426,45 @@ if __name__ == '__main__':  # self-check against the sample files, if present
     assert r['data'][0][3] == 13 and r['data'][1][3] == 9
     r = read_ras(b'*RAS_INT_START\n10.0 5 1\n10.1 7 2\n10.2 6 1\n*RAS_INT_END\n')
     assert r['data'][1] == [5, 14, 6]
+
+    def zipped(**files):
+        b = io.BytesIO()
+        with zipfile.ZipFile(b, 'w', zipfile.ZIP_DEFLATED) as z:
+            for k, v in files.items():
+                z.writestr(k.replace('_', '/') + ('.txt' if 'Profile' in k else '.xml'), v)
+        return b.getvalue()
+    r = read_rasx(zipped(Data1_Profile0='50 1 1\n51 1 1\n52 1 1', Data0_Profile0='\ufeff10.0\t5\t1\r\n10.1\t7\t2\r\n10.2\t6\t1\r\n'))
+    assert r['data'] == [[10, 10.1, 10.2], [5, 14, 6]] and '2 spectra' in r['note'], r
+    view = '<RawDataView xsi:type="%s" Start="%d" Length="1">%s</RawDataView>'
+    brml = ('<RawData xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><DataRoute>%s<DataViews>'
+            + view % ('VaryingRawDataView', 2, '<Varying><FieldDefinitions FieldName="TwoTheta"/><FieldDefinitions FieldName="Theta"/></Varying>')
+            + view % ('RecordedRawDataView', 4, '<Recording LogicName="Time" Category="Time"/>')
+            + view % ('RecordedRawDataView', 5, '<Recording LogicName="ScanCounter"/>') + '%s</DataViews></DataRoute></RawData>')
+    r = read_brml(zipped(Experiment0_RawData0=brml % ('<Datum>1,1,10,5,.2,7</Datum><Datum>1,1,11,5.5,.2,9</Datum><Datum>1,1,12,6,.2,8</Datum>', '')))
+    assert r['data'] == [[10, 11, 12], [7, 9, 8]] and 'note' not in r, r
+    try:
+        read_brml(zipped(Experiment0_RawData0=brml % ('<Datum>1,1,10,5,.2,7</Datum>', view % ('ExternallyRecordedRawDataView', 0, ''))))
+        raise AssertionError('frames were opened as a scan')
+    except ValueError as e:
+        assert 'detector frames' in str(e), e
+
+    def raw1(n, start, y):
+        h = bytearray(304)
+        struct.pack_into('<IIdd', h, 0, 304, n, start / 2, start)
+        struct.pack_into('<d', h, 176, 0.5)
+        return bytes(h) + np.array(y, '<f4').tobytes()
+    r = read_raw(b'RAW1.01\0' + struct.pack('<II', 1, 2) + bytes(696) + raw1(3, 10, [1, 5, 2]) + raw1(3, 50, [9, 9, 9]))
+    assert r['data'] == [[10, 10.5, 11], [1, 5, 2]] and '2 spectra' in r['note'], r
+
+    def raw4(start, y):
+        h = bytearray(180)  # 160 and a further block of 20
+        struct.pack_into('<ddI', h, 72, start, 0.5, len(y))
+        struct.pack_into('<II', h, 136, 8, 20)
+        return bytes(h) + b''.join(struct.pack('<fI', v, 1) for v in y)
+    head = b'RAW4.00\0' + bytes(53) + struct.pack('<II', 10, 12) + b'USER'
+    r = read_raw(head + raw4(10, [1, 5, 2]) + raw4(50, [9, 9, 9]))
+    assert r['data'] == [[10, 10.5, 11], [1, 5, 2]] and '2 spectra' in r['note'], r
+    assert 'note' not in read_raw(head + raw4(10, [1, 5, 2]))
     r = read_uxd(b'_STEPSIZE = 0.5\n_START = 10\n_COUNTS\n1 2 3 4\n5 6\n')
     assert r['data'][0][-1] == 12.5 and r['data'][1][-1] == 6
     # several ranges / scans / blocks: the first one, with a note

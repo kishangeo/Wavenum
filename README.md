@@ -69,8 +69,8 @@ saved as a JSON preset and batch-applied to all spectra.
 - Optional limits: elements in the sample (e.g. from EDS), or only minerals known from meteorites (after Rubin and Ma 2017).
 - **Many spectra at once:** *Identify all* lists the best match of every open spectrum in one table, with a count per
   mineral and notes on weak matches, saved as .csv.
-- **Cross-technique identification:** load Raman, FTIR, XRD and/or reflectance data of the same sample and list the
-  phases supported by more than one technique.
+- **Cross-technique identification:** load Raman, FTIR, XRD and/or reflectance data of the same mineral and get one
+  ranking from all of them.
 - Library browser: look up any reference by mineral name or formula and overlay it.
 - Import your own folders of RRUFF-style `.txt` spectra as additional libraries.
 
@@ -228,13 +228,14 @@ owners listed on the Spectragryph page for the other collections.
 | Agilent | `.asp` | yes, real file |
 | Crystal structure | `.cif` | yes |
 | PANalytical | `.xrdml` | synthetic input only |
+| Rigaku | `.rasx` | yes, real files |
 | Rigaku | `.ras` | synthetic input only |
-| Bruker / Siemens | `.uxd` | synthetic input only |
+| Bruker / Siemens | `.raw` (versions 1.01 and 4), `.brml` (scans, not two-dimensional frames), `.uxd` | yes, real files |
 | Renishaw WiRE | `.wdf` (single spectra, maps, line and depth scans) | yes, real files |
 | specDB (MATLAB FTIR database) | `.mat` (v7.3); a picker lists every spectrum, spot maps as their mean | yes, real files |
 
-Files containing several spectra load the first non-empty one in the workspace; open them in the Map tab to use all of them. Old-format SPC, Horiba, WITec, Bruker
-`.raw/.brml` and PerkinElmer `.sp` are not supported; export those to text or JCAMP-DX.
+Files containing several spectra load the first non-empty one in the workspace; open them in the Map tab to use all of them. Old-format SPC, Horiba, WITec, older Bruker
+`.raw` and PerkinElmer `.sp` are not supported; export those to text or JCAMP-DX.
 Sample files and bug reports for any format are welcome.
 
 ## Calibrations used

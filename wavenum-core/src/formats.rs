@@ -3,7 +3,7 @@
 //!
 //! Text tables (.txt .csv .xy .dat ... and RRUFF text), Excel (.xlsx .xls .ods), JCAMP-DX (.jdx .dx .jcm),
 //! Galactic/Thermo SPC, Nicolet OMNIC SPA, Bruker OPUS (.0 .1 ...), Renishaw WiRE WDF, Agilent ASP,
-//! PANalytical XRDML, Rigaku RAS, Bruker/Siemens UXD, specDB MATLAB projects (.mat) and CIF (computed powder pattern). Files holding several
+//! PANalytical XRDML, Rigaku RAS and RASX, Bruker/Siemens UXD, RAW and BRML, specDB MATLAB projects (.mat) and CIF (computed powder pattern). Files holding several
 //! spectra yield the first.
 
 use crate::util::Res;
@@ -756,15 +756,113 @@ pub fn read_ras(raw: &[u8]) -> Res<Table> {
     let text = String::from_utf8_lossy(raw);
     let a = text.find("*RAS_INT_START").ok_or("No intensity block in .ras file")?;
     let b = text[a..].find("*RAS_INT_END").map(|i| a + i).ok_or("No intensity block in .ras file")?;
+    Ok(first_of(attenuated(&text[a + 14..b])?, text.matches("*RAS_INT_START").count(), ""))
+}
+
+fn attenuated(text: &str) -> Res<Table> {
     let (mut x, mut y) = (Vec::new(), Vec::new());
-    for line in text[a + 14..b].lines() {
+    for line in text.lines() {
         let v: Vec<f64> = line.split_whitespace().take(3).filter_map(|t| t.parse().ok()).collect();
         if v.len() >= 2 {
             x.push(v[0]);
             y.push(v[1] * v.get(2).copied().unwrap_or(1.0));
         }
     }
-    Ok(first_of(xy(x, y, "2theta", "Counts")?, text.matches("*RAS_INT_START").count(), ""))
+    xy(x, y, "2theta", "Counts")
+}
+
+/// The files `<stem><number>.<ext>` of a zip archive, in the order of the numbers in their paths, and the text of one of them.
+struct Members<'a>(zip::ZipArchive<std::io::Cursor<&'a [u8]>>, Vec<String>);
+impl<'a> Members<'a> {
+    fn new(raw: &'a [u8], stem: &str, ext: &str) -> Res<Self> {
+        let z = zip::ZipArchive::new(std::io::Cursor::new(raw)).map_err(|e| e.to_string())?;
+        let numbered = |n: &str| n.rsplit('/').next().and_then(|f| f.strip_prefix(stem)?.strip_suffix(ext)).is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
+        let mut names: Vec<String> = z.file_names().filter_map(|n| n.ok()).map(|n| n.into_owned()).filter(|n| numbered(n)).collect();
+        names.sort_by_key(|n| n.split(|c: char| !c.is_ascii_digit()).filter_map(|d| d.parse::<u64>().ok()).collect::<Vec<_>>());
+        Ok(Self(z, names))
+    }
+    fn text(&mut self, name: &str) -> Res<String> {
+        use std::io::Read;
+        const MOST: u64 = 200_000_000;
+        let mut b = Vec::new();
+        self.0.by_name(name).map_err(|e| e.to_string())?.take(MOST + 1).read_to_end(&mut b).map_err(|e| e.to_string())?;
+        if b.len() as u64 > MOST {
+            return Err("The scan in this file is too large".into());
+        }
+        Ok(String::from_utf8_lossy(&b).trim_start_matches('\u{feff}').to_string())
+    }
+}
+
+/// Rigaku .rasx: a zip archive with 'x y attenuation' rows in Data0/Profile0.txt.
+pub fn read_rasx(raw: &[u8]) -> Res<Table> {
+    let mut m = Members::new(raw, "Profile", ".txt")?;
+    let first = m.1.first().cloned().ok_or("No profile in .rasx file")?;
+    Ok(first_of(attenuated(&m.text(&first)?)?, m.1.len(), ""))
+}
+
+/// Bruker DIFFRAC .brml: a zip archive with one RawData<n>.xml per range. A Datum row holds one step; the
+/// RawDataView elements say which of its columns are the angles and which the counts.
+pub fn read_brml(raw: &[u8]) -> Res<Table> {
+    let mut m = Members::new(raw, "RawData", ".xml")?;
+    let mut frames = false;
+    for name in m.1.clone() {
+        let text = m.text(&name)?;
+        let doc = roxmltree::Document::parse(&text).map_err(|e| e.to_string())?;
+        for route in doc.descendants().filter(|n| n.has_tag_name("DataRoute")) {
+            let (mut cx, mut cy): (Option<usize>, Option<(bool, usize)>) = (None, None);
+            for v in route.descendants().filter(|n| n.has_tag_name("RawDataView")) {
+                let start: usize = v.attribute("Start").and_then(|s| s.parse().ok()).unwrap_or(0);
+                let kind = v.attribute(("http://www.w3.org/2001/XMLSchema-instance", "type")).unwrap_or("");
+                let field = v.descendants().filter(|n| n.has_tag_name("FieldDefinitions")).position(|f| f.attribute("FieldName") == Some("TwoTheta"));
+                cx = cx.or(field.map(|i| start + i));
+                frames |= kind == "ExternallyRecordedRawDataView";
+                if let (true, Some(r)) = (kind == "RecordedRawDataView" && v.attribute("Length") == Some("1"), v.children().find(|c| c.has_tag_name("Recording"))) {
+                    let counts = ["LogicName", "Category"].iter().any(|a| r.attribute(*a).unwrap_or("").to_lowercase().contains("count"));
+                    cy = Some(cy.map_or((!counts, start), |c| c.min((!counts, start))));
+                }
+            }
+            let (Some(cx), Some((_, cy))) = (cx, cy) else { continue };
+            let rows: Vec<Vec<f64>> = route.descendants().filter(|n| n.has_tag_name("Datum")).filter_map(|d| d.text())
+                .map(|t| t.split(',').map(|v| v.trim().parse().unwrap_or(f64::NAN)).collect()).collect();
+            if rows.len() > 2 {
+                let col = |c: usize| rows.iter().map(|r| r.get(c).copied().unwrap_or(f64::NAN)).collect();
+                return Ok(first_of(xy(col(cx), col(cy), "2theta", "Counts")?, m.1.len(), ""));
+            }
+        }
+    }
+    Err(if frames { "This file holds two-dimensional detector frames, not a scan; integrate them in DIFFRAC.EVA and save the result as .xy" }
+        else { "No 2theta scan in this .brml file; save it as .xy in DIFFRAC.EVA" }.into())
+}
+
+/// Bruker .raw: 'RAW1.01' (DIFFRACplus) and 'RAW4.00' (DIFFRAC.EVA).
+pub fn read_raw(raw: &[u8]) -> Res<Table> {
+    let int = |o: usize| u32le(raw, o).map(|v| v as usize);
+    let (n, start, step, size, data, ranges);
+    if raw.starts_with(b"RAW1.01") {
+        let o = 712;
+        (n, start, step, size, ranges) = (int(o + 4)?, f64le(raw, o + 16)?, f64le(raw, o + 176)?, 4, int(12)?);
+        data = o + int(o)? + int(o + 256)?;
+    } else if raw.starts_with(b"RAW4") {
+        let mut o = 61;
+        while !matches!(int(o)?, 0 | 160) { // blocks of remarks, each with its type and length
+            o += int(o + 4).ok().filter(|l| *l >= 8).ok_or("damaged header")?;
+        }
+        (n, start, step, size) = (int(o + 88)?, f64le(raw, o + 72)?, f64le(raw, o + 80)?, int(o + 136)?);
+        data = o + 160 + int(o + 140)?;
+        let (mut p, mut k) = (data.saturating_add(n.saturating_mul(size)), 1);
+        while p.saturating_add(160) <= raw.len() && int(p + 136)? > 0 { // further ranges follow, built the same way
+            p = p.saturating_add(160 + int(p + 140)?).saturating_add(int(p + 88)?.saturating_mul(int(p + 136)?));
+            k += 1;
+        }
+        ranges = k;
+    } else {
+        return Err("This kind of .raw file is not read here. Save the scan as .xy, .uxd or .ras in the program of the diffractometer; image cubes (.raw with .hdr) open in Maps".into());
+    }
+    if size < 4 || !(step > 0.0 && step < 90.0) || data.saturating_add(n.saturating_mul(size)) > raw.len() {
+        return Err("No 2theta scan in this .raw file; save it as .xy in DIFFRAC.EVA".into());
+    }
+    let y = (0..n).map(|i| f32le(raw, data + i * size).map(|v| v as f64)).collect::<Res<Vec<f64>>>()?;
+    Ok(first_of(xy((0..n).map(|i| start + step * i as f64).collect(), y, "2theta", "Counts")?, ranges, ""))
 }
 
 /// Bruker/Siemens UXD: '_START', '_STEPSIZE' keywords then counts (or 2theta/count pairs).
@@ -858,7 +956,10 @@ pub fn parse_file(name: &str, raw: &[u8]) -> Res<Table> {
         "asp" => read_asp(raw),
         "xrdml" => read_xrdml(raw),
         "ras" => read_ras(raw),
+        "rasx" => read_rasx(raw),
         "uxd" => read_uxd(raw),
+        "brml" => read_brml(raw),
+        "raw" if raw.starts_with(b"RAW") || raw[..raw.len().min(2000)].contains(&0) => read_raw(raw), // otherwise a text table
         "asd" => read_asd(raw),
         "mat" => read_specdb(raw),
         "xlsx" | "xls" | "xlsm" | "ods" => parse_excel(raw),
@@ -929,6 +1030,68 @@ mod tests {
         let x = read_xrdml(br#"<xrdMeasurements xmlns="http://www.xrdml.com/XRDMeasurement/1.5"><xrdMeasurement><scan><dataPoints><positions axis="2Theta" unit="deg"><startPosition>10</startPosition><endPosition>20</endPosition></positions><intensities unit="counts">1 2 3 9 3 2 1 1 1 1 1</intensities></dataPoints></scan></xrdMeasurement></xrdMeasurements>"#).unwrap();
         assert_eq!(x.data[0][3], 13.0);
         assert_eq!(x.data[1][3], 9.0);
+    }
+    #[test]
+    fn diffractometer_files() {
+        use std::io::Write;
+        let zipped = |files: &[(&str, &str)]| {
+            let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            for (n, t) in files {
+                z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+                z.write_all(t.as_bytes()).unwrap();
+            }
+            z.finish().unwrap().into_inner()
+        };
+        let two = |t: &Table| t.note.as_deref().is_some_and(|n| n.contains("2 spectra"));
+        let r = parse_file("a.rasx", &zipped(&[("Data1/Profile0.txt", "50 1 1\n51 1 1\n52 1 1"), ("Data0/Profile0.txt", "\u{feff}10.0\t5\t1\r\n10.1\t7\t2\r\n10.2\t6\t1\r\n")])).unwrap();
+        assert!(r.data == [[10.0, 10.1, 10.2], [5.0, 14.0, 6.0]] && two(&r), "{r:?}");
+        let view = |kind: &str, start: u8, inner: &str| format!(r#"<RawDataView xsi:type="{kind}" Start="{start}" Length="1">{inner}</RawDataView>"#);
+        let brml = |rows: &str, more: &str| format!(r#"<RawData xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><DataRoute>{rows}<DataViews>{}{}{}{more}</DataViews></DataRoute></RawData>"#,
+            view("VaryingRawDataView", 2, r#"<Varying><FieldDefinitions FieldName="TwoTheta"/><FieldDefinitions FieldName="Theta"/></Varying>"#),
+            view("RecordedRawDataView", 4, r#"<Recording LogicName="Time" Category="Time"/>"#), view("RecordedRawDataView", 5, r#"<Recording LogicName="ScanCounter"/>"#));
+        let r = parse_file("a.brml", &zipped(&[("Experiment0/RawData0.xml", &brml("<Datum>1,1,10,5,.2,7</Datum><Datum>1,1,11,5.5,.2,9</Datum><Datum>1,1,12,6,.2,8</Datum>", ""))])).unwrap();
+        assert!(r.data == [[10.0, 11.0, 12.0], [7.0, 9.0, 8.0]] && r.note.is_none(), "{r:?}");
+        let e = parse_file("a.brml", &zipped(&[("Experiment0/RawData0.xml", &brml("<Datum>1,1,10,5,.2,7</Datum>", &view("ExternallyRecordedRawDataView", 0, "")))])).unwrap_err();
+        assert!(e.contains("detector frames"), "{e}");
+        let raw1 = |start: f64, y: [f32; 3]| {
+            let mut h = vec![0u8; 304];
+            h[..4].copy_from_slice(&304u32.to_le_bytes());
+            h[4..8].copy_from_slice(&3u32.to_le_bytes());
+            h[16..24].copy_from_slice(&start.to_le_bytes());
+            h[176..184].copy_from_slice(&0.5f64.to_le_bytes());
+            y.iter().for_each(|v| h.extend(v.to_le_bytes()));
+            h
+        };
+        let mut b = b"RAW1.01\0\x01\0\0\0\x02\0\0\0".to_vec();
+        b.resize(712, 0);
+        b.extend([raw1(10.0, [1.0, 5.0, 2.0]), raw1(50.0, [9.0; 3])].concat());
+        let r = parse_file("a.raw", &b).unwrap();
+        assert!(r.data == [[10.0, 10.5, 11.0], [1.0, 5.0, 2.0]] && two(&r), "{r:?}");
+        assert!(parse_file("a.raw", &b[..1020]).is_err());
+        let raw4 = |start: f64, y: [f32; 3]| {
+            let mut h = vec![0u8; 180];
+            h[72..80].copy_from_slice(&start.to_le_bytes());
+            h[80..88].copy_from_slice(&0.5f64.to_le_bytes());
+            (h[88], h[136], h[140]) = (3, 8, 20);
+            y.iter().for_each(|v| { h.extend(v.to_le_bytes()); h.extend([1, 0, 0, 0]) });
+            h
+        };
+        let mut b = b"RAW4.00".to_vec();
+        b.resize(61, 0);
+        b.extend(b"\x0a\0\0\0\x0c\0\0\0USER");
+        b.extend(raw4(10.0, [1.0, 5.0, 2.0]));
+        assert!(parse_file("a.raw", &b).unwrap().note.is_none());
+        b.extend(raw4(50.0, [9.0; 3]));
+        let r = parse_file("a.raw", &b).unwrap();
+        assert!(r.data == [[10.0, 10.5, 11.0], [1.0, 5.0, 2.0]] && two(&r), "{r:?}");
+        assert_eq!(parse_file("t.raw", b"10 5\n11 7\n12 6\n").unwrap().data[1], [5.0, 7.0, 6.0]);
+        // real files on this computer, if any: print what was read, for comparison with the Python version
+        for f in std::env::var("WAVENUM_XRD_FILES").unwrap_or_default().split(';').filter(|f| !f.is_empty()) {
+            match parse_file(f, &std::fs::read(f).unwrap()) {
+                Ok(t) => println!("{f} {} {:?} {:?} {:.6} {:?}", t.data[0].len(), t.data[0][0], t.data[0].last(), t.data[1].iter().sum::<f64>(), t.note),
+                Err(e) => println!("{f} {}", e.replace(f, "")),
+            }
+        }
     }
     #[test]
     fn specdb_samples() {

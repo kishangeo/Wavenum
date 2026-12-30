@@ -3,13 +3,13 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import { XIcon } from './icons'
 import { NumField } from './NumField'
-import { chance, inTen } from './chance'
+import { chance, combine, inTen } from './chance'
 import { TransmittanceHint } from './Preprocess'
 import { TECH, TUBES, api, appConfig, csvHead, inTauri, dataOf, reflectanceOf, download, useActive, useStore, niceNames, isElement, pressable, type Lib, type Match, type Mixture, type Spectrum, type Technique } from './store'
 declare const __APP_VERSION__: string
 
 type Hit = { lib: string; k: number; name: string; formula: string; system: string; info: string; library: string }
-type Cross = { name: string; mean: number; by: Partial<Record<Technique, number>> }
+type Cross = ReturnType<typeof combine> & { from: string }
 type Answer = { matches: Match[]; mixture: Mixture | null; sample?: { x: number[]; y: number[] } }
 /** One spectrum in the table of "Identify all". */
 type Row = { id: string; name: string; proc: Spectrum['proc']; best?: Match; second?: Match; unclear: boolean; note: string; mixture: string; odds?: ReturnType<typeof chance> }
@@ -129,7 +129,7 @@ export default function MineralId() {
   const [q, setQ] = useState('')
   const [found, setFound] = useState<{ q: string; hits: Hit[] }>({ q: '', hits: [] })
   const hits = found.q === q ? found.hits : []
-  const [cross, setCross] = useState<Cross[] | null>(null)
+  const [cross, setCross] = useState<Cross | null>(null)
 
   const refresh = () => api<Lib[]>('/libraries').then(l => {
     const fresh = l.filter(x => !keep.seen.has(x.id))
@@ -169,7 +169,9 @@ export default function MineralId() {
   const [all, setAll] = useState(table)
   const ready = !busy && picked && tolOk && w.some(x => x > 0) && (vnir || moss || !elWrong.length)
   useEffect(() => () => { stop = true }, [])
-  const techsWithData = (Object.keys(TECH) as Technique[]).filter(t => t !== 'moss' && st.spectra.some(s => s.technique === t))
+  // what cross-technique ID uses: the first spectrum of each technique, the visible ones when they are of several techniques
+  const firstOf = (l: Spectrum[]) => (Object.keys(TECH) as Technique[]).flatMap(t => t === 'moss' ? [] : l.filter(s => s.technique === t).slice(0, 1))
+  const shown = firstOf(st.spectra.filter(s => s.visible)), toCross = shown.length > 1 ? shown : firstOf(st.spectra)
 
   const body = (t: Technique, d: { x: number[]; y: number[] }, extra: object) => ({
     x: d.x, y: d.y, technique: t, libraries: (libs ?? []).filter(l => l.technique === t && !off.has(l.id)).map(l => l.id),
@@ -216,20 +218,13 @@ export default function MineralId() {
   const crossId = async () => {
     setBusy('Cross-matching…')
     try {
-      const acc: Record<string, Cross> = {}
-      for (const t of techsWithData) {
-        const s = st.spectra.find(x => x.technique === t && x.visible) ?? st.spectra.find(x => x.technique === t)!
-        const base = !s.pipeline.some(p => p.enabled && p.type === 'baseline')
-        const r = await api<{ matches: Match[] }>('/match', body(t, t === 'vnir' ? await reflectanceOf(s) : dataOf(s), { n: 40, auto_baseline: base }))
-        for (const m of niceNames(r.matches)) {
-          const key = m.key
-          acc[key] ??= { name: m.name, mean: 0, by: {} }
-          acc[key].by[t] = Math.max(acc[key].by[t] ?? 0, m.score)
-        }
+      const lists: [Technique, Match[]][] = []
+      for (const s of toCross) {
+        const t = s.technique
+        const r = await api<{ matches: Match[] }>('/match', body(t, t === 'vnir' ? await reflectanceOf(s) : dataOf(s), { n: 40, auto_baseline: autoBase && !correctedOf(s) && t !== 'vnir' }))
+        lists.push([t, niceNames(r.matches)])
       }
-      const out = Object.values(acc).filter(c => Object.keys(c.by).length > 1)
-      out.forEach(c => { const v = Object.values(c.by) as number[]; c.mean = v.reduce((p, n) => p + n, 0) / v.length })
-      setCross(out.sort((p, n) => n.mean - p.mean).slice(0, 10))
+      setCross({ ...combine(lists), from: toCross.map(s => s.name).join(' + ') })
     } catch (e) { st.fail(e) } finally { setBusy('') }
   }
   const importFolder = async () => {
@@ -320,9 +315,9 @@ export default function MineralId() {
           ? <button className="btn w-full" onClick={() => { stop = true }}>Stop</button>
           : <button className="btn w-full" disabled={!ready} onClick={searchAll} title="Searches each spectrum with the settings above and lists the best match of each">Identify all {group.length} spectra</button>)}
         {!a && <p className="text-center text-[11px] text-slate-500">Load a spectrum first: drop a file or open an example in the Data panel.</p>}
-        {techsWithData.length > 1 && (
-          <button className="btn w-full" disabled={!!busy} onClick={crossId} title="Matches one spectrum per technique and keeps phases found by more than one">
-            Cross-technique ID ({techsWithData.map(t => TECH[t].label).join(' + ')})
+        {toCross.length > 1 && (
+          <button className="btn w-full" disabled={!!busy} onClick={crossId} title={`Matches one spectrum per technique of the same mineral and puts the lists together: ${toCross.map(s => s.name).join(', ')}`}>
+            Cross-technique ID ({toCross.map(s => TECH[s.technique].label).join(' + ')})
           </button>
         )}
       </div>
@@ -345,15 +340,17 @@ export default function MineralId() {
       </div>
 
       {cross && (
-        <div className="card text-xs">
-          <div className="mb-1 flex items-center"><span className="label flex-1">Supported by several techniques</span>
+        <div id="mi-cross" className="card text-xs">
+          <div className="mb-1 flex items-center"><span className="label flex-1">Several techniques together</span>
             <button className="text-slate-400 hover:text-rose-500" onClick={() => setCross(null)}><XIcon /></button></div>
-          {!cross.length && <p className="text-slate-500">No phase appears in the top matches of more than one technique.</p>}
-          {cross.map(c => (
-            <div key={c.name} className="flex items-baseline gap-2 border-t border-slate-200 py-0.5 dark:border-slate-800">
+          <p className="mb-1 break-words text-slate-500">From {cross.from}</p>
+          {!cross.rows.length && <p className="text-slate-500">Nothing found.</p>}
+          {cross.apart ? <p className="mb-1 text-amber-700 dark:text-amber-400">These spectra do not point to one mineral: they may be of different minerals or a mixture, or the mineral may be missing from a library. Identify each spectrum by itself.</p>
+            : standard && cross.p !== null && <p className="mb-1 text-slate-500">Such a first mineral was right in {inTen(cross.p)} tests, if all these spectra are of one mineral that is in the libraries.</p>}
+          {cross.rows.slice(0, 10).map(c => (
+            <div key={c.key} className="flex items-baseline gap-2 border-t border-slate-200 py-0.5 dark:border-slate-800">
               <span className="flex-1 truncate font-semibold">{c.name}</span>
-              <span className="text-[11px] text-slate-500">{(Object.keys(c.by) as Technique[]).map(t => `${TECH[t].label} ${c.by[t]!.toFixed(0)}`).join(' · ')}</span>
-              <span className="tabular-nums font-semibold text-teal-600 dark:text-teal-400">{c.mean.toFixed(1)}%</span>
+              <span className="tabular-nums text-[11px] text-slate-500">{cross.techs.map(t => `${TECH[t].label} ${c.by[t]?.toFixed(0) ?? '–'}`).join(' · ')}</span>
             </div>
           ))}
         </div>

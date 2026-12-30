@@ -98,6 +98,8 @@ def parse_table(rows):
 
 def parse_file(name, raw):
     reader = formats.reader_for(name)
+    if reader is formats.read_raw and raw[:3] != b'RAW' and b'\0' not in raw[:2000]:
+        reader = None  # a text table that is called .raw
     if reader:
         try:
             return reader(raw)
@@ -428,6 +430,7 @@ if __name__ == '__main__':  # self-check
     for s in (dict(type='convert', params=dict(mode='nm2shift', laser=0)), dict(type='resample', params=dict(step=5000)), dict(type='baseline', params={})):
         assert run_pipeline([1, 2, 4], [3, 1, 2], [s]) == dict(x=[1, 2, 4], y=[3, 1, 2]), s  # impossible settings leave the data alone
     assert parse_file('s.ras', b'*RAS_INT_START\n10 5 1\n11 7 1\n12 6 1\n*RAS_INT_END')['data'][1] == [5, 7, 6]
+    assert parse_file('s.raw', b'10 5\n11 7\n12 6\n')['data'][1] == [5, 7, 6]
     t = parse_file('a.txt', b'# meta line\nShift;Int\n100,5;1,0\n101,5;2,0\n102,5;3,0\n')
     assert t['columns'] == ['Shift', 'Int'] and t['data'][0][0] == 100.5, t
     print('processing ok')
