@@ -4,7 +4,7 @@ import type React from 'react'
 import { useEffect, useRef } from 'react'
 import { CheckIcon, CircleIcon } from './icons'
 import { create } from 'zustand'
-import { TECH, decimal, useStore } from './store'
+import { MOD, TECH, decimal, useStore } from './store'
 import { curveColor, snap, traceCurve } from './trace'
 
 const NAMES = ['Xmin', 'Xmax', 'Ymin', 'Ymax'] as const
@@ -101,7 +101,7 @@ export function DigitizerCanvas() {
     if (!k) return useStore.getState().fail(new Error('Only paper there: click on the curve itself.'))
     d.set({ ...k, clicks: [[x, y]] })
   }
-  const step = !d.img ? 'Upload a PNG / JPG / TIFF / PDF of a spectrum plot in the Digitizer tab.'
+  const step = !d.img ? `Open a picture of a spectrum (PNG, JPG, TIFF or PDF) in the Digitizer tab, drop it here, or paste it (${MOD}V).`
     : d.pts.length < points(d) ? `Click the ${NAMES[d.pts.length]} calibration point on the axis (${d.pts.length + 1}/${points(d)}).`
       : !d.color ? 'Now click on the curve, away from its labels.' : 'Where the trace leaves the curve, click the curve again. Then send it to the workspace.'
 

@@ -69,34 +69,53 @@ export function traceCurve(im: Pixels, xa: number, xb: number, color: RGB, tol: 
   }
   const on = (x: number, y: number) => mask[y * W + x] === 1
 
-  // horizontal frame lines: unbroken over (nearly) the whole calibrated width. The curve lies between the nearest two.
+  const paper = paperOf(im), ink = (x: number, y: number) => y >= 0 && y < H && dist(data, (y * W + x) * 4, paper) > 30
+  // horizontal frame lines, in any colour: unbroken over (nearly) the whole calibrated width. The curve lies between the nearest two.
   const need = 0.9 * (x1 - x0), lines: { y: number; l: number; r: number }[] = [], mid = (x0 + x1) >> 1
   for (let y = 0; y < H; y++) {
-    if (!on(mid, y)) continue
+    if (!ink(mid, y)) continue
     let l = mid, r = mid
-    while (l > 0 && on(l - 1, y)) l--
-    while (r < W - 1 && on(r + 1, y)) r++
-    if (r - l >= need && Math.abs(y - cy) > 1) lines.push({ y, l, r })
+    while (l > 0 && ink(l - 1, y)) l--
+    while (r < W - 1 && ink(r + 1, y)) r++
+    if (r - l >= need) lines.push({ y, l, r })
   }
-  const above = lines.filter(v => v.y < cy).pop(), below = lines.find(v => v.y > cy)
+  // a grid line does the same, but there the sides of the plot go on both ways
+  const reach = Math.max(15, Math.round(0.04 * (x1 - x0)))
+  const goesOn = (x: number, y: number) => { for (let k = 0; k <= reach; k++) if (!ink(x, y - k) || !ink(x, y + k)) return false; return true }
+  const side = (x: number, step: number, y: number) => { for (let k = 0; k <= reach; k++) if (goesOn(x + k * step, y)) return true; return false }  // ticks may stick out
+  // at the click only a line in another colour than the curve can be one
+  const other = (y: number) => { let n = 0; for (let x = x0; x <= x1; x++) if (on(x, y)) n++; return n < 0.5 * (x1 - x0) }
+  const grid = lines.filter(({ y, l, r }) => (Math.abs(y - cy) > 1 || other(y)) && side(l, 1, y) && side(r, -1, y))
+  const frames = lines.filter(v => Math.abs(v.y - cy) > 1 && !grid.includes(v))
+  const above = frames.filter(v => v.y < cy).pop(), below = frames.find(v => v.y > cy)
   const y0 = above ? above.y + 1 : 0, y1 = below ? below.y - 1 : H - 1
   const frame = below || above
   if (frame) { x0 = Math.min(x0, frame.l); x1 = Math.max(x1, frame.r) }
   const tall = (above && below ? 0.6 : 0.3) * (y1 - y0), edge = Math.max(8, (x1 - x0) * 0.015)
 
-  // dotted and dashed grid lines: broken many times and present in every tenth of the width
-  const dotted = new Uint8Array(H)
-  for (let y = y0; y <= y1; y++) {
-    const tenth = new Array(10).fill(0); let breaks = 0, was = false
-    for (let x = x0; x <= x1; x++) { const o = on(x, y); if (o) tenth[Math.min(9, Math.floor((x - x0) / (x1 - x0 + 1) * 10))]++; if (o !== was) breaks++; was = o }
-    if (breaks > 40 && Math.min(...tenth) > (x1 - x0) * 0.025) dotted[y] = 1
+  // dotted and dashed grid lines: strokes at an even distance over the whole width or height (a noisy flat curve is broken
+  // as often, but unevenly)
+  const isDotted = (n: number, at: (k: number) => boolean) => {
+    const starts: number[] = [], tenth = new Array(10).fill(0); let was = false
+    for (let k = 0; k < n; k++) { const o = at(k); if (o) tenth[Math.floor(k / n * 10)]++; if (o && !was) starts.push(k); was = o }
+    if (starts.length < 20 || Math.min(...tenth) < n * 0.0125) return false
+    return [1, 2].some(m => {  // every stroke, or (dash and dot in turn) every second one
+      const steps = starts.slice(m).map((v, k) => v - starts[k]), step = median(steps)
+      return steps.filter(v => Math.abs(v - step) <= 1).length > 0.7 * steps.length
+    })
   }
+  const dotted = new Uint8Array(H)
+  for (let y = y0; y <= y1; y++) if (isDotted(x1 - x0 + 1, k => on(x0 + k, y))) dotted[y] = 1
+  for (const { y } of grid) for (let v = Math.max(y0, y - 2); v <= Math.min(y1, y + 2); v++) {
+    let n = 0; for (let x = x0; x <= x1; x++) if (on(x, v)) n++
+    if (n > 0.5 * (x1 - x0)) dotted[v] = 1  // with its soft edge
+  }
+  const whole = (x: number) => { let n = 0; for (let y = y0; y <= y1; y++) if (on(x, y)) n++; return n > 0.9 * (y1 - y0) }
 
-  const runs: Run[][] = []; let left = 0, right = x1 - x0 + 1
+  const runs: Run[][] = [], bars = new Set<number>(); let left = 0, right = x1 - x0 + 1
   for (let x = x0; x <= x1; x++) {
-    const col: Run[] = [], tenth = new Array(10).fill(0); let breaks = 0, was = false
-    for (let y = y0; y <= y1; y++) { const o = on(x, y); if (o) tenth[Math.min(9, Math.floor((y - y0) / (y1 - y0 + 1) * 10))]++; if (o !== was) breaks++; was = o }
-    if (breaks > 40 && Math.min(...tenth) > (y1 - y0) * 0.025) { runs.push(col); continue }  // a dotted line down the plot
+    const col: Run[] = []
+    if (x - x0 >= edge && x1 - x >= edge && frame && (whole(x) || isDotted(y1 - y0 + 1, k => on(x, y0 + k)))) { runs.push([]); bars.add(x); continue }
     for (let y = y0; y <= y1; y++) if (on(x, y)) {
       const last = col[col.length - 1]
       if (last && y - last.b <= 2) last.b = y
@@ -125,13 +144,14 @@ export function traceCurve(im: Pixels, xa: number, xb: number, color: RGB, tol: 
   const first = Math.min(...fixed.keys())
 
   // cheapest chain of runs: a jump costs 1.5 per pixel between two runs (breaks of 2 pixels are free), a column without the curve 0.3
-  let states: State[] = []
+  let states: State[] = [], unseen = 0  // columns of a grid line just passed: a steep curve goes on by about a run in each
   for (let x = x0; x <= x1; x++) {
+    if (bars.has(x)) { unseen++; continue }
     const only = fixed.get(x), next: State[] = []
     for (const r of only ? [only] : runs[x - x0]) {
       let cost = x <= first ? (x - x0) * 0.3 : Infinity, prev: State | null = null  // the curve may begin here
       for (const s of states) {
-        const gap = Math.max(0, r.a - s.b - 3, s.a - r.b - 3)
+        const free = 3 + unseen * Math.max(r.b - r.a, s.b - s.a), gap = Math.max(0, r.a - s.b - free, s.a - r.b - free)
         const c = s.cost + 1.5 * gap + 0.0002 * Math.abs(r.a + r.b - s.a - s.b)
         if (c < cost) { cost = c; prev = s }
       }
@@ -139,6 +159,7 @@ export function traceCurve(im: Pixels, xa: number, xb: number, color: RGB, tol: 
     }
     // a chain skips this column only where its line is broken
     if (!only) for (const s of states) if (!next.some(q => q.a <= s.b + 3 && q.b >= s.a - 3)) next.push({ ...s, cost: s.cost + 0.3 })
+    unseen = 0
     // ponytail: the 60 cheapest chains are kept; more only if a figure stacks more curves than that
     states = next.length > 60 ? next.sort((p, q) => p.cost - q.cost).slice(0, 60) : next
   }

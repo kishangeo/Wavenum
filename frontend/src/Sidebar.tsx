@@ -64,6 +64,7 @@ export default function Sidebar() {
     } catch (e) { st.fail(`${data.name}: ${e instanceof Error ? e.message : e}`) }
     for (const f of all) {
       if (f === hdr || f === data) continue
+      if (/^image\/|\/pdf$/.test(f.type) || /\.(png|jpe?g|tiff?|bmp|gif|webp|pdf)$/i.test(f.name)) { st.set({ tab: 'dig' }); await loadDigitizerFile(f); continue }  // a picture of a spectrum
       if (/\.(sli|img|bsq|bil|bip)$/i.test(f.name)) { st.fail(`${f.name}: select its header (.hdr) together with it`); continue }
       setLoading(f.name)
       try {
@@ -105,28 +106,27 @@ export default function Sidebar() {
       } catch (e) { st.fail(`${f.name}: ${e instanceof Error ? e.message : e}`) } finally { setLoading('') }
     }
   }
-  // files dropped anywhere in the window load too, unless a drop zone (map, digitizer) already took them
+  // files dropped anywhere in the window load too, unless the map tab takes them
   const up = useRef(upload)
   up.current = upload
   useEffect(() => {
     const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }
     // a hint covers the window while files are dragged over it (enter/leave fire per element, hence the count)
     let depth = 0
-    const enter = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files') && !['map', 'dig'].includes(useStore.getState().tab)) setDragging(++depth > 0) }
+    const enter = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files') && useStore.getState().tab !== 'map') setDragging(++depth > 0) }
     const leave = () => { depth = Math.max(0, depth - 1); if (!depth) setDragging(false) }
     const drop = (e: DragEvent) => {
       depth = 0; setDragging(false)
       if (e.defaultPrevented || !e.dataTransfer?.files.length) return
       e.preventDefault()
-      if (!['map', 'dig'].includes(useStore.getState().tab)) up.current(e.dataTransfer.files)
+      if (useStore.getState().tab !== 'map') up.current(e.dataTransfer.files)
     }
-    // Ctrl+V outside a text field: pasted columns (e.g. copied from Excel) load as a spectrum
+    // Ctrl+V outside a text field: pasted columns (e.g. copied from Excel) load as a spectrum, a copied picture opens in the digitizer
     const paste = (e: ClipboardEvent) => {
       if (isTyping(e.target) || useStore.getState().help) return
-      const files = e.clipboardData?.files
-      if (files?.length) { e.preventDefault(); up.current(files); return }
-      const text = e.clipboardData?.getData('text/plain')
-      if (!text || !/\d[\s,;]+-?\d/.test(text)) return
+      const files = e.clipboardData?.files, text = e.clipboardData?.getData('text/plain')
+      // numbers first: Excel puts a picture of the cells beside them
+      if (!text || !/\d[\s,;]+-?\d/.test(text)) { if (files?.length) { e.preventDefault(); up.current(files) } return }
       e.preventDefault()
       up.current([new File([text], 'pasted.txt', { type: 'text/plain' })])
     }

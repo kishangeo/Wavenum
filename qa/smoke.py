@@ -39,14 +39,14 @@ const digitize = async file => { const old = document.querySelector('canvas'); i
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })) }
   await zz(300); if (btn('Send to workspace').disabled) throw new Error(card(/Trace curve/)); await click('Send to workspace'); await zz(1500);
   const t = document.querySelector('.js-plotly-plot').data.at(-1); let m = 0; t.y.forEach((v, i) => { if (v > t.y[m]) m = i }); return `${t.x.length} points, band at ${t.x[m].toFixed(1)}, height ${t.y[m].toFixed(0)}` };
-// two stacked black curves in a frame, without numbers on the y axis, as an uncompressed grey TIFF; one click follows the lower one
+// two stacked black curves in a frame, without numbers on the y axis, as an uncompressed grey TIFF, pasted; one click follows the lower one
 const stacked = async () => { const W = 1200, H = 800, g = new Uint8Array(W * H).fill(255), box = (a, b, c, d) => { for (let y = b; y <= d; y++) g.fill(0, y * W + a, y * W + c + 1) };
   box(100, 50, 1100, 52); box(100, 700, 1100, 702); box(100, 50, 102, 700); box(1098, 50, 1100, 700); box(100, 700, 102, 715); box(1098, 700, 1100, 715); box(496, 180, 500, 235); box(504, 180, 508, 235);
   const low = x => 650 - 400 / (1 + ((x - 502) / 8) ** 2) - 3 * Math.sin(x * 7), up = x => 160 - 60 / (1 + ((x - 800) / 10) ** 2);
   for (const f of [low, up]) for (let x = 105; x < 1096; x++) { const a = f(x), b = f(x + 1); box(x, Math.round(Math.min(a, b)), x + 1, Math.round(Math.max(a, b)) + 1) }
   const t = [[256, W], [257, H], [258, 8], [259, 1], [262, 1], [273, 122], [277, 1], [278, H], [279, W * H]], h = new DataView(new ArrayBuffer(122)); h.setUint16(0, 0x4949); h.setUint16(2, 42, true); h.setUint32(4, 8, true); h.setUint16(8, t.length, true);
   t.forEach(([k, v], i) => { h.setUint16(10 + 12 * i, k, true); h.setUint16(12 + 12 * i, 4, true); h.setUint32(14 + 12 * i, 1, true); h.setUint32(18 + 12 * i, v, true) });
-  await click('Digitizer'); const d = new DataTransfer(), f = document.querySelector('input[type=file][accept*=tif]'); d.items.add(new File([h, g], 'stacked.tif')); f.files = d.files; f.dispatchEvent(new Event('change', { bubbles: true }));
+  await click('Digitizer'); await click('Peaks'); const d = new DataTransfer(); d.items.add(new File([h, g], 'stacked.tif')); document.body.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: d }));
   const c = await until(() => { const c = document.querySelector('canvas'); return c && c.width === W && c.height === H && c }); await zz(300); const no = () => [...document.querySelectorAll('label')].find(l => /No numbers/.test(l.textContent)).querySelector('input'); if (!no().checked) no().click(); await zz(300);
   const at = async (x, y) => { const b = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: b.left + x / W * b.width, clientY: b.top + y / H * b.height })); await zz(300) };
   await at(104, 710); await at(1096, 710); for (const [n, v] of [['Xmin', 200], ['Xmax', 1200]]) { const e = document.querySelector(`[aria-label="${n} value"]`); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })) }
@@ -161,6 +161,7 @@ try:
         ('png', 'return digitize("hematite_raman_figure.png")', 'band at 29'),  # hematite 292 cm-1
         ('pdf', 'return digitize("hematite_raman_figure.pdf")', 'band at 29'),
         ('stacked tiff', 'return stacked()', 'whole curve, height 1.00, flat beside it, band in place'),
+        ('paste cells', 'const d = new DataTransfer(); d.items.add(new File([new Uint8Array(9)], "image.png", { type: "image/png" })); d.setData("text/plain", Array.from({ length: 40 }, (_, i) => `${200 + i}\\t${i % 7}`).join(String.fromCharCode(10))); document.body.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: d })); await until(() => /^pasted/.test(document.title)); return document.title', 'pasted'),  # Excel adds a picture of the cells
         *([('update', 'return update()', 'Wavenum 9.9.9 is available: Could not download the update. Check your internet connection and try again.')] if WIN else []),
         ('pdf labels', 'await click("XRD"); await click("Preprocess"); return pdfText()', '2|q| '),  # 2 theta: q in the Symbol font
         ('painted', 'return String(await Promise.race([new Promise(r => requestAnimationFrame(() => r(true))), zz(3000).then(() => false)]))', ''),  # is the window drawn at all? (screenshots)

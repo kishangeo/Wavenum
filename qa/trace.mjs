@@ -1,5 +1,5 @@
 // Check of the digitizer's tracing (frontend/src/trace.ts) on a drawn figure: frame, ticks, two stacked black curves
-// with noise, a label on a peak. Run: node qa/trace.mjs (Node.js 22.18 or newer). Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
+// with noise, a label on a peak; then the same with a grid. Run: node qa/trace.mjs (Node.js 22.18 or newer). Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 import assert from 'node:assert'
 import { curveColor, snap, traceCurve } from '../frontend/src/trace.ts'
 
@@ -21,13 +21,17 @@ box(247, 206, 249, 240); box(252, 206, 254, 240)                                
 
 assert.equal(curveColor(im, 120, 300, 3), null, 'only paper there')
 assert(Math.abs(snap(im, [157, 447], 0, 6)[0] - 160.5) <= 1, 'an axis click moves to its tick')
-curves.forEach((f, n) => {
+const check = grid => curves.forEach((f, n) => {
   const x0 = 400, k = curveColor(im, x0, Math.round(f(x0)) + 3, 3)
   const t = traceCurve(im, L, R, k.color, k.tol, [[x0, f(x0) + 3]])
-  assert(t.length > 0.97 * (R - L), `curve ${n}: ${t.length} points`)
+  assert(t.length > 0.97 * (R - L), `${grid} grid, curve ${n}: ${t.length} points`)
   const off = t.map(([x, y]) => Math.min(...[-1, 0, 1].map(d => Math.abs(f(x + d) - y)))).sort((a, b) => a - b)
-  assert(off[Math.floor(off.length * 0.98)] < 6, `curve ${n}: off by ${off[Math.floor(off.length * 0.98)]}`)
+  assert(off[Math.floor(off.length * 0.98)] < 6, `${grid} grid, curve ${n}: off by ${off[Math.floor(off.length * 0.98)]}`)
   const top = t.reduce((a, b) => (b[1] < a[1] ? b : a)), want = [250, 300][n]
-  assert(Math.abs(top[0] - want) <= 2 && Math.abs(top[1] - f(want)) < 6, `curve ${n}: top at ${top}, not ${want}, ${f(want)}`)
+  assert(Math.abs(top[0] - want) <= 2 && Math.abs(top[1] - f(want)) < 6, `${grid} grid, curve ${n}: top at ${top}, not ${want}, ${f(want)}`)
 })
+check('no')
+for (const x of [160, 260, 360, 460, 560]) box(x, 22, x, 439)                                    // solid lines down the plot,
+for (const y of [120, 200, 280, 360]) for (let x = L; x < R; x += 8) box(x, y, x + 4, y)          // dashed ones across it
+check('with')
 console.log('trace OK')
