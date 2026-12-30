@@ -207,7 +207,9 @@ type State = {
   plotMode: 'overlay' | 'stacked'; showBaseline: boolean; peakEdit: boolean
   sample?: { x: number[]; y: number[] }  // what was compared (background removed, band depths), for the mirror plot
   matches: Match[]; mixture: Mixture | null; selMatch: number | null // -1: the fit of the mixture
-  matchOf?: { id: string; proc?: Proc }  // the spectrum (and its processing) the matches belong to
+  matchOf?: { id: string; proc?: Proc; ran?: string; wl?: number }  // the spectrum (its processing, search settings and wavelength) the matches belong to
+  results: Partial<Record<Technique, Pick<State, 'activeId' | 'sample' | 'matches' | 'mixture' | 'selMatch' | 'matchOf'>>>  // of the other techniques, shown again on return
+  working: number  // spectra being processed now
   wl: number  // X-ray wavelength for patterns that do not have their own (a TUBES weighted average, or any other)
   fig: Fig; hiddenCurves: string[]; history: { id: string; pipeline: Step[]; batch?: number }[]; error: string | null; ok?: boolean  // the message shown; ok = it reports a success
   help: boolean
@@ -259,6 +261,7 @@ export const useStore = create<State>((set, get) => {
     timers[id] = setTimeout(async () => {
       const s = get().spectra.find(s => s.id === id)
       if (!s) return
+      set(st => ({ working: st.working + 1 }))
       try {
         const proc = await api<Proc>('/process', { x: s.x, y: s.y, steps: s.pipeline })
         // a newer change is already being processed: its result counts, not this one
@@ -267,21 +270,26 @@ export const useStore = create<State>((set, get) => {
         processed.set(id, s.pipeline)
         const cur = get().spectra.find(x => x.id === id)!
         get().patch(id, keepFit ? { proc } : { proc, fit: undefined, peaks: was ? movedPeaks(cur.peaks, was, s.pipeline, proc) : cur.peaks })
-      } catch (e) { get().fail(e) }
+      } catch (e) { get().fail(e) } finally { set(st => ({ working: st.working - 1 })) }
     }, 60)
   }
   return {
     technique: 'raman', dark: savedDark(), tab: 'pre', spectra: [], activeId: null,
     plotMode: 'overlay', showBaseline: false, peakEdit: false,
-    matches: [], mixture: null, selMatch: null,
+    matches: [], mixture: null, selMatch: null, results: {}, working: 0,
     fig: { font: 'Arial', size: 10, xLabel: '', yLabel: '', ticks: 'outside', legend: true, widthMm: 180, heightMm: 110, dpi: 600, format: 'png' },
     hiddenCurves: [], wl: TUBES[0][1],
     history: [], error: null, help: false,
     set: p => set(p),
-    setTechnique: technique => set(st => ({
-      technique, matches: [], mixture: null, selMatch: null,
-      activeId: st.spectra.find(s => s.technique === technique)?.id ?? null,
-    })),
+    setTechnique: technique => set(st => {
+      if (technique === st.technique) return {}
+      const { activeId, sample, matches, mixture, selMatch, matchOf } = st, back = st.results[technique], has = (id?: string | null) => st.spectra.some(s => s.id === id && s.technique === technique)
+      return {
+        technique, results: { ...st.results, [st.technique]: { activeId, sample, matches, mixture, selMatch, matchOf } },
+        ...(back && has(back.matchOf?.id) ? back : { matches: [], mixture: null, selMatch: null }),
+        activeId: has(back?.activeId) ? back!.activeId : st.spectra.find(s => s.technique === technique)?.id ?? null,
+      }
+    }),
     addSpectrum: (name, x, y, technique, wl) => {
       const t = technique ?? get().technique
       if (t === 'vnir') {

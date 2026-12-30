@@ -48,7 +48,7 @@ function BuildLibraries({ onDone }: { onDone: () => void }) {
 // the tab unmounts when another tab is picked; keep the list so coming back shows it at once
 let libCache: Lib[] | null = null
 // matching settings outlive the tab too, so the results on screen keep matching the settings shown
-const keep = { off: new Set<string>(), seen: new Set<string>(), tol: {} as Partial<Record<Technique, number>>, w: {} as Partial<Record<Technique, number[]>>, mixture: false, meteorite: false, unusual: false, elements: '', autoBase: true, usePeaks: false, ran: '', wl: 0 }
+const keep = { off: new Set<string>(), seen: new Set<string>(), tol: {} as Partial<Record<Technique, number>>, w: {} as Partial<Record<Technique, number[]>>, mixture: false, hydrated: false, meteorite: false, unusual: false, elements: '', autoBase: true, usePeaks: false }
 // table of the last "Identify all"; also outlives the tab
 let table: { technique: Technique; settings: string; total: number; rows: Row[] } | null = null
 let stop = false
@@ -114,9 +114,10 @@ export default function MineralId() {
   const tolMax = +(tech.tol * 2).toFixed(2) // beyond ~2x the default window wrong phases overtake the right one (quartz example at 24 cm-1)
   const tolOk = tol >= tolMin && tol <= tolMax
   const [ws, setWs] = useState(keep.w)
+  const [hydrated, setHydrated] = useState(keep.hydrated)
   const wStd = (t: Technique) => (t === 'raman' ? [0.1, 0.8, 0.1] : t === 'ftir' || t === 'vnir' ? [0.4, 0.6, 0] : [0.4, 0.2, 0.4]) // Raman, FTIR and VNIR: best in tests with spectra of RRUFF and other laboratories
   const wOf = (t: Technique) => ws[t] ?? wStd(t)
-  const w = wOf(st.technique), standard = `${w}` === `${wStd(st.technique)}`, setW = (v: number[]) => setWs({ ...ws, [st.technique]: v })
+  const w = wOf(st.technique), standard = `${w}` === `${wStd(st.technique)}` && !(vnir && hydrated), setW = (v: number[]) => setWs({ ...ws, [st.technique]: v })
   const [mixture, setMixture] = useState(keep.mixture)
   const [autoBase, setAutoBase] = useState(keep.autoBase)
   const [usePeaks, setUsePeaks] = useState(keep.usePeaks)
@@ -126,8 +127,8 @@ export default function MineralId() {
   const elWords = elText.split(/[^A-Za-z]+/).filter(Boolean).map(e => e[0].toUpperCase() + e.slice(1).toLowerCase())
   const elWrong = elWords.filter(e => !isElement(e))
   const [wl, setWl] = useWl()
-  useEffect(() => { Object.assign(keep, { off, w: ws, mixture, meteorite, unusual, autoBase, usePeaks, elements: elText }) }, [off, ws, mixture, meteorite, unusual, autoBase, usePeaks, elText])
-  const settings = JSON.stringify([st.technique, tol, w, [...off].sort(), mixture, meteorite, unusual, autoBase, usePeaks, elWords.join()])
+  useEffect(() => { Object.assign(keep, { off, w: ws, mixture, hydrated, meteorite, unusual, autoBase, usePeaks, elements: elText }) }, [off, ws, mixture, hydrated, meteorite, unusual, autoBase, usePeaks, elText])
+  const settings = JSON.stringify([st.technique, tol, w, [...off].sort(), mixture, vnir && hydrated, meteorite, unusual, autoBase, usePeaks, elWords.join()])
   const [folder, setFolder] = useState('')
   const [busy, setBusy] = useState('')
   const [q, setQ] = useState('')
@@ -183,8 +184,16 @@ export default function MineralId() {
     x: d.x, y: d.y, technique: t, libraries: (libs ?? []).filter(l => l.technique === t && !off.has(l.id)).map(l => l.id),
     tolerance: t === st.technique ? tol : TECH[t].tol, weights: wOf(t), wavelength, elements: t === 'vnir' || t === 'moss' ? null : [...elWords, ...(meteorite ? ['meteorite'] : []), ...(unusual && t === 'xrd' ? ['unusual'] : [])], ...extra,
   })
+  // Reflectance to search with; only 1.7 to 2.6 µm when small amounts of clays, sulfates and carbonates are looked for (iron bands of the ground then do not count).
+  const reflOf = async (s: Spectrum) => {
+    const d = await reflectanceOf(s)
+    if (!hydrated) return d
+    const inside = d.x.map(v => v >= 1.7 && v <= 2.6)
+    if (inside.filter(Boolean).length < 20) throw new Error('This spectrum has too few points between 1.7 and 2.6 µm for a search of the hydration bands')
+    return { x: d.x.filter((_, i) => inside[i]), y: d.y.filter((_, i) => inside[i]) }
+  }
   const ask = async (s: Spectrum): Promise<Answer> => {
-    const r = await api<Answer>('/match', body(st.technique, vnir ? await reflectanceOf(s) : dataOf(s), wlOf(s), {
+    const r = await api<Answer>('/match', body(st.technique, vnir ? await reflOf(s) : dataOf(s), wlOf(s), {
       mixture: mixture && !vnir && !moss, auto_baseline: autoBase && !correctedOf(s) && !vnir && !moss,
       peaks: usePeaks && s.peaks.length ? s.peaks.map(p => [p.x, p.y]) : null,
     }))
@@ -195,9 +204,7 @@ export default function MineralId() {
     setBusy('Searching…')
     try {
       const r = await ask(s)
-      keep.ran = settings
-      keep.wl = wlOf(s)
-      st.set({ activeId: s.id, matchOf: { id: s.id, proc: s.proc }, sample: r.sample, matches: r.matches, mixture: r.mixture, selMatch: r.mixture?.likely ? -1 : r.matches.length ? 0 : null })
+      st.set({ activeId: s.id, matchOf: { id: s.id, proc: s.proc, ran: settings, wl: wlOf(s) }, sample: r.sample, matches: r.matches, mixture: r.mixture, selMatch: r.mixture?.likely ? -1 : r.matches.length ? 0 : null })
       requestAnimationFrame(() => document.getElementById(r.mixture?.likely ? 'mi-mixture' : 'mi-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     } catch (e) { st.fail(e) } finally { setBusy('') }
   }
@@ -228,7 +235,7 @@ export default function MineralId() {
       const lists: [Technique, Match[]][] = []
       for (const s of toCross) {
         const t = s.technique
-        const r = await api<{ matches: Match[] }>('/match', body(t, t === 'vnir' ? await reflectanceOf(s) : dataOf(s), wlOf(s), { n: 40, auto_baseline: autoBase && !correctedOf(s) && t !== 'vnir' }))
+        const r = await api<{ matches: Match[] }>('/match', body(t, t === 'vnir' ? await reflOf(s) : dataOf(s), wlOf(s), { n: 40, auto_baseline: autoBase && !correctedOf(s) && t !== 'vnir' }))
         lists.push([t, niceNames(r.matches)])
       }
       setCross({ ...combine(lists), from: toCross.map(s => s.name).join(' + ') })
@@ -302,7 +309,8 @@ export default function MineralId() {
           <input type="checkbox" checked={autoBase && !corrected} disabled={corrected} onChange={e => setAutoBase(e.target.checked)} />
           Auto-baseline for the search {corrected && <span className="text-slate-500">(already corrected)</span>}
         </label>}
-        {vnir && <p className="text-[11px] text-slate-500">Reflectance is compared as band depths after continuum removal, so brightness and slope do not count. Minerals without bands here (quartz, feldspar, opaque phases) are found poorly. For a rock or meteorite, tick the meteorite library above and untick the minerals.</p>}
+        {vnir && <p className="text-[11px] text-slate-500">Reflectance is compared as band depths after continuum removal, so brightness and slope do not count. Minerals without bands here (quartz, feldspar, opaque phases) are found poorly. In a soil or rock the strongest bands decide: of 562 laboratory mixtures, the first mineral was in the sample for 69 %. To find a few percent of a clay, sulfate or carbonate, divide by plain ground of the same kind first (Data panel, Arithmetic) and use the hydration bands only. Divided by different ground, wrong minerals can score above 95. For a rock or meteorite, tick the meteorite library above and untick the minerals.</p>}
+        {vnir && <label className="flex items-center gap-2 text-xs" title="For small amounts in a dark or rusty ground: the iron bands of the ground do not count then. Works best on a spectrum divided by plain ground (Data panel, Arithmetic, ÷)"><input type="checkbox" checked={hydrated} onChange={e => setHydrated(e.target.checked)} /> Hydration bands only, 1.7–2.6 µm (clays, sulfates, carbonates)</label>}
         {!vnir && !moss && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={mixture} onChange={e => setMixture(e.target.checked)} /> Look for a mixture (up to 4 minerals)</label>}
         {!vnir && !moss && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={meteorite} onChange={e => setMeteorite(e.target.checked)} /> Meteorite minerals only</label>}
         {st.technique === 'xrd' && <label className="flex items-center gap-2 text-xs" title="For patterns measured in a diamond anvil cell, press or furnace. Otherwise structures above 0.5 GPa or 450 K, or from theory, are compared only for minerals without an ordinary one"><input type="checkbox" checked={unusual} onChange={e => setUnusual(e.target.checked)} /> Measured under pressure or heating</label>}
@@ -431,7 +439,7 @@ export default function MineralId() {
               download(`${name}_mineral_id.csv`, [`# Wavenum ${__APP_VERSION__} Mineral ID, ${TECH[st.technique].label}, spectrum ${a?.name ?? ''}`, ...(st.mixture?.likely ? [`# possible mixture (spectral weights or wt%): ${mixText(st.mixture)}; R² ${st.mixture.r2.toFixed(3)}`] : odds ? [`# matches like the first one were right in ${(odds.p * 100).toFixed(0)} % of tests with minerals in the libraries${odds.group ? `; group ${odds.group.name}: ${(odds.group.p * 100).toFixed(0)} %` : ''}`] : []), head, ...rows].join('\n'), 'text/csv')
             }}>Save .csv</button></div>
           Match score: how closely the spectrum resembles each reference, not a probability{odds ? '; how often such a match was right is given with the first candidate' : ''}. It combines cos (cosine similarity), r ({st.technique === 'raman' || st.technique === 'ftir' || vnir ? 'correlation of the slopes' : 'Pearson correlation'}) and peaks (share of peaks matched).
-          {(keep.ran && (keep.ran !== settings || st.technique === 'xrd' && keep.wl !== wl) || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}
+          {(st.matchOf?.ran && (st.matchOf.ran !== settings || st.technique === 'xrd' && st.matchOf.wl !== wl) || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}
           {glass && <p id="mi-glass" className="text-amber-700 dark:text-amber-400">This pattern has no sharp peaks. It looks amorphous, like glass, or the crystals are only a few nanometres in size. The names below are not an identification.</p>}
           {!glass && st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
           {weak && !st.mixture?.likely && <p className="text-amber-700 dark:text-amber-400">Weak match: more often wrong than right in tests. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture (tick the mixture search above) or need a better baseline'}.</p>}
@@ -451,7 +459,7 @@ export default function MineralId() {
               <div className="ml-6 break-words text-slate-500">{[m.formula, m.system].filter(Boolean).join(' · ') || '—'}</div>
               <div className="ml-6 break-words text-[11px] text-slate-500">cos {m.cosine.toFixed(2)} · r {m.pearson.toFixed(2)} · peaks {(m.peak * 100).toFixed(0)}%{m.shift ? ` · ${shiftText(m.shift, st.technique)}` : ''}{(m.texture ?? 1) > 1 ? ' · layer lines raised, as for grains lying flat' : ''} · {m.library} {m.info}</div>
               {i === 0 && odds && !st.mixture?.likely && <div className="ml-6 text-slate-600 dark:text-slate-300" title="Measured with spectra of known minerals and the default weights, from the score and its lead over the next mineral">
-                Such matches were right in {inTen(odds.p)} tests{odds.group && inTen(odds.group.p) !== inTen(odds.p) ? <> (the group, <b>{odds.group.name}</b>, in {inTen(odds.group.p)})</> : ''}, if your mineral is in the libraries.</div>}
+                Such matches were right in {inTen(odds.p)} tests{odds.group && inTen(odds.group.p) !== inTen(odds.p) ? <> (the group, <b>{odds.group.name}</b>, in {inTen(odds.group.p)})</> : ''}, if your mineral is in the libraries{vnir ? ' and makes up most of the sample' : ''}.</div>}
               {i === 0 && close && <div className="ml-6 text-[11px] text-amber-700 dark:text-amber-400">Close call:{' '}
                 <button type="button" className="font-medium underline" onClick={e => { e.stopPropagation(); st.set({ selMatch: st.matches.indexOf(close) }) }}>{close.name}</button>{' '}
                 {close.score > m.score ? `scores ${(close.score - m.score).toFixed(1)} points more, but ${st.technique === 'raman' ? 'is a rarer mineral or fewer of its references fit' : 'is a rarer mineral'}` : m.score - close.score < 0.05 ? 'scores the same' : `scores within ${(m.score - close.score).toFixed(1)} points`}. {st.technique === 'xrd' ? 'Minerals of the same structure, such as augite and diopside, have nearly the same pattern: enter the elements measured (EDS) to decide.' : 'Select it to see its mirror plot and compare the main bands.'}

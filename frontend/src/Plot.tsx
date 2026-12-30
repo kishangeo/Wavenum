@@ -281,7 +281,7 @@ export default function Plot() {
             <button key={m} aria-pressed={st.plotMode === m} className={`rounded-md px-3 py-0.5 text-xs font-medium transition-colors ${st.plotMode === m ? 'bg-white text-slate-900 shadow-sm shadow-black/10 dark:bg-slate-600 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`} onClick={() => st.set({ plotMode: m })}>{m === 'overlay' ? 'Overlay' : 'Stacked'}</button>
           ))}
         </div>
-        <label className="ml-2 flex items-center gap-1 text-xs"><input type="checkbox" checked={st.showBaseline} onChange={e => st.set({ showBaseline: e.target.checked })} /> {st.technique === 'vnir' ? 'Show continuum' : 'Show baseline'}</label>
+        <label className="ml-2 flex items-center gap-1 text-xs" title={st.technique === 'vnir' ? 'Show the continuum' : 'Show the baseline that is subtracted'}><input type="checkbox" checked={st.showBaseline} onChange={e => st.set({ showBaseline: e.target.checked })} /> {st.technique === 'vnir' ? 'Continuum' : 'Baseline'}</label>
         <div className="flex-1" />
         <Curves />
         <button className="btn btn-plain" disabled={!active} onClick={() => active && download(`${active.name}_processed.csv`, toCsv(active, ','), 'text/csv')}>Data .csv</button>
@@ -290,6 +290,7 @@ export default function Plot() {
       </div>
       <div className="relative min-h-0 flex-1">
         <div ref={ref} className="absolute inset-0" />
+        {st.working > 0 && <span role="status" className="late absolute left-2 top-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs dark:bg-slate-700">Processing…</span>}
         {!st.spectra.some(s => s.technique === st.technique) && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white p-6 text-center dark:bg-[#1c1c1e]">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-10 text-slate-300 dark:text-slate-600" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17l4-6 3 4 4-10 3 8 4-3" /></svg>

@@ -160,7 +160,7 @@ export default function App() {
           {hasData && st.tab === 'pre' && (
             <button className="mx-2 -mt-1 mb-1 self-start text-left text-xs font-medium text-teal-700 hover:underline dark:text-teal-400" onClick={() => st.set({ tab: 'id' })}>Next: identify the mineral in Mineral ID →</button>
           )}
-          <div key={st.tab} className="fade-in min-h-0 flex-1 overflow-y-auto p-2">
+          <div key={st.tab} className="fade-in min-h-0 flex-1 overflow-y-auto p-2 pr-3">
             {st.tab === 'pre' && <Preprocess />}
             {st.tab === 'peaks' && <Peaks key={st.technique} />}
             {st.tab === 'id' && <MineralId />}
