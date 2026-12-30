@@ -1107,6 +1107,7 @@ mod tests {
         let known = ["Mg".to_string(), "Si".to_string()];
         assert!(phase_key("Barite") == phase_key("Baryte") && phase_key("Barite (Wards)") == phase_key("Baryte") && phase_key("AllaniteCe") == phase_key("Allanite-(Ce)"));
         assert!(phase_key("Monazite") == phase_key("Monazite-(Ce)") && phase_key("Monazite") != phase_key("Monazite-(La)") && is_common("Monazite-(La)"));
+        assert!(phase_key("Muscovite-2M1") == phase_key("Muscovite") && phase_key("Spodumene-II") != phase_key("Spodumene"));
         assert!(phase_key("Antarcticite (Sr)") != phase_key("Antarcticite") && phase_key("Diamond") != phase_key("Lonsdaleite"));
         assert!(is_meteoritic("Baryte") && is_meteoritic("Apatite-(CaF)"));
         let keys: Vec<String> = ["a", "a", "a", "b"].map(String::from).to_vec();

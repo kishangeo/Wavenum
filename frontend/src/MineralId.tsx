@@ -3,6 +3,7 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import { XIcon } from './icons'
 import { NumField } from './NumField'
+import { chance, inTen } from './chance'
 import { TransmittanceHint } from './Preprocess'
 import { TECH, TUBES, api, appConfig, csvHead, inTauri, dataOf, reflectanceOf, download, useActive, useStore, niceNames, isElement, pressable, type Lib, type Match, type Mixture, type Spectrum, type Technique } from './store'
 declare const __APP_VERSION__: string
@@ -11,7 +12,7 @@ type Hit = { lib: string; k: number; name: string; formula: string; system: stri
 type Cross = { name: string; mean: number; by: Partial<Record<Technique, number>> }
 type Answer = { matches: Match[]; mixture: Mixture | null; sample?: { x: number[]; y: number[] } }
 /** One spectrum in the table of "Identify all". */
-type Row = { id: string; name: string; proc: Spectrum['proc']; best?: Match; second?: Match; unclear: boolean; note: string; mixture: string }
+type Row = { id: string; name: string; proc: Spectrum['proc']; best?: Match; second?: Match; unclear: boolean; note: string; mixture: string; odds?: ReturnType<typeof chance> }
 type BuildStatus = { running: boolean; step: string; done: number; total: number; log: string[]; error: string | null }
 
 // Download the open databases and build the full libraries (RRUFF, ROD, COD and others) in the background.
@@ -80,17 +81,14 @@ const samePhase = (a: string, b: string) => { const x = phaseKey(a), y = phaseKe
 
 const shiftText = (s: number, t: Technique) => t === 'xrd' ? `lines ${s > 0 ? '+' : '−'}${Math.abs(s)}° from the reference` : `bands ${s > 0 ? '+' : '−'}${Math.abs(s)} cm⁻¹ from the reference`
 
-// 368 RRUFF and ROD Raman spectra searched without themselves: under 60 right in 33 % (7 of 21), otherwise in 84 %; 324 of shocked meteorites: 39 % (71 of 181) and 78 %
-// 549 RRUFF and 75 Kimmel Center FTIR spectra: under 80 right in 35 % (29 of 84), otherwise in 85 %
-// 600 USGS and RELAB reflectance spectra: under 85 right in 24 % (19 of 78), otherwise in 70 %; within 3 points of the next in 41 %
-// 600 calculated XRD patterns (zero shift, noise, width) searched without themselves: under 75 right in 12 % (15 of 128), otherwise in 74 %
-const weakUnder = (t: Technique) => t === 'xrd' ? 75 : t === 'raman' ? 60 : t === 'vnir' ? 85 : 80
 /** How far to trust the first match: another phase as close, or a score too low. */
-const doubts = (t: Technique, ms: Match[], libs: Lib[]) => {
+const doubts = (t: Technique, ms: Match[], libs: Lib[], standard: boolean) => {
   const top = ms[0], rival = ms.slice(1).find(m => !samePhase(top.name, m.name))
+  const odds = standard && top && !tagOf(top.library, libs) ? chance(t, ms) : null  // measured with minerals and the default weights
   return {
+    odds,
     close: rival && top.peak > 0 && top.score - rival.score < (t === 'moss' ? 2 : 3) ? rival : null,
-    weak: t !== 'moss' && top?.peak > 0 && top.score < weakUnder(t) && !tagOf(top.library, libs),
+    weak: !!odds && odds.p < 0.4,
   }
 }
 // has the user already baseline-corrected this spectrum?
@@ -112,8 +110,9 @@ export default function MineralId() {
   const tolMax = +(tech.tol * 2).toFixed(2) // beyond ~2x the default window wrong phases overtake the right one (quartz example at 24 cm-1)
   const tolOk = tol >= tolMin && tol <= tolMax
   const [ws, setWs] = useState(keep.w)
-  const wOf = (t: Technique) => ws[t] ?? (t === 'raman' ? [0.1, 0.8, 0.1] : t === 'ftir' || t === 'vnir' ? [0.4, 0.6, 0] : [0.4, 0.2, 0.4]) // Raman, FTIR and VNIR: best in tests with spectra of RRUFF and other laboratories
-  const w = wOf(st.technique), setW = (v: number[]) => setWs({ ...ws, [st.technique]: v })
+  const wStd = (t: Technique) => (t === 'raman' ? [0.1, 0.8, 0.1] : t === 'ftir' || t === 'vnir' ? [0.4, 0.6, 0] : [0.4, 0.2, 0.4]) // Raman, FTIR and VNIR: best in tests with spectra of RRUFF and other laboratories
+  const wOf = (t: Technique) => ws[t] ?? wStd(t)
+  const w = wOf(st.technique), standard = `${w}` === `${wStd(st.technique)}`, setW = (v: number[]) => setWs({ ...ws, [st.technique]: v })
   const [mixture, setMixture] = useState(keep.mixture)
   const [autoBase, setAutoBase] = useState(keep.autoBase)
   const [usePeaks, setUsePeaks] = useState(keep.usePeaks)
@@ -163,9 +162,8 @@ export default function MineralId() {
   // results belong to the spectrum that was searched, not to whichever is selected now
   const own = !!a && st.matchOf?.id === a.id
   const searched = own ? null : st.spectra.find(s => s.id === st.matchOf?.id)
-  const { close, weak } = doubts(st.technique, st.matches, libs ?? [])
+  const { close, weak, odds } = doubts(st.technique, st.matches, libs ?? [], standard)
   const shortXrd = st.technique === 'xrd' && !!a && a.x[a.x.length - 1] - a.x[0] < 30 // degrees 2-theta
-  const weakBelow = weakUnder(st.technique)
   const corrected = !!a && correctedOf(a)
   const group = st.spectra.filter(s => s.technique === st.technique)
   const [all, setAll] = useState(table)
@@ -204,8 +202,8 @@ export default function MineralId() {
       try {
         const { matches: m, mixture: mix } = await ask(s)
         if (m.length) {
-          const { close, weak } = doubts(s.technique, m, libs ?? [])
-          Object.assign(row, { best: { ...m[0], ref: undefined }, second: m[1] && { ...m[1], ref: undefined }, mixture: mixText(mix), unclear: m[0].peak === 0 || weak, note: m[0].peak === 0 ? 'no peaks matched' : [weak && 'weak match', close && `close call with ${close.name}`].filter(Boolean).join(', ') })
+          const { close, weak, odds } = doubts(s.technique, m, libs ?? [], standard)
+          Object.assign(row, { odds: mix?.likely ? null : odds, best: { ...m[0], ref: undefined }, second: m[1] && { ...m[1], ref: undefined }, mixture: mixText(mix), unclear: m[0].peak === 0 || weak, note: m[0].peak === 0 ? 'no peaks matched' : [weak && 'weak match', close && `close call with ${close.name}`].filter(Boolean).join(', ') })
         } else row.note = 'nothing found'
       } catch (e) { row.note = e instanceof Error ? e.message : String(e) } // one bad spectrum does not end the run
       rows.push(row)
@@ -365,8 +363,8 @@ export default function MineralId() {
         <div id="mi-all" className="card text-xs">
           <div className="flex items-center"><span className="label flex-1">{all.rows.length < all.total ? `${all.rows.length} of ${all.total} spectra` : `All ${all.total} spectra`}</span>
             <button type="button" className="btn btn-plain !py-0.5 text-[11px]" title="Save this table as CSV" onClick={() => download(`wavenum_mineral_id_all.csv`, [csvHead(`Mineral ID, ${tech.label}`),
-              'spectrum,best match,formula,library,reference,score %,second match,score %,note,possible mixture (spectral weights)',
-              ...all.rows.map(r => [r.name, r.best?.name ?? '', r.best?.formula ?? '', r.best?.library ?? '', r.best?.info ?? '', r.best?.score.toFixed(1) ?? '', r.second?.name ?? '', r.second?.score.toFixed(1) ?? '', r.note, r.mixture].map(cell).join(','))].join('\n'), 'text/csv')}>Save .csv</button>
+              'spectrum,best match,formula,library,reference,score %,right in tests %,group,group right in tests %,second match,score %,note,possible mixture (spectral weights)',
+              ...all.rows.map(r => [r.name, r.best?.name ?? '', r.best?.formula ?? '', r.best?.library ?? '', r.best?.info ?? '', r.best?.score.toFixed(1) ?? '', r.odds ? (r.odds.p * 100).toFixed(0) : '', r.odds?.group?.name ?? '', r.odds?.group ? (r.odds.group.p * 100).toFixed(0) : '', r.second?.name ?? '', r.second?.score.toFixed(1) ?? '', r.note, r.mixture].map(cell).join(','))].join('\n'), 'text/csv')}>Save .csv</button>
             <button className="text-slate-400 hover:text-rose-500" aria-label="Close the table" onClick={() => setAll(table = null)}><XIcon /></button></div>
           <p className="text-[11px] text-slate-500">Best match of each spectrum: a first sorting, not a confirmed identification. Click a row to see all its candidates and the plot.</p>
           <p className="mt-1">{tally(all.rows)}</p>
@@ -380,6 +378,7 @@ export default function MineralId() {
                   <div className="truncate text-slate-500" title={r.name}>{r.name}</div>
                   <div className="flex items-baseline gap-2">
                     <span className="flex-1 truncate font-semibold">{r.best?.name ?? '—'}</span>
+                    {r.odds && <span className="tabular-nums text-slate-500" title="How often such a match was right in tests">right {inTen(r.odds.p)}</span>}
                     {r.best && <span className="tabular-nums font-semibold text-teal-600 dark:text-teal-400">{r.best.score.toFixed(1)}%</span>}
                   </div>
                   {r.mixture && <div className="text-slate-500">Possible mixture: {r.mixture}</div>}
@@ -425,12 +424,12 @@ export default function MineralId() {
               const head = 'rank,mineral,formula,crystal system,library,reference,score %,cosine,pearson r,peaks matched %'
               const rows = st.matches.map((m, i) => [i + 1, m.name, m.formula, m.system, m.library, m.info, m.score.toFixed(1), m.cosine.toFixed(3), m.pearson.toFixed(3), (m.peak * 100).toFixed(0)].map(cell).join(','))
               const name = (a?.name ?? 'spectrum').replace(/[^\w.-]+/g, '_')
-              download(`${name}_mineral_id.csv`, [`# Wavenum ${__APP_VERSION__} Mineral ID, ${TECH[st.technique].label}, spectrum ${a?.name ?? ''}`, ...(st.mixture?.likely ? [`# possible mixture (spectral weights): ${mixText(st.mixture)}; R² ${st.mixture.r2.toFixed(3)}`] : []), head, ...rows].join('\n'), 'text/csv')
+              download(`${name}_mineral_id.csv`, [`# Wavenum ${__APP_VERSION__} Mineral ID, ${TECH[st.technique].label}, spectrum ${a?.name ?? ''}`, ...(st.mixture?.likely ? [`# possible mixture (spectral weights): ${mixText(st.mixture)}; R² ${st.mixture.r2.toFixed(3)}`] : odds ? [`# matches like the first one were right in ${(odds.p * 100).toFixed(0)} % of tests with minerals in the libraries${odds.group ? `; group ${odds.group.name}: ${(odds.group.p * 100).toFixed(0)} %` : ''}`] : []), head, ...rows].join('\n'), 'text/csv')
             }}>Save .csv</button></div>
-          Match score: how closely the spectrum resembles each reference, not a probability. It combines cos (cosine similarity), r ({st.technique === 'raman' || st.technique === 'ftir' || vnir ? 'correlation of the slopes' : 'Pearson correlation'}) and peaks (share of peaks matched).
+          Match score: how closely the spectrum resembles each reference, not a probability{odds ? '; how often such a match was right is given with the first candidate' : ''}. It combines cos (cosine similarity), r ({st.technique === 'raman' || st.technique === 'ftir' || vnir ? 'correlation of the slopes' : 'Pearson correlation'}) and peaks (share of peaks matched).
           {(keep.ran && keep.ran !== settings || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}
           {st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
-          {weak && <p className="text-amber-700 dark:text-amber-400">Weak match: in tests, a best score under {weakBelow} % was the right mineral only about 1 time in {{ xrd: 8, ftir: 2, raman: 3 }[st.technique as string] ?? 4}. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture (tick the mixture search above) or need a better baseline'}.</p>}
+          {weak && !st.mixture?.likely && <p className="text-amber-700 dark:text-amber-400">Weak match: more often wrong than right in tests. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture (tick the mixture search above) or need a better baseline'}.</p>}
           {(st.matches[st.selMatch ?? 0]?.outside ?? 0) > 0.2 && <p className="text-amber-700 dark:text-amber-400">{st.matches[st.selMatch ?? 0].name}: this reference covers only {st.matches[st.selMatch ?? 0].ref.x[0]}–{st.matches[st.selMatch ?? 0].ref.x.at(-1)} cm⁻¹, so bands of your spectrum beyond that were not compared. Check them against the other candidates.</p>}
           {st.matches.filter(m => m.score >= 99.95).length > 2 && <p className="text-amber-700 dark:text-amber-400">Several candidates tie at 100%: lower the peak tolerance or give cosine or Pearson some weight.</p>}
         </div>
@@ -446,6 +445,8 @@ export default function MineralId() {
               </div>
               <div className="ml-6 break-words text-slate-500">{[m.formula, m.system].filter(Boolean).join(' · ') || '—'}</div>
               <div className="ml-6 break-words text-[11px] text-slate-500">cos {m.cosine.toFixed(2)} · r {m.pearson.toFixed(2)} · peaks {(m.peak * 100).toFixed(0)}%{m.shift ? ` · ${shiftText(m.shift, st.technique)}` : ''} · {m.library} {m.info}</div>
+              {i === 0 && odds && !st.mixture?.likely && <div className="ml-6 text-slate-600 dark:text-slate-300" title="Measured with spectra of known minerals and the default weights, from the score and its lead over the next mineral">
+                Such matches were right in {inTen(odds.p)} tests{st.technique === 'xrd' ? ' with calculated patterns' : ''}{odds.group && inTen(odds.group.p) !== inTen(odds.p) ? <> (the group, <b>{odds.group.name}</b>, in {inTen(odds.group.p)})</> : ''}, if your mineral is in the libraries.</div>}
               {i === 0 && close && <div className="ml-6 text-[11px] text-amber-700 dark:text-amber-400">Close call:{' '}
                 <button type="button" className="font-medium underline" onClick={e => { e.stopPropagation(); st.set({ selMatch: st.matches.indexOf(close) }) }}>{close.name}</button>{' '}
                 {close.score > m.score ? `scores ${(close.score - m.score).toFixed(1)} points more, but ${st.technique === 'raman' ? 'is a rarer mineral or fewer of its references fit' : 'is a rarer mineral'}` : m.score - close.score < 0.05 ? 'scores the same' : `scores within ${(m.score - close.score).toFixed(1)} points`}. {st.technique === 'xrd' ? 'Minerals of the same structure, such as augite and diopside, have nearly the same pattern: enter the elements measured (EDS) to decide.' : 'Select it to see its mirror plot and compare the main bands.'}

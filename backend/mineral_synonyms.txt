@@ -9,6 +9,8 @@ axinitefe ferroaxinite
 axinitemg magnesioaxinite
 axinitemn manganaxinite
 baryte barite
+baumhauerite baumhauerite2a
+berndtite berndtite2t
 bloedite blodite
 boehmite bohmite
 carpathite carpathit carpathitekarpalite karpatite
@@ -16,6 +18,7 @@ celestine celestite
 cerianitece cerianite
 chlorapatite apatitecacl
 chlorellestadite ellestaditecl
+clintonite clintonite1m
 cohenite cementite
 columbitefe ferrocolumbite
 columbitemg magnocolumbite magnesiocolumbite
@@ -26,25 +29,39 @@ fluorapophyllitek fluorapophyllite apophyllitekf
 fluorbuergerite buergerite
 fluorellestadite ellestaditef
 fluorliddicoatite liddicoatite liddocoatite
+fluorophlogopite fluorophlogopite1m
 gonnardite tetranatrolite
 hainitey hainite
+hilgardite hilgardite1a hilgardite3a hilgardite4m
 hydrocerussite hydrocerrussite
 hydroxyapophyllitek hydroxyapophyllite apophyllitekoh
 hydroxylapatite hydroxyapatite apatitecaoh
 hydroxylellestadite ellestaditeoh
 iron ironalpha
+khinite khinite4o
+lepidolite lepidolite1m lepidolite2m2
 litidionite lithidionite
+lizardite lizardite1t lizardite2h1 lizardite2h2
 loparitece loparite
 magnesiosadanagaite magneiosadanagaite
 manganoneptunite manganneptunite
+margarite margarite2m1
 melilite mellilite
+mimetite mimetitem
 monazitece monazite
+muscovite muscovite2m1 muscovite3t
 nickeline nickelite
 parisitece parisite
+phengite phengite2m1 phengite3t
+phlogopite phlogopite1m phlogopite2o
+pseudowollastonite pseudowollastonite4a
+pyrophyllite pyrophyllite1tc
 quartz quartzlow
 rhodochrosite rhodocrosite
+roscoelite roscoelite1m
 schorl shorl
 sulfur sulphur
+talc talc2m
 tantalitefe ferrotantalite
 tantalitemn manganotantalite
 tapiolitefe ferrotapiolite
@@ -52,5 +69,9 @@ tapiolitemn manganotapiolite
 titanite sphene
 tveititey tveitite
 vesuvianite idocrase
+wollastonite wollastonite1a wollastonite2m
+wurtzite wurtzite10h wurtzite15r wurtzite2h wurtzite4h wurtzite6h wurtzite8h
 xenotimey xenotime
 yttriaitey yttriaite
+zincowoodwardite zincowoodwardite3r
+zinnwaldite zinnwaldite2m1
