@@ -6,13 +6,15 @@ const GROUP = new Map(list.trim().split('\n').flatMap(l => { const [g, v] = l.sp
 
 // Logistic curves on the score and its lead over the next mineral (points, -4 to 10): constant, score, lead; first for the
 // mineral, then for its group when two of the first five candidates belong to it. From 942 Raman (324 of shocked meteorites), 602 FTIR,
-// 800 reflectance and 300 calculated XRD searches without the specimen itself; manuscript/validation/chance_fit.py
+// 800 reflectance and 995 XRD searches (695 measured RRUFF patterns, 300 calculated ones without their own structure); manuscript/validation/chance_fit.py
 const CURVE: Partial<Record<Technique, number[][]>> = {
   raman: [[-3.58, 0.053, 0.13], [-1.6, 0.054, 0.07]],
   ftir: [[-6.57, 0.063, 0.45], [-20.8, 0.286, 0.03]],
   vnir: [[-18.78, 0.189, 0.38], [-12.21, 0.156, 0.14]],
-  xrd: [[-7.79, 0.087, 0.26], [-9.52, 0.134, 0.27]],
+  xrd: [[-2.47, 0.031, 0.33], [1.04, 0.031, 0.31]],
 }
+/** What a point of score counts when the lists of several techniques are put together; tested by cross_rules.py. */
+const WORTH: Partial<Record<Technique, number>> = { raman: 0.053, ftir: 0.063, vnir: 0.189, xrd: 0.087 }
 
 /** Share of right answers among matches like the first one; needs the default weights. */
 export function chance(t: Technique, ms: Match[]) {
@@ -28,7 +30,7 @@ export const inTen = (p: number) => p > 0.95 ? 'more than 9 of 10' : p < 0.1 ? '
 
 export type Combined = { key: string; name: string; e: number; by: Partial<Record<Technique, number>> }
 /** One order from the lists of several techniques. Each list counts by how many points a mineral lies behind its first one, weighted by
- * what a point is worth there (CURVE); a mineral missing from a list counts as 10 points below its last one. p: share of right answers
+ * what a point is worth there (WORTH); a mineral missing from a list counts as 10 points below its last one. p: share of right answers
  * for the first mineral, by its lead. apart: even the first mineral lies far behind in some list, as in 97 % or more of the pairs of
  * spectra of different minerals and 2 to 9 % of those of one mineral (cross_agree.py). manuscript/validation/cross_rules.py, cross_fit.py: 278 pairs or triples of measured spectra. */
 export function combine(lists: [Technique, Match[]][]): { rows: Combined[]; techs: Technique[]; p: number | null; apart: boolean } {
@@ -42,7 +44,7 @@ export function combine(lists: [Technique, Match[]][]): { rows: Combined[]; tech
   const rows = [...acc.values()]
   for (const [t, ms] of used) {
     const v = ms.map(m => m.score), top = Math.max(...v), low = Math.min(...v) - 10
-    for (const c of rows) c.e += (CURVE[t]?.[0][1] ?? 0.06) * ((c.by[t] ?? low) - top)
+    for (const c of rows) c.e += (WORTH[t] ?? 0.06) * ((c.by[t] ?? low) - top)
   }
   rows.sort((a, b) => b.e - a.e)
   const tested = used.length > 1 && used.every(([t]) => t === 'raman' || t === 'ftir' || t === 'xrd')

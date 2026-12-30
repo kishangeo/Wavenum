@@ -131,6 +131,8 @@ pub struct Match {
     pub ref_peaks: Vec<[f64; 2]>,
     /// cm-1 by which the bands of the sample lie above those of the reference.
     pub shift: f64,
+    /// XRD: how many times the layer lines of the reference were raised for grains lying flat; 1 is the reference as it is.
+    pub texture: f64,
     /// Part of the sample's signal that this reference does not cover: not compared.
     pub outside: f64,
     #[serde(rename = "ref", skip_serializing_if = "Option::is_none")]
@@ -327,7 +329,7 @@ fn match_spectra(store: &Store, x: &[f64], y: &[f64], technique: &str, libs: &[S
         out.push(Match {
             name: e.name.clone(), key: String::new(), formula: e.formula.clone(), system: e.system.clone(), info: e.info.clone(),
             library: l.meta.title.clone(), score: combine(cos, pear, ps, w), cosine: cos, pearson: pear, peak: ps,
-            pairs, ref_peaks: e.peaks.clone(), shift: by as f64 * step, outside: ((1.0 - (c2[j1] - c2[j0]) / c2[q.len()].max(f64::MIN_POSITIVE)) * 1e3).round() / 1e3, reference: None, lib: lid, k, range: (j0, j1),
+            pairs, ref_peaks: e.peaks.clone(), shift: by as f64 * step, texture: 1.0, outside: ((1.0 - (c2[j1] - c2[j0]) / c2[q.len()].max(f64::MIN_POSITIVE)) * 1e3).round() / 1e3, reference: None, lib: lid, k, range: (j0, j1),
         });
     }
     Ok(Spectral { out, g, range: (i0, i1) })
@@ -664,7 +666,7 @@ fn xrd_mixture(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w
         Ok(f)
     };
     let extra: HashMap<(&str, usize), f64> = refs.iter().map(|r| ((r.lid.as_str(), r.k), r.extra)).collect();
-    // 0.05 is passed by 93 % of simulated 60:40 patterns, 47 % of 85:15 and 5 % of pure ones (200 of each)
+    // 0.05 is passed by 93-94 % of simulated 60:40 patterns, 42-47 % of 85:15 and 5-6 % of pure ones (two draws of 200 each)
     mixture(&yq, &|t| extra[&(t.1.as_str(), t.2)], &|v| v.to_vec(), &find, &row, &|_| 0.0, 0.05, [2.0, 1.0], &vec![1.0; g.len()]).map(|m| drawn(m, &g, XRD_STEP))
 }
 
@@ -810,10 +812,12 @@ fn mixture(yq: &[f64], bonus: &dyn Fn(&Phase) -> f64, smooth: &(dyn Fn(&[f64]) -
 
 /// Which entries to search: those made of the given elements; structures under pressure, at high temperature or
 /// from theory only for minerals without an ordinary entry, or when the word "unusual" is among the elements.
+/// Frozen gases, solid only near absolute zero or under pressure, only with that word; own libraries stay.
 fn usable(meta: &crate::library::Meta, elements: &[String]) -> Vec<bool> {
     let all = elements.iter().any(|w| w == "unusual");
     let normal: HashSet<&str> = meta.entries.iter().filter(|e| !all && e.cond.is_empty()).map(|e| e.name.as_str()).collect();
-    meta.entries.par_iter().map(|e| (e.cond.is_empty() || !normal.contains(e.name.as_str())) && allowed(&meta.id, e, elements)).collect()
+    meta.entries.par_iter().map(|e| (e.cond.is_empty() || !normal.contains(e.name.as_str())) && allowed(&meta.id, e, elements)
+        && (all || meta.id.starts_with("user_") || !matches!(e.formula.strip_suffix('2').unwrap_or(&e.formula), "He" | "Ne" | "Ar" | "Kr" | "Xe" | "H" | "N" | "O" | "F"))).collect()
 }
 
 fn reflections(peaks: &[[f64; 2]], wavelength: f64, lo: f64, hi: f64) -> Vec<[f64; 2]> {
@@ -849,6 +853,19 @@ fn zero(sp: &[[f64; 2]], rp: &[[f64; 2]], tol: f64, narrow: f64) -> f64 {
     (best.1 * digits).round() / digits
 }
 
+/// Grains lying flat raise the layer lines of a reference this many times; points taken off the score per step.
+const TEXTURE: [f64; 3] = [1.0, 4.0, 16.0];
+const TEXTURE_COST: f64 = 5.0;
+
+/// Which reflections are orders of the first one (001, 002, ...), as sheets lying flat in the holder enhance them:
+/// the sine of theta is a whole multiple of that of the first line, to 0.06 degrees 2-theta.
+fn layers(rp: &[[f64; 2]], first: f64, narrow: f64) -> Vec<bool> {
+    rp.iter().map(|p| {
+        let s = (p[0] / 2.0).to_radians().sin();
+        (s / first - (s / first).round()).abs() * first / (1.0 - s * s).sqrt() * 360.0 / std::f64::consts::PI < 0.06 * narrow
+    }).collect()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: &[f64], peaks: Option<&[[f64; 2]]>, wavelength: f64, elements: &[String]) -> Vec<Match> {
     // lines crowd towards 0 with short wavelengths (Mo, synchrotron) and are as much narrower
@@ -877,6 +894,10 @@ fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: 
         }
     }
     scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+    // square roots, as for Raman and FTIR: weak lines count too; the background and twice its scatter are taken off first
+    let base = crate::util::median(&yn);
+    let scatter = 1.4826 * crate::util::median(&yn.iter().map(|v| (v - base).abs()).collect::<Vec<_>>());
+    let yq: Vec<f64> = yn.iter().map(|v| (v - base - 2.0 * scatter).max(0.0).sqrt()).collect();
     let mut res = Vec::new();
     for (_, rp, lid, k, title) in scored.into_iter().take(PREFILTER) {
         let Ok(l) = store.load(&lid) else { continue };
@@ -884,24 +905,33 @@ fn match_xrd(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w: 
         let mut best: Option<Match> = None;
         let mut shown = Vec::new();
         let z1 = zero(&sp, &rp, tol, narrow);
+        let first = e.peaks.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min);
+        let flat = layers(&rp, (first / 2.0).to_radians().sin() * wavelength / CU_KA, narrow);
         for z in [0.0, z1].into_iter().take(if z1 == 0.0 { 1 } else { 2 }) {
-            let mut r: Vec<f64> = x.iter().map(|&xi| rp.iter().map(|p| p[1] * (-0.5 * ((xi - p[0] - z) / (0.08 * narrow)).powi(2)).exp()).sum()).collect();
+          // the layer lines and the others are drawn once, then added in each proportion
+          let part = |which: bool| -> Vec<f64> { x.iter().map(|&xi| rp.iter().zip(&flat).filter(|(_, l)| **l == which).map(|(p, _)| p[1] * (-0.5 * ((xi - p[0] - z) / (0.08 * narrow)).powi(2)).exp()).sum()).collect() };
+          let (plain, layer) = (part(false), part(true));
+          for (step, f) in TEXTURE.into_iter().enumerate() {
+            let lines: Vec<[f64; 2]> = rp.iter().zip(&flat).map(|(p, l)| [p[0], if *l { p[1] * f } else { p[1] }]).collect();
+            let mut r: Vec<f64> = plain.iter().zip(&layer).map(|(a, b)| a + f * b).collect();
             let m = min_max(&r).1;
             let m = if m != 0.0 { m } else { 1.0 };
             r.iter_mut().for_each(|v| *v /= m);
-            let (cos, pear) = cos_pearson(&r, &yn);
-            let (ps, pairs) = peak_score(&sp, &at_zero(&rp, z), tol);
-            let score = (combine(cos, pear, ps, w) - ZERO_COST * z.abs() / narrow).max(0.0);
-            if z == 0.0 {
+            let cos = cos_pearson(&r.iter().map(|v| v.sqrt()).collect::<Vec<_>>(), &yq).0;
+            let pear = cos_pearson(&r, &yn).1;
+            let (ps, pairs) = peak_score(&sp, &at_zero(&lines, z), tol);
+            let score = (combine(cos, pear, ps, w) - ZERO_COST * z.abs() / narrow - TEXTURE_COST * step as f64).max(0.0);
+            if z == 0.0 && step == 0 {
                 shown = r; // drawn where the reference has its lines
             }
             if best.as_ref().is_none_or(|b| score > b.score) {
                 best = Some(Match {
                     name: e.name.clone(), key: String::new(), formula: e.formula.clone(), system: e.system.clone(), info: e.info.clone(), library: title.clone(),
                     score, cosine: cos, pearson: pear, peak: ps, pairs: pairs.into_iter().map(|p| [p[0], p[1] - z]).collect(),
-                    ref_peaks: rp.clone(), shift: z, outside: 0.0, reference: None, lib: lid.clone(), k, range: (0, 0),
+                    ref_peaks: rp.clone(), shift: z, texture: f, outside: 0.0, reference: None, lib: lid.clone(), k, range: (0, 0),
                 });
             }
+          }
         }
         res.extend(best.map(|b| Match { reference: Some(RefCurve { x: x.to_vec(), y: shown }), ..b }));
     }
@@ -980,7 +1010,7 @@ fn match_vnir(store: &Store, x: &[f64], y: &[f64], libs: &[String], tol: f64, w:
         let (ps, pairs) = peak_score(&sps, &rp, tol);
         Match {
             name: e.name.clone(), key: String::new(), formula: e.formula.clone(), system: e.system.clone(), info: e.info.clone(), library: l.meta.title.clone(),
-            score: combine(cos, pear, ps, w), cosine: cos, pearson: pear, peak: ps, pairs, ref_peaks: rp, shift: 0.0, outside: 0.0,
+            score: combine(cos, pear, ps, w), cosine: cos, pearson: pear, peak: ps, pairs, ref_peaks: rp, shift: 0.0, texture: 1.0, outside: 0.0,
             reference: Some(RefCurve { x: gx.to_vec(), y: d.iter().map(|v| (v / dmax * 1e4).round() / 1e4).collect() }),
             lib: l.meta.id.clone(), k, range: (0, 0),
         }
@@ -1096,18 +1126,19 @@ mod tests {
         let met = ["meteorite".to_string()];
         assert!(allowed("rod_raman", &entry("Forsterite (Olivine)", "Mg2SiO4"), &met) && !allowed("rod_raman", &entry("Berlinite", "AlPO4"), &met) && allowed("user_mine", &entry("Berlinite", "AlPO4"), &met));
         let hot = |name: &str| crate::library::Entry { cond: "6 GPa".into(), ..entry(name, "SiO2") };
-        let two = crate::library::Meta { id: "x".into(), title: String::new(), technique: "xrd".into(), citation: String::new(), kind: "peaks".into(), entries: vec![entry("Quartz", "SiO2"), hot("Quartz"), hot("Seifertite")] };
-        assert_eq!(usable(&two, &[]), [true, false, true]);
+        let two = crate::library::Meta { id: "x".into(), title: String::new(), technique: "xrd".into(), citation: String::new(), kind: "peaks".into(), entries: vec![entry("Quartz", "SiO2"), hot("Quartz"), hot("Seifertite"), entry("Nitrogen", "N2")] };
+        assert_eq!(usable(&two, &[]), [true, false, true, false]);
         let raman = crate::library::Meta { id: "x".into(), title: String::new(), technique: "raman".into(), citation: String::new(), kind: "spectra".into(), entries: vec![] };
         let band = |name: &str, at: f64| crate::library::Entry { lo: Some(88.0), peaks: vec![[at, 100.0]], ..entry(name, "") };
         assert_eq!([("Miersite", 94.0), ("GlassDy", 990.0), ("Quartz", 464.0), ("Glassy", 500.0)].map(|(n, p)| tells(&raman, &band(n, p))), [false, false, true, true]);
-        assert_eq!(usable(&two, &["unusual".to_string(), "Si".to_string()]), [true; 3]);
+        assert_eq!(usable(&two, &["unusual".to_string(), "Si".to_string()]), [true; 4]);
         let (s, pairs) = peak_score(&[[464.0, 1.0], [206.0, 0.3]], &[[466.0, 100.0], [128.0, 25.0]], 8.0);
         assert!((s - 2.0 * 0.8 * (1.0 / 1.3) / (0.8 + 1.0 / 1.3)).abs() < 1e-12);
         assert_eq!(pairs, vec![[464.0, 466.0]]);
         let lines = [[26.64, 100.0], [20.86, 22.0], [50.14, 13.0]];
         assert_eq!(zero(&at_zero(&lines, 0.12), &lines, 0.2, 1.0), 0.12);
         assert_eq!((zero(&lines, &lines, 0.2, 1.0), zero(&[], &lines, 0.2, 1.0)), (0.0, 0.0));
+        assert_eq!(layers(&[[8.88, 1.0], [17.81, 1.0], [19.9, 1.0], [26.85, 1.0]], (8.88f64 / 2.0).to_radians().sin(), 1.0), [true, true, false, true]); // muscovite 002, 004, 110, 006
         let y = [0.0, 1.0, 4.0, 1.0, 0.0, 2.0];
         let d = gradient(&y);
         assert_eq!(d, vec![1.0, 2.0, 0.0, -2.0, 0.5, 2.0]);

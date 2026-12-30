@@ -65,18 +65,22 @@ def _tells(technique, e):
     return technique != 'raman' or (any(p[0] >= e['lo'] + 20 for p in e['peaks']) and not re.fullmatch('Glass[A-Z][a-z]?', e['name']))
 
 
+GASES = re.compile(r'(He|Ne|Ar|Kr|Xe|H|N|O|F)2?')  # as whole formulas: solid only near absolute zero or under pressure
+
+
 def _allowed(meta, elements):
     """Which entries consist of the given elements only; entries without a formula stay. Structures under pressure,
     at high temperature or from theory ('cond') count only for minerals without an ordinary entry, or when the word
-    'unusual' is among the elements. The word 'meteorite' there leaves only minerals known from meteorites."""
+    'unusual' is among the elements; frozen gases in XRD only with that word. The word 'meteorite' there leaves only minerals known from meteorites."""
     entries, own = meta['entries'], meta['id'].startswith('user_')  # own libraries stay
     known = set(elements or ())
     meteorite = 'meteorite' in known and not own
     normal = set() if 'unusual' in known else {e['name'] for e in entries if not e.get('cond')}
+    frozen = meta['technique'] == 'xrd' and 'unusual' not in known and not own
     known -= {'meteorite', 'unusual'}
     return np.array([(not e.get('cond') or e['name'] not in normal) and (not known or elements_of(e['formula']) <= known)
                      and (not meteorite or _listed(e['name'], METEORITIC) or _listed(e['name'].split('(')[0], METEORITIC))
-                     and (own or _tells(meta['technique'], e))
+                     and (own or _tells(meta['technique'], e)) and not (frozen and GASES.fullmatch(e['formula'] or ''))
                      for e in entries], bool)
 
 
@@ -382,7 +386,7 @@ def _xrd_mixture(x, y, lib_ids, tol, wavelength, elements=None):
         f = (rp[:, 1, None] * _gauss(g - rp[:, 0, None] - t[3], width)).sum(0)
         return (f / (f.max() or 1)).astype(np.float32)
 
-    # 0.05 is passed by 93 % of simulated 60:40 patterns, 47 % of 85:15 and 5 % of pure ones (200 of each)
+    # 0.05 is passed by 93-94 % of simulated 60:40 patterns, 42-47 % of 85:15 and 5-6 % of pure ones (two draws of 200 each)
     return _drawn(_mixture(yq, lambda pool: np.array([extra[t[1:3]] for t in pool]), lambda a: a, search, row, second=0.05, take=(2, 1)), g, 1)
 
 
@@ -525,12 +529,17 @@ def _narrow(wavelength):
     return min(1.0, wavelength / CU_KA)
 
 
-def _profile(x, rp, z, k=1.0):
-    """Pattern drawn from reflections moved by z; each line only where it is above 1e-21 of its height."""
+def _drawn_lines(x, rp, z, k=1.0):
+    """Sum of reflections moved by z; each line only where it is above 1e-21 of its height."""
     y = np.zeros(len(x))
     for p, h in rp:
         a, b = np.searchsorted(x, (p + z - 0.8 * k, p + z + 0.8 * k))
         y[a:b] += h * np.exp(-0.5 * ((x[a:b] - p - z) / (0.08 * k)) ** 2)
+    return y
+
+
+def _profile(x, rp, z, k=1.0):
+    y = _drawn_lines(x, rp, z, k)
     return y / (y.max(initial=0) or 1.0)
 
 
@@ -543,6 +552,16 @@ def _zero(sp, rp, tol, k=1.0):
     d = rp[None, :, None, 0] + z[:, None, None] - sp[None, None, :, 0]
     fit = (np.sqrt(np.maximum(rp[None, :, None, 1] * sp[None, None, :, 1], 0)) * np.exp(-0.5 * (d / (0.08 * k)) ** 2)).sum((1, 2))
     return round(float(z[fit.argmax()]), 2 if k == 1 else 4)
+
+
+TEXTURE, TEXTURE_COST = (1, 4, 16), 5.0  # grains lying flat raise the layer lines of a reference this many times; points off per step
+
+
+def _layers(rp, first, k=1.0):
+    """Which reflections are orders of the first one (001, 002, ...), as sheets lying flat in the holder enhance them:
+    the sine of theta is a whole multiple of that of the first line, to 0.06 degrees 2-theta."""
+    s = np.sin(np.radians(rp[:, 0] / 2))
+    return np.abs(s / first - np.rint(s / first)) * first / np.sqrt(1 - s * s) * 360 / np.pi < 0.06 * k
 
 
 def _match_xrd(x, y, lib_ids, tol, w, peaks, wavelength, elements=None):
@@ -563,25 +582,33 @@ def _match_xrd(x, y, lib_ids, tol, w, peaks, wavelength, elements=None):
         out += [(p, meta['entries'][k], meta['title']) for p, k in zip(_first_scores(sp, R, I, tol), ks)]
     out.sort(key=lambda t: -t[0])
     res = []
-    yc, yl = yn - yn.mean(), np.linalg.norm(yn)
+    yc, base = yn - yn.mean(), np.median(yn)
+    # square roots, as for Raman and FTIR: weak lines count too; the background and twice its scatter are taken off first
+    yq = np.sqrt(np.clip(yn - base - 2 * 1.4826 * np.median(np.abs(yn - base)), 0, None))
+    yl = np.linalg.norm(yq)
     k = _narrow(wavelength)
     for _, e, title in out[:PREFILTER]:
         rp = _reflections(e, wavelength, x[0], x[-1])
         best = None
+        flat = _layers(rp, np.sin(np.radians(min(p[0] for p in e['peaks']) / 2)) * wavelength / CU_KA, k) if len(rp) else np.zeros(0, bool)
         for z in dict.fromkeys((0.0, _zero(sp, rp, tol, k))):
-            ref = _profile(x, rp, z, k)
-            cos = float(ref @ yn / (np.linalg.norm(ref) * yl or 1.0))
-            rc = ref - ref.mean()
-            pear = float(rc @ yc / (np.linalg.norm(rc) * np.linalg.norm(yc) or 1.0))
-            ps, pairs = peak_score(sp, rp + [z, 0], tol)
-            score = max(0.0, _combine(cos, pear, ps, w) - ZERO_COST * abs(z) / k)
-            if best is None or score > best['score']:
-                # shift: degrees by which the lines of the sample lie above those of the reference
-                best = dict(name=e['name'], formula=e['formula'], system=e['system'], info=e['info'], library=title, score=score,
-                            cosine=cos, pearson=pear, peak=ps, pairs=[[a, b - z] for a, b in pairs], shift=z,
-                            ref_peaks=rp.tolist())
-                if not z:
-                    shown = dict(x=x.tolist(), y=ref.tolist())  # drawn where the reference has its lines
+            plain, layer = _drawn_lines(x, rp[~flat], z, k), _drawn_lines(x, rp[flat], z, k)
+            for step, f in enumerate(TEXTURE):
+                lines = rp * np.c_[np.ones(len(rp)), np.where(flat, f, 1)]
+                ref = plain + f * layer
+                ref /= ref.max(initial=0) or 1.0
+                cos = float(np.sqrt(ref) @ yq / (np.sqrt(ref.sum()) * yl or 1.0))
+                rc = ref - ref.mean()
+                pear = float(rc @ yc / (np.linalg.norm(rc) * np.linalg.norm(yc) or 1.0))
+                ps, pairs = peak_score(sp, lines + [z, 0], tol)
+                score = max(0.0, _combine(cos, pear, ps, w) - ZERO_COST * abs(z) / k - TEXTURE_COST * step)
+                if best is None or score > best['score']:
+                    # shift: degrees by which the lines of the sample lie above those of the reference
+                    best = dict(name=e['name'], formula=e['formula'], system=e['system'], info=e['info'], library=title, score=score,
+                                cosine=cos, pearson=pear, peak=ps, pairs=[[a, b - z] for a, b in pairs], shift=z, texture=f,
+                                ref_peaks=rp.tolist())
+                    if not z and f == 1:
+                        shown = dict(x=x.tolist(), y=ref.tolist())  # drawn where the reference has its lines
         res.append(dict(best, ref=shown))
     return res
 
@@ -797,10 +824,12 @@ if __name__ == '__main__':
     assert all(elements_of(m['formula']) <= {'Ca'} for m in match(G, ref['Calcite'], 'raman', libs, 8, elements=['Ca'])['matches'])
     names = [m['name'] for m in match(G, ref['Calcite'], 'raman', libs, 8, elements=['meteorite', 'Ca'])['matches']]
     assert names[0] == 'Calcite' and all(_listed(n.split('(')[0], METEORITIC) for n in names), names
-    two = dict(id='x', technique='xrd', entries=[dict(name='Quartz', formula='SiO2'), dict(name='Quartz', formula='SiO2', cond='6 GPa'), dict(name='Seifertite', formula='SiO2', cond='6 GPa')])
+    two = dict(id='x', technique='xrd', entries=[dict(name='Quartz', formula='SiO2'), dict(name='Quartz', formula='SiO2', cond='6 GPa'), dict(name='Seifertite', formula='SiO2', cond='6 GPa'), dict(name='Nitrogen', formula='N2')])
     raman = [dict(name=n, lo=88.0, peaks=[[at, 100.0]]) for n, at in (('Miersite', 94.0), ('GlassDy', 990.0), ('Quartz', 464.0), ('Glassy', 500.0))]
     assert [_tells('raman', e) for e in raman] == [False, False, True, True] and _tells('ftir', raman[0])
-    assert _allowed(two, None).tolist() == [True, False, True] and _allowed(two, ['unusual', 'Si']).all()
+    assert _allowed(two, None).tolist() == [True, False, True, False] and _allowed(two, ['unusual', 'Si', 'N']).all()
+    mica = np.array([[8.88, 1], [17.81, 1], [19.9, 1], [26.85, 1]])  # muscovite 002, 004, 110, 006
+    assert _layers(mica, np.sin(np.radians(4.44))).tolist() == [True, True, False, True]
     olivine = L.load('usgs_splib07_vnir')
     k = next(i for i, e in enumerate(olivine[0]['entries']) if e['info'].startswith('KI3054 Fo66'))
     r = match(L.grid('vnir')[10:431], olivine[1][k][10:431] / 255 * (1 + 0.3 * L.grid('vnir')[10:431]), 'vnir', ['usgs_splib07_vnir'], 0.02)

@@ -44,6 +44,7 @@ export type Match = {
   score: number; cosine: number; pearson: number; peak: number
   pairs: [number, number][]; ref_peaks: [number, number][]; ref: { x: number[]; y: number[] }
   shift?: number // cm-1 by which the bands of the sample lie above those of the reference
+  texture?: number // XRD: layer lines of the reference raised this many times for grains lying flat
   outside?: number // part of the sample's signal beyond the ends of the reference, which was not compared
 }
 export type Combination = { score: number; r2: number; components: { name: string; fraction: number; alternatives?: string[]; shift?: number; y?: number[] }[] }
