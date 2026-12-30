@@ -3,7 +3,7 @@
 //!
 //! Text tables (.txt .csv .xy .dat ... and RRUFF text), Excel (.xlsx .xls .ods), JCAMP-DX (.jdx .dx .jcm),
 //! Galactic/Thermo SPC, Nicolet OMNIC SPA, Bruker OPUS (.0 .1 ...), PerkinElmer SP, Renishaw WiRE WDF, Agilent ASP,
-//! PANalytical XRDML, Rigaku RAS and RASX, Bruker/Siemens UXD, RAW and BRML, specDB MATLAB projects (.mat) and CIF (computed powder pattern). Files holding several
+//! PANalytical XRDML, Rigaku RAS and RASX, Bruker/Siemens UXD, RAW and BRML, Philips PC-APD RD, GSAS (known by its BANK line), specDB MATLAB projects (.mat) and CIF (computed powder pattern). Files holding several
 //! spectra yield the first.
 
 use crate::util::Res;
@@ -901,6 +901,70 @@ pub fn read_raw(raw: &[u8]) -> Res<Table> {
     Ok(first_of(xy((0..n).map(|i| start + step * i as f64).collect(), y, "2theta", "Counts")?, ranges, ""))
 }
 
+/// Philips PC-APD, versions 3 and 5: step, start and end of the scan, then ten times the square root of the counts.
+pub fn read_rd(raw: &[u8]) -> Res<Table> {
+    if !raw.starts_with(b"V3RD") && !raw.starts_with(b"V5RD") {
+        return Err("not a scan of Philips PC-APD".into());
+    }
+    let (step, start, end) = (f64le(raw, 214)?, f64le(raw, 222)?, f64le(raw, 230)?);
+    if !(step > 0.0 && step < 90.0 && start < end && end <= 180.0) {
+        return Err("no 2theta scan in this .rd file".into());
+    }
+    let n = ((end - start) / step).round() as usize + 1;
+    let y: Vec<f64> = raw.get(if raw[1] == b'3' { 250 } else { 810 }..).unwrap_or(&[]).chunks_exact(2).take(n)
+        .map(|b| { let v = u16::from_le_bytes([b[0], b[1]]) as u64; (v * v / 100) as f64 }).collect();
+    xy((0..y.len()).map(|i| start + step * i as f64).collect(), y, "2theta", "Counts")
+}
+
+/// The BANK line of a GSAS file, in its first 4000 bytes: BANK number points records KIND ...
+fn is_gsas(raw: &[u8]) -> bool {
+    String::from_utf8_lossy(&raw[..raw.len().min(4000)]).lines().any(|l| {
+        let t: Vec<&str> = l.split_whitespace().collect();
+        l.starts_with("BANK ") && t.len() > 4 && t[1..4].iter().all(|v| v.bytes().all(|b| b.is_ascii_digit())) && t[4].starts_with(|c: char| c.is_ascii_uppercase())
+    })
+}
+
+/// GSAS powder data with constant wavelength: the first bank, as counts (STD), counts and errors (ESD) or 2theta, counts (FXY, FXYE).
+pub fn read_gsas(raw: &[u8]) -> Res<Table> {
+    let text: String = raw.iter().map(|b| *b as char).collect(); // latin-1: one character per byte
+    let banks = text.lines().filter(|l| l.starts_with("BANK")).count();
+    let mut lines = text.lines().skip_while(|l| !l.starts_with("BANK"));
+    let h: Vec<&str> = lines.next().unwrap_or("").split_whitespace().collect();
+    let kind = h.get(9).map_or("STD".to_string(), |k| k.to_uppercase());
+    if h.len() < 7 || !h[4].starts_with("CONS") || !matches!(kind.as_str(), "STD" | "ESD" | "FXY" | "FXYE") {
+        return Err(format!("GSAS files of the kind {} {kind} are not read here; only patterns with constant wavelength and steps", h.get(4).unwrap_or(&"")));
+    }
+    let num = |t: &str| t.trim().parse::<f64>().map_err(|_| format!("GSAS file with {t:?} in place of a number"));
+    let body = lines.take_while(|l| !l.starts_with("BANK")).filter(|l| !l.trim().is_empty() && !l.starts_with('#'));
+    let (mut x, mut y) = (Vec::new(), Vec::new());
+    if kind.starts_with("FXY") {
+        for l in body {
+            let mut t = l.split_whitespace();
+            x.push(num(t.next().unwrap_or(""))? / 100.0); // hundredths of a degree
+            y.push(num(t.next().unwrap_or(""))?);
+        }
+    } else {
+        // ten fields of 8 characters; in STD the first two count the detectors
+        let skip = if kind == "STD" { 2 } else { 0 };
+        for l in body {
+            let c: Vec<char> = l.chars().take(80).collect();
+            for f in c.chunks(8).filter(|f| f.len() > skip) {
+                let t: String = f[skip..].iter().collect();
+                if !t.trim().is_empty() {
+                    y.push(num(&t)?);
+                }
+            }
+        }
+        if skip == 0 {
+            y = y.into_iter().step_by(2).collect();
+        }
+        y.truncate(h[2].parse().unwrap_or(usize::MAX));
+        let (start, step) = (num(h[5])?, num(h[6])?);
+        x = (0..y.len()).map(|i| (start + step * i as f64) / 100.0).collect();
+    }
+    Ok(first_of(xy(x, y, "2theta", "Counts")?, banks, ""))
+}
+
 /// Bruker/Siemens UXD: '_START', '_STEPSIZE' keywords then counts (or 2theta/count pairs).
 pub fn read_uxd(raw: &[u8]) -> Res<Table> {
     let text = String::from_utf8_lossy(raw);
@@ -996,6 +1060,7 @@ fn wavelength_of(ext: &str, raw: &[u8]) -> Option<f64> {
         "uxd" => after("_WL1", &String::from_utf8_lossy(raw)),
         "rasx" => zipped("MesurementConditions", ".xml", "<WavelengthKalpha1"),
         "brml" => zipped("RawData", ".xml", "<WaveLengthAlpha1"),
+        "rd" => f64le(raw, 94).ok(),
         "raw" if raw.starts_with(b"RAW1.01") => f64le(raw, 624).ok(),
         "raw" if raw.starts_with(b"RAW4") => {
             let mut o = 61;
@@ -1024,6 +1089,7 @@ pub fn parse_file(name: &str, raw: &[u8]) -> Res<Table> {
         "ras" => read_ras(raw),
         "rasx" => read_rasx(raw),
         "uxd" => read_uxd(raw),
+        "rd" => read_rd(raw),
         "brml" => read_brml(raw),
         "raw" if raw.starts_with(b"RAW") || raw[..raw.len().min(2000)].contains(&0) => read_raw(raw), // otherwise a text table
         "asd" => read_asd(raw),
@@ -1031,6 +1097,7 @@ pub fn parse_file(name: &str, raw: &[u8]) -> Res<Table> {
         "xlsx" | "xls" | "xlsm" | "ods" => parse_excel(raw),
         "cif" => crate::crystal::cif_profile(&String::from_utf8_lossy(raw)).and_then(|(x, y)| xy(x, y, "2theta (Cu Ka, computed)", "Intensity")),
         e if !e.is_empty() && e.chars().all(|c| c.is_ascii_digit()) => if is_asd(raw) { read_asd(raw) } else { read_opus(raw) }, // older ASD files are numbered too
+        _ if is_gsas(raw) => read_gsas(raw),
         // text tables: the message already says what is wrong, and the app puts the file name in front
         _ => return parse_text(&decode(raw)).map(|t| Table { wavelength: wavelength_of(ext, raw), ..t }),
     };
@@ -1052,6 +1119,25 @@ mod tests {
             assert_eq!((t.columns, t.data), (vec!["Shift cm-1".to_string(), "Int".into()], vec![vec![100.5, 101.5], vec![1.5, 2.0]]));
         }
     }
+    #[test]
+    fn philips_and_gsas() {
+        for (v, at) in [(b"V3RD", 250usize), (b"V5RD", 810)] {
+            let mut h = vec![0u8; at];
+            h[..4].copy_from_slice(v);
+            for (o, q) in [(94, 1.54056f64), (214, 0.5), (222, 10.0), (230, 12.0)] {
+                h[o..o + 8].copy_from_slice(&q.to_le_bytes());
+            }
+            h.extend([0u16, 10, 20, 100, 124].iter().flat_map(|q| q.to_le_bytes()));
+            let t = parse_file("a.RD", &h).unwrap();
+            assert_eq!((t.data, t.wavelength), (vec![vec![10.0, 10.5, 11.0, 11.5, 12.0], vec![0.0, 1.0, 4.0, 100.0, 153.0]], Some(1.54056)));
+        }
+        for (kind, body) in [("", " 1   153 1   161 1    21"), (" ESD", "     153    12.4     161    12.7      21     4.6"), (" FXYE", "500 153 12.4\n502 161 12.7\n504 21 4.6")] {
+            let t = parse_file("a.gss", format!("title\nBANK    1       3       1 CONST        500.00      2.00     0.000     0.000{kind}\n{body}\n").as_bytes()).unwrap();
+            assert_eq!(t.data, vec![vec![5.0, 5.02, 5.04], vec![153.0, 161.0, 21.0]], "{kind}");
+        }
+        assert!(parse_file("a.gss", b"BANK 1 3 1 SLOG 500 2 0 0 FXYE\n1 2 3\n").unwrap_err().contains("SLOG"));
+    }
+
     #[test]
     fn small_formats() {
         let r = read_ras(b"*RAS_INT_START\n10.0 5 1\n10.1 7 2\n10.2 6 1\n*RAS_INT_END\n").unwrap();

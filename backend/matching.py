@@ -16,6 +16,7 @@ from processing import background, despike
 
 # Wavelength the XRD library was computed at: pymatgen's 'CuKa', the weighted K-alpha average.
 CU_KA = 1.54184
+XRD_RANGE = np.array([4.0, 90.0])  # of the library patterns (build_library.py), 2theta for Cu Ka
 PREFILTER = 300  # ponytail: peak scoring only for the best N by first-pass score; raise if recall matters
 # mixture search: most phases, phases of the sample, phases of each residual, combinations taken further and
 # subtracted at each step, combinations reported
@@ -751,6 +752,12 @@ def match(x, y, technique, lib_ids, tol=8.0, weights=None, mixture=False, peaks=
     x, y = np.asarray(x, float), np.asarray(y, float)
     o = np.argsort(x)
     x, y = x[o], y[o]
+    if technique == 'xrd':  # beyond the range of the references every peak would count as unexplained
+        lo, hi = 2 * np.degrees(np.arcsin(np.minimum(np.sin(np.radians(XRD_RANGE) / 2) * wavelength / CU_KA, 1))) + (-1e-6, 1e-6)
+        inside = (x >= lo) & (x <= hi)
+        if inside.sum() > 20:
+            x, y = x[inside], y[inside]
+            peaks = [p for p in peaks if lo <= p[0] <= hi] if peaks else None
     if technique == 'ftir' and len(y) > 2:
         y[0], y[-1] = y[1], y[-2]  # as in L.to_grid, before the baseline
     if technique == 'raman':

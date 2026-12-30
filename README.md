@@ -235,6 +235,8 @@ owners listed on the Spectragryph page for the other collections.
 | Rigaku | `.rasx` | yes, real files |
 | Rigaku | `.ras` | synthetic input only |
 | Bruker / Siemens | `.raw` (versions 1.01 and 4), `.brml` (scans, not two-dimensional frames), `.uxd` | yes, real files |
+| Philips PC-APD | `.rd` | yes, real files (version 3; version 5 with synthetic input) |
+| GSAS | `.gss .gsa .fxye` and others with a BANK line (constant wavelength) | yes, real files (STD; ESD and FXYE with synthetic input) |
 | Renishaw WiRE | `.wdf` (single spectra, maps, line and depth scans) | yes, real files |
 | specDB (MATLAB FTIR database) | `.mat` (v7.3); a picker lists every spectrum, spot maps as their mean | yes, real files |
 

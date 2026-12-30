@@ -5,7 +5,7 @@ Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 Text tables (.txt .csv .xy .xye .dat .asc .dpt .prn, RRUFF .txt) and .xlsx are handled in processing.py.
 Here: JCAMP-DX (.jdx .dx .jcm), Galactic/Thermo SPC (.spc), Nicolet OMNIC (.spa), Bruker OPUS
 (.0 .1 ...), PerkinElmer (.sp), Renishaw WiRE (.wdf), Agilent (.asp), ASD (.asd), PANalytical (.xrdml), Rigaku (.ras .rasx),
-Bruker/Siemens (.uxd .raw .brml) and crystal structures (.cif -> computed powder pattern).
+Bruker/Siemens (.uxd .raw .brml), Philips PC-APD (.rd), GSAS (.gss .gsa .fxye, known by their BANK line) and crystal structures (.cif -> computed powder pattern).
 Files holding several spectra (maps, multi-file SPC) yield the first one.
 """
 import io
@@ -430,9 +430,45 @@ def read_specdb(raw):
     return dict(columns=[], data=[], spectra=out)
 
 
+def read_rd(raw):
+    """Philips PC-APD, versions 3 and 5: step, start and end of the scan, then ten times the square root of the counts."""
+    if raw[:4] not in (b'V3RD', b'V5RD'):
+        raise ValueError('not a scan of Philips PC-APD')
+    step, start, end = struct.unpack_from('<3d', raw, 214)
+    at = 250 if raw[:2] == b'V3' else 810
+    if not (0 < step < 90 and start < end <= 180):
+        raise ValueError('no 2theta scan in this .rd file')
+    v = np.frombuffer(raw, '<u2', min(round((end - start) / step) + 1, (len(raw) - at) // 2), at).astype(int)
+    return _xy(start + step * np.arange(len(v)), v * v // 100, '2theta', 'Counts')
+
+
+def is_gsas(raw):
+    return re.search(rb'(?m)^BANK +\d+ +\d+ +\d+ +[A-Z]', raw[:4000]) is not None
+
+
+def read_gsas(raw):
+    """GSAS powder data with constant wavelength: the first bank, as counts (STD), counts and errors (ESD) or 2theta, counts (FXY, FXYE)."""
+    lines = raw.decode('latin-1').splitlines()
+    banks = [i for i, ln in enumerate(lines) if ln.startswith('BANK')] + [len(lines)]
+    h = lines[banks[0]].split()
+    kind = h[9].upper() if len(h) > 9 else 'STD'
+    if not h[4].startswith('CONS') or kind not in ('STD', 'ESD', 'FXY', 'FXYE'):
+        raise ValueError(f'GSAS files of the kind {h[4]} {kind} are not read here; only patterns with constant wavelength and steps')
+    body = [ln for ln in lines[banks[0] + 1:banks[1]] if ln.strip() and ln[0] != '#']
+    if kind.startswith('FXY'):  # positions in hundredths of a degree
+        rows = np.array([[float(t) for t in ln.split()[:2]] for ln in body])
+        x, y = rows[:, 0] / 100, rows[:, 1]
+    else:  # ten fields of 8 characters; in STD the first two count the detectors
+        skip = 2 if kind == 'STD' else 0
+        cells = [ln[i + skip:i + 8] for ln in body for i in range(0, 80, 8)]
+        y = np.array([float(c) for c in cells if c.strip()])[::1 if skip else 2][:int(h[2])]
+        x = (float(h[5]) + float(h[6]) * np.arange(len(y))) / 100
+    return _first_of(_xy(x, y, '2theta', 'Counts'), len(banks) - 1)
+
+
 READERS = {'.jdx': read_jcamp, '.dx': read_jcamp, '.jcm': read_jcamp, '.jcamp': read_jcamp, '.spc': read_spc,
            '.sp': read_sp, '.spa': read_spa, '.wdf': read_wdf, '.asp': read_asp, '.xrdml': read_xrdml, '.ras': read_ras,
-           '.rasx': read_rasx, '.uxd': read_uxd, '.brml': read_brml, '.raw': read_raw, '.asd': read_asd, '.cif': read_cif, '.mat': read_specdb}
+           '.rasx': read_rasx, '.uxd': read_uxd, '.brml': read_brml, '.raw': read_raw, '.rd': read_rd, '.asd': read_asd, '.cif': read_cif, '.mat': read_specdb}
 
 
 def wavelength_of(name, raw):
@@ -442,6 +478,8 @@ def wavelength_of(name, raw):
     try:
         if ext == '.raw' and raw[:7] == b'RAW1.01':
             w = struct.unpack_from('<d', raw, 624)[0]
+        elif ext == '.rd':
+            w = struct.unpack_from('<d', raw, 94)[0]
         elif ext == '.raw' and raw[:4] == b'RAW4':
             o = 61
             while (k := struct.unpack_from('<II', raw, o))[0] not in (0, 160):
@@ -544,6 +582,13 @@ if __name__ == '__main__':  # self-check against the sample files, if present
     # several ranges / scans / blocks: the first one, with a note
     r = read_uxd(b'_STEPSIZE=0.5\n_START=10\n_COUNTS\n1 2\n3 4\n_STEPSIZE=1\n_START=50\n_COUNTS\n9 9\n9 9\n')
     assert r['data'] == [[10, 10.5, 11, 11.5], [1, 2, 3, 4]] and '2 spectra' in r['note'], r
+    rd = lambda v, at: v + bytes(90) + struct.pack('<d', 1.54056) + bytes(112) + struct.pack('<3d', 0.5, 10, 12) + bytes(at - 238) + struct.pack('<5H', 0, 10, 20, 100, 124)  # noqa: E731
+    for v, at in ((b'V3RD', 250), (b'V5RD', 810)):
+        r = read_rd(rd(v, at))
+        assert r['data'] == [[10, 10.5, 11, 11.5, 12], [0, 1, 4, 100, 153]] and wavelength_of('a.RD', rd(v, at)) == 1.54056
+    for kind, body in ((b'', b' 1   153 1   161 1    21'), (b' ESD', b'     153    12.4     161    12.7      21     4.6'), (b' FXYE', b'500 153 12.4\n502 161 12.7\n504 21 4.6')):
+        g = b'title\nBANK    1       3       1 CONST        500.00      2.00     0.000     0.000' + kind + b'\n' + body + b'\n'
+        assert is_gsas(g) and np.allclose(read_gsas(g)['data'], [[5, 5.02, 5.04], [153, 161, 21]]), kind
     r = read_uxd(b'_START=10\n_2THETACOUNTS\n10 5\n11 7\n12 6\n')
     assert r['data'] == [[10, 11, 12], [5, 7, 6]] and 'note' not in r, r
 

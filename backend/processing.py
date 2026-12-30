@@ -100,6 +100,8 @@ def parse_file(name, raw):
     reader = formats.reader_for(name)
     if reader in (formats.read_raw, formats.read_sp) and raw[:3] not in (b'RAW', b'PEP') and b'\0' not in raw[:2000]:
         reader = None  # a text table that is called .raw or .sp
+    if reader is None and formats.is_gsas(raw):
+        reader = formats.read_gsas
     if reader:
         try:
             t, w = reader(raw), formats.wavelength_of(name, raw)

@@ -1,9 +1,9 @@
 // Mineral ID tab: libraries, browsing, matching, cross-technique identification. Author: Kishan Tiwari
 import type React from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { XIcon } from './icons'
 import { NumField } from './NumField'
-import { chance, combine, inTen } from './chance'
+import { amorphous, chance, combine, inTen } from './chance'
 import { TransmittanceHint } from './Preprocess'
 import { Radiation } from './Radiation'
 import { TECH, forTube, useWl, api, appConfig, csvHead, inTauri, dataOf, reflectanceOf, download, useActive, useStore, niceNames, isElement, pressable, type Lib, type Match, type Mixture, type Spectrum, type Technique } from './store'
@@ -85,15 +85,16 @@ const samePhase = (a: string, b: string) => { const x = phaseKey(a), y = phaseKe
 const shiftText = (s: number, t: Technique) => t === 'xrd' ? `lines ${s > 0 ? '+' : '−'}${+Math.abs(s).toFixed(3)}° from the reference` : `bands ${s > 0 ? '+' : '−'}${Math.abs(s)} cm⁻¹ from the reference`
 
 /** How far to trust the first match: another phase as close, or a score too low. */
-const doubts = (t: Technique, ms: Match[], libs: Lib[], standard: boolean) => {
+const doubts = (t: Technique, ms: Match[], libs: Lib[], standard: boolean, glass: boolean) => {
   const top = ms[0], rival = ms.slice(1).find(m => !samePhase(top.name, m.name))
-  const odds = standard && top && !tagOf(top.library, libs) ? chance(t, ms) : null  // measured with minerals and the default weights
+  const odds = standard && !glass && top && !tagOf(top.library, libs) ? chance(t, ms) : null  // measured with minerals and the default weights
   return {
     odds,
     close: rival && top.peak > 0 && top.score - rival.score < (t === 'moss' ? 2 : 3) ? rival : null,
     weak: !!odds && odds.p < 0.4,
   }
 }
+const isGlass = (s: Spectrum, wl: number) => { const d = dataOf(s); return s.technique === 'xrd' && amorphous(d.x, d.y, wl) }
 // has the user already baseline-corrected this spectrum?
 const correctedOf = (s: Spectrum) => s.pipeline.some(p => p.enabled && (p.type === 'baseline' || p.type === 'derivative'))
 
@@ -164,8 +165,10 @@ export default function MineralId() {
   )
   // results belong to the spectrum that was searched, not to whichever is selected now
   const own = !!a && st.matchOf?.id === a.id
+  const wlOf = (s: Spectrum) => s.wl ?? st.wl
   const searched = own ? null : st.spectra.find(s => s.id === st.matchOf?.id)
-  const { close, weak, odds } = doubts(st.technique, st.matches, libs ?? [], standard)
+  const glass = useMemo(() => own && isGlass(a!, wlOf(a!)), [own, a, st.wl])
+  const { close, weak, odds } = doubts(st.technique, st.matches, libs ?? [], standard, glass)
   const shortXrd = st.technique === 'xrd' && !!a && a.x[a.x.length - 1] - a.x[0] < 30 // degrees 2-theta
   const corrected = !!a && correctedOf(a)
   const group = st.spectra.filter(s => s.technique === st.technique)
@@ -176,7 +179,6 @@ export default function MineralId() {
   const firstOf = (l: Spectrum[]) => (Object.keys(TECH) as Technique[]).flatMap(t => t === 'moss' ? [] : l.filter(s => s.technique === t).slice(0, 1))
   const shown = firstOf(st.spectra.filter(s => s.visible)), toCross = shown.length > 1 ? shown : firstOf(st.spectra)
 
-  const wlOf = (s: Spectrum) => s.wl ?? st.wl
   const body = (t: Technique, d: { x: number[]; y: number[] }, wavelength: number, extra: object) => ({
     x: d.x, y: d.y, technique: t, libraries: (libs ?? []).filter(l => l.technique === t && !off.has(l.id)).map(l => l.id),
     tolerance: t === st.technique ? tol : TECH[t].tol, weights: wOf(t), wavelength, elements: t === 'vnir' || t === 'moss' ? null : [...elWords, ...(meteorite ? ['meteorite'] : []), ...(unusual && t === 'xrd' ? ['unusual'] : [])], ...extra,
@@ -186,7 +188,7 @@ export default function MineralId() {
       mixture: mixture && !vnir && !moss, auto_baseline: autoBase && !correctedOf(s) && !vnir && !moss,
       peaks: usePeaks && s.peaks.length ? s.peaks.map(p => [p.x, p.y]) : null,
     }))
-    return { ...r, matches: niceNames(r.matches), mixture: r.mixture && { ...r.mixture, components: niceNames(r.mixture.components.map(c => ({ ...c, alternatives: niceNames((c.alternatives ?? []).map(name => ({ name }))).map(a => a.name) }))), others: r.mixture.others.map(p => ({ ...p, components: niceNames(p.components) })) } }
+    return { ...r, matches: niceNames(r.matches), mixture: isGlass(s, wlOf(s)) ? null : r.mixture && { ...r.mixture, components: niceNames(r.mixture.components.map(c => ({ ...c, alternatives: niceNames((c.alternatives ?? []).map(name => ({ name }))).map(a => a.name) }))), others: r.mixture.others.map(p => ({ ...p, components: niceNames(p.components) })) } }
   }
   const search = async (s = a) => {
     if (!s) return
@@ -209,8 +211,8 @@ export default function MineralId() {
       try {
         const { matches: m, mixture: mix } = await ask(s)
         if (m.length) {
-          const { close, weak, odds } = doubts(s.technique, m, libs ?? [], standard)
-          Object.assign(row, { odds: mix?.likely ? null : odds, best: { ...m[0], ref: undefined }, second: m[1] && { ...m[1], ref: undefined }, mixture: mixText(mix), unclear: m[0].peak === 0 || weak, note: m[0].peak === 0 ? 'no peaks matched' : [weak && 'weak match', close && `close call with ${close.name}`].filter(Boolean).join(', ') })
+          const glass = isGlass(s, wlOf(s)), { close, weak, odds } = doubts(s.technique, m, libs ?? [], standard, glass)
+          Object.assign(row, { odds: mix?.likely ? null : odds, best: { ...m[0], ref: undefined }, second: m[1] && { ...m[1], ref: undefined }, mixture: mixText(mix), unclear: m[0].peak === 0 || weak || glass, note: glass ? 'no sharp peaks, looks amorphous' : m[0].peak === 0 ? 'no peaks matched' : [weak && 'weak match', close && `close call with ${close.name}`].filter(Boolean).join(', ') })
         } else row.note = 'nothing found'
       } catch (e) { row.note = e instanceof Error ? e.message : String(e) } // one bad spectrum does not end the run
       rows.push(row)
@@ -408,7 +410,7 @@ export default function MineralId() {
           {st.mixture.x && (st.selMatch === -1
             ? <p className="text-slate-500">The plot shows your spectrum above and the fit below, one colour per mineral. Click a candidate to compare a single mineral instead.</p>
             : <button type="button" className="btn my-1 w-full" onClick={() => { st.set({ selMatch: -1 }); dispatchEvent(new Event('wavenum:show-plot')) }}>Show the mixture fit in the plot</button>)}
-          <div className="text-slate-500">R² {st.mixture.r2.toFixed(3)} vs {st.mixture.single_r2.toFixed(3)} for the best single phase. {st.technique === 'xrd' ? st.mixture.components[0].weight != null ? 'Weight percents are estimates from the peak heights and the reference intensity ratios (I/Ic) of the structures, off by less than 14 points in 9 of 10 simulated mixtures. They count only the minerals named, not glass or minerals that were missed. Use a Rietveld refinement for exact amounts.' : 'Fractions compare peak heights, not weight percent; use a Rietveld refinement for amounts.' : 'Fractions are spectral weights, not modal abundances.'}</div>
+          <div className="text-slate-500">R² {st.mixture.r2.toFixed(3)} vs {st.mixture.single_r2.toFixed(3)} for the best single phase. {st.technique === 'xrd' ? st.mixture.components[0].weight != null ? 'Weight percents are estimates from the peak heights and the reference intensity ratios (I/Ic) of the structures, within 1 point in six weighed mixtures of three fine powders, but up to 23 points off where grains lie flat or one mineral absorbs X-rays much more strongly than the others. They count only the minerals named, not glass or minerals that were missed. Use a Rietveld refinement for exact amounts.' : 'Fractions compare peak heights, not weight percent; use a Rietveld refinement for amounts.' : 'Fractions are spectral weights, not modal abundances.'}</div>
           {st.mixture.likely && shortXrd && <p className="text-amber-700 dark:text-amber-400">Short 2θ range: in tests with patterns from 20 to 40°, only 60 % of the minerals named were present (81 % from 5 to 80°). Measure a wider range or enter the elements in the sample.</p>}
           {st.mixture.others.length > 0 && <details className="mt-1">
             <summary className="cursor-pointer text-slate-500">Other combinations that fit</summary>
@@ -430,7 +432,8 @@ export default function MineralId() {
             }}>Save .csv</button></div>
           Match score: how closely the spectrum resembles each reference, not a probability{odds ? '; how often such a match was right is given with the first candidate' : ''}. It combines cos (cosine similarity), r ({st.technique === 'raman' || st.technique === 'ftir' || vnir ? 'correlation of the slopes' : 'Pearson correlation'}) and peaks (share of peaks matched).
           {(keep.ran && (keep.ran !== settings || st.technique === 'xrd' && keep.wl !== wl) || a!.proc !== st.matchOf?.proc) && <p className="text-amber-700 dark:text-amber-400">{a!.proc !== st.matchOf?.proc ? 'Processing' : 'Settings'} changed since this search. Press Identify to update.</p>}
-          {st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
+          {glass && <p id="mi-glass" className="text-amber-700 dark:text-amber-400">This pattern has no sharp peaks. It looks amorphous, like glass, or the crystals are only a few nanometres in size. The names below are not an identification.</p>}
+          {!glass && st.matches[0].peak === 0 && <p className="text-amber-700 dark:text-amber-400">No peaks of this spectrum matched any reference, so these scores reflect overall shape only and are not an identification. Check the spectrum and its X and Y columns.</p>}
           {weak && !st.mixture?.likely && <p className="text-amber-700 dark:text-amber-400">Weak match: more often wrong than right in tests. Your mineral may be missing from the ticked libraries, or the {st.technique === 'xrd' ? 'pattern may be a mixture, be shifted or come from another X-ray tube than the one chosen' : 'spectrum may be a mixture (tick the mixture search above) or need a better baseline'}.</p>}
           {(st.matches[st.selMatch ?? 0]?.outside ?? 0) > 0.2 && <p className="text-amber-700 dark:text-amber-400">{st.matches[st.selMatch ?? 0].name}: this reference covers only {st.matches[st.selMatch ?? 0].ref.x[0]}–{st.matches[st.selMatch ?? 0].ref.x.at(-1)} cm⁻¹, so bands of your spectrum beyond that were not compared. Check them against the other candidates.</p>}
           {st.matches.filter(m => m.score >= 99.95).length > 2 && <p className="text-amber-700 dark:text-amber-400">Several candidates tie at 100%: lower the peak tolerance or give cosine or Pearson some weight.</p>}

@@ -50,3 +50,24 @@ export function combine(lists: [Technique, Match[]][]): { rows: Combined[]; tech
   const tested = used.length > 1 && used.every(([t]) => t === 'raman' || t === 'ftir' || t === 'xrd')
   return { rows, techs: used.map(([t]) => t), apart: used.length > 1 && rows[0].e < -1.25, p: tested && rows.length > 1 ? 1 / (1 + Math.exp(-0.06 - 2.09 * Math.min(2, rows[0].e - rows[1].e))) : null }
 }
+
+/** A powder pattern without sharp peaks, as of glass: of its rise over the background, the features narrower than 2° (for Cu Kα)
+ * make up less than 0.35 of those narrower than 15°. It is 0.2 or less for silica glass and starch and 0.7 or more for 700 measured minerals. */
+export const amorphous = (xs: number[], ys: number[], wl: number) => {
+  const k = Math.min(1, wl / 1.54184), step = 0.05 * k, p = xs.map((x, i) => [x, ys[i]]).sort((a, b) => a[0] - b[0])
+  const v: number[] = []
+  let i = 0, j = 0, sum = 0
+  for (let g = p[0]?.[0]; g < p.at(-1)![0]; g += step) { // means over 0.3°
+    while (j < p.length && p[j][0] <= g + 3 * step) sum += p[j++][1]
+    while (p[i][0] < g - 3 * step) sum -= p[i++][1]
+    if (j === i) return false // points too far apart
+    v.push(sum / (j - i))
+  }
+  const hat = (deg: number) => { // what is higher than its surroundings and narrower than deg
+    const n = Math.round(deg * k / 2 / step), run = (a: number[], f: (...q: number[]) => number) => a.map((_, m) => f(...a.slice(Math.max(0, m - n), m + n + 1)))
+    const open = run(run(v, Math.min), Math.max)
+    return v.reduce((t, q, m) => m >= n && m < v.length - n ? Math.max(t, q - open[m]) : t, 0)
+  }
+  const wide = hat(15)
+  return wide > 0 && hat(2) < 0.35 * wide
+}

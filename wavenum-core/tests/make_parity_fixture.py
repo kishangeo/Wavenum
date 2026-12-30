@@ -139,6 +139,9 @@ xs = np.arange(2, 25, 0.005)
 queries['xrd_short'] = dict(x=xs, y=(rs[:, 1, None] * np.exp(-0.5 * ((xs[None, :] - rs[:, 0, None] - 0.01) / 0.02) ** 2)).sum(0)
                             + 0.5 * noise(len(xs), 8) + 5, technique='xrd', tolerance=0.2, wavelength=0.4133)
 queries['xrd_three'] = dict(x=xx, y=ys, technique='xrd', tolerance=0.2, mixture=True, elements=['Mg', 'Si', 'Fe', 'Ca'])
+xw = np.arange(2, 130, 0.02)  # beyond the references, 4 to 90 degrees
+queries['xrd_wide'] = dict(x=xw, y=np.interp(xw, xx, ys, 60, 60) + sum(500 * np.exp(-0.5 * ((xw - c) / 0.05) ** 2) for c in (3.1, 95.2, 101.7, 118.4)),
+                           technique='xrd', tolerance=0.2, mixture=True, auto_baseline=True)
 meta, M = L.load('usgs_splib07_vnir')
 gv = L.grid('vnir')
 for k, e in enumerate(meta['entries']):

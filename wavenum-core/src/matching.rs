@@ -11,6 +11,8 @@ use std::collections::{HashMap, HashSet};
 
 /// Wavelength the XRD library was computed at: pymatgen's 'CuKa', the weighted K-alpha average.
 pub const CU_KA: f64 = 1.54184;
+/// 2theta range of the library patterns for Cu Ka (builder.rs).
+const XRD_RANGE: (f64, f64) = (4.0, 90.0);
 const PREFILTER: usize = 300; // peak scoring only for the best N by first-pass score
 // mixture search: most phases, phases of the sample, phases of each residual, combinations taken further and
 // subtracted at each step, combinations reported
@@ -1055,9 +1057,21 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
     if qr.weights.len() < 3 {
         return Err("weights must have three values".into());
     }
-    let (x, mut y) = sort_xy(qr.x, qr.y);
+    let (mut x, mut y) = sort_xy(qr.x, qr.y);
     if x.is_empty() {
         return Err("Empty spectrum".into());
+    }
+    let mut peaks = qr.peaks.map(|p| p.to_vec());
+    if qr.technique == "xrd" {
+        // beyond the range of the references every peak would count as unexplained
+        let end = |t: f64, slack: f64| 2.0 * ((t / 2.0).to_radians().sin() * qr.wavelength / CU_KA).min(1.0).asin().to_degrees() + slack;
+        let (lo, hi) = (end(XRD_RANGE.0, -1e-6), end(XRD_RANGE.1, 1e-6));
+        let inside = |v: f64| v >= lo && v <= hi;
+        if x.iter().filter(|v| inside(**v)).count() > 20 {
+            y = x.iter().zip(&y).filter(|(v, _)| inside(**v)).map(|(_, w)| *w).collect();
+            x.retain(|v| inside(*v));
+            peaks = peaks.map(|mut p| { p.retain(|q| inside(q[0])); p }).filter(|p| !p.is_empty());
+        }
     }
     if qr.technique == "vnir" {
         return match_vnir(store, &x, &y, qr.libraries, qr.tolerance, qr.weights, qr.peaks, qr.n);
@@ -1096,7 +1110,7 @@ pub fn run(store: &Store, qr: &Query) -> Res<MatchResult> {
         RefCurve { x: x.clone(), y: y.iter().map(|v| ((v - lo) / r * 1e4).round() / 1e4).collect() }
     });
     if qr.technique == "xrd" {
-        let m = match_xrd(store, &x, &y, qr.libraries, qr.tolerance, qr.weights, qr.peaks, qr.wavelength, qr.elements);
+        let m = match_xrd(store, &x, &y, qr.libraries, qr.tolerance, qr.weights, peaks.as_deref(), qr.wavelength, qr.elements);
         let mix = if qr.mixture { xrd_mixture(store, &x, &y, qr.libraries, qr.tolerance, qr.wavelength, qr.elements)? } else { None };
         return Ok(MatchResult { matches: distinct(m, qr.n, "xrd"), mixture: mix, sample });
     }
