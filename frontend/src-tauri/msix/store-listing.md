@@ -35,11 +35,11 @@ PCA, plot digitizing from published figures, and figure export as PNG, TIFF, SVG
 Wavenum is free and open source under the MIT License. Created by Kishan Tiwari, Indian Institute of Technology Kharagpur.
 
 ## What's new
-Version 0.18.1
+Version 0.19.0
 - Mineral ID says how often such a match was right in tests, and names the mineral group.
 - XRD mixtures give estimated weight percent.
 - XRD search tested with 695 measured patterns: right mineral first for 85 %, and faster.
-- Reflectance search of the hydration bands for clays, sulfates and carbonates; corrected names of RELAB reference spectra.
+- Reflectance: 673 more RELAB mineral spectra (copiapite, saponite, halloysite, perchlorates and others), corrected names, and a search of the hydration bands for clays, sulfates and carbonates.
 - The digitizer follows a clicked curve past labels, grid lines and other curves.
 - Opens Bruker .raw and .brml, Rigaku .rasx, Philips .rd, GSAS and PerkinElmer .sp files.
 - The X-ray wavelength is read from the file.

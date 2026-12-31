@@ -30,7 +30,7 @@
     "applicationCategory": "EducationalApplication",
     "applicationSubCategory": "Spectroscopy",
     "operatingSystem": "Any (web browser), Windows 10, Windows 11",
-    "softwareVersion": "0.18.1",
+    "softwareVersion": "0.19.0",
     "license": "https://opensource.org/licenses/MIT",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -76,7 +76,7 @@
         </div>
         <p class="small hero-links">Nothing to install for the web app. For Windows without the Store: <a href="#download">installers for x64 and ARM</a>.</p>
         <!-- VERSION:start (written by build.mjs from CHANGELOG.md) -->
-        <p class="version-line">Version 0.18.1, 31 December 2026. <a href="#releases">What's new</a></p>
+        <p class="version-line">Version 0.19.0, 31 December 2026. <a href="#releases">What's new</a></p>
         <!-- VERSION:end -->
         <p class="small">Made by <a href="https://kishangeo.github.io/">Kishan Tiwari</a>, a researcher at IIT Kharagpur working on meteorites, who identifies the minerals of shocked meteorites with it. Questions go straight to <a href="mailto:kishantiwari@iitkgp.ac.in">the author</a>.</p>
       </div>
@@ -343,12 +343,12 @@
       <h2 id="cite-title">Cite Wavenum</h2>
       <p class="section-lead">If Wavenum helped your work, please cite it with the version you used, shown at the top of the app. Every release is archived on Zenodo.</p>
       <div class="cite reveal">
-        <p>Tiwari, K. (2026). <em>Wavenum: local-first Raman, FTIR and XRD processing and mineral identification</em> (Version 0.18.1). Zenodo. <a href="https://doi.org/10.5281/zenodo.24421170">https://doi.org/10.5281/zenodo.24421170</a></p>
+        <p>Tiwari, K. (2026). <em>Wavenum: local-first Raman, FTIR and XRD processing and mineral identification</em> (Version 0.19.0). Zenodo. <a href="https://doi.org/10.5281/zenodo.24421170">https://doi.org/10.5281/zenodo.24421170</a></p>
         <p class="small">This DOI covers all versions; its page lists a DOI for each one. The reference libraries have their own citations, listed in the app under Mineral ID and in the manual.</p>
 <pre>@software{tiwari_wavenum_2026,
   author    = {Tiwari, Kishan},
   title     = {Wavenum: local-first Raman, FTIR and XRD processing and mineral identification},
-  version   = {0.18.1},
+  version   = {0.19.0},
   year      = {2026},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.24421170}
@@ -361,7 +361,16 @@
       <p class="section-lead">The web app and the Windows app are released together.</p>
       <!-- RELEASES:start (written by build.mjs from CHANGELOG.md) -->
       <article class="release latest">
-        <header><h3>0.18.1 <span class="tag">Latest</span></h3><time datetime="2026-12-31">31 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.18.1">On GitHub</a></header>
+        <header><h3>0.19.0 <span class="tag">Latest</span></h3><time datetime="2026-12-31">31 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.19.0">On GitHub</a></header>
+        <ul>
+          <li>RELAB minerals (reflectance): 673 more spectra and 88 more names, now 3,250 spectra and 296 names. They include copiapite (22), saponite, halloysite, voltaite, romerite, hectorite, chrysotile and hydrated chlorides, nitrates and perchlorates, several of them important for Mars. Samples that RELAB lists only by a number now have the name from RELAB's own classification. Mixed, treated or doubtful samples stay out, as do 17 whose spectrum shows another mineral than the label.</li>
+          <li>With them, the right mineral came first for 61 % of 270 USGS spectra, each searched without its own sample (59 % before), and a related mineral for 78 % (74 % before). For 270 RELAB spectra nothing changed (53 %).</li>
+          <li>Three pigeonite standards in the RELAB library had been heated and are left out.</li>
+          <li>Mineral ID now also counts copiapite and its varieties, ferrosaponite, fassaite and scapolite as related minerals.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.18.1</h3><time datetime="2026-12-31">31 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.18.1">On GitHub</a></header>
         <ul>
           <li>RELAB minerals (reflectance): 48 spectra had a name that was too short or wrong. Salts were listed as an element (lead sulfate as lead, sodium nitrate as sodium), a beidellite as silver, and named pyroxenes and olivines only as their group (now augite, hedenbergite, forsterite, fayalite and others). 30 spectra whose name RELAB itself doubts, or whose sample holds a second mineral, are left out; 12 beidellite spectra are new.</li>
           <li>Manual: the accuracy for RELAB minerals is now measured with all 2,075 spectra that can be tested, no longer with 300 drawn at random. The right mineral comes first for 64 %, not 67 %.</li>
