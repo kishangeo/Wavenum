@@ -2,6 +2,18 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
+## Unreleased
+
+New:
+
+- RELAB minerals (reflectance): 673 more spectra and 88 more names, now 3,250 spectra and 296 names. They include copiapite (22), saponite, halloysite, voltaite, romerite, hectorite, chrysotile and hydrated chlorides, nitrates and perchlorates, several of them important for Mars. Samples that RELAB lists only by a number now have the name from RELAB's own classification. Mixed, treated or doubtful samples stay out, as do 17 whose spectrum shows another mineral than the label.
+- With them, the right mineral came first for 61 % of 270 USGS spectra, each searched without its own sample (59 % before), and a related mineral for 78 % (74 % before). For 270 RELAB spectra nothing changed (53 %).
+
+Fixed:
+
+- Three pigeonite standards in the RELAB library had been heated and are left out.
+- Mineral ID now also counts copiapite and its varieties, ferrosaponite, fassaite and scapolite as related minerals.
+
 ## 0.18.1 (2026-12-31)
 
 Fixed:
