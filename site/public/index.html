@@ -30,7 +30,7 @@
     "applicationCategory": "EducationalApplication",
     "applicationSubCategory": "Spectroscopy",
     "operatingSystem": "Any (web browser), Windows 10, Windows 11",
-    "softwareVersion": "0.18.0",
+    "softwareVersion": "0.18.1",
     "license": "https://opensource.org/licenses/MIT",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -76,7 +76,7 @@
         </div>
         <p class="small hero-links">Nothing to install for the web app. For Windows without the Store: <a href="#download">installers for x64 and ARM</a>.</p>
         <!-- VERSION:start (written by build.mjs from CHANGELOG.md) -->
-        <p class="version-line">Version 0.18.0, 30 December 2026. <a href="#releases">What's new</a></p>
+        <p class="version-line">Version 0.18.1, 31 December 2026. <a href="#releases">What's new</a></p>
         <!-- VERSION:end -->
         <p class="small">Made by <a href="https://kishangeo.github.io/">Kishan Tiwari</a>, a researcher at IIT Kharagpur working on meteorites, who identifies the minerals of shocked meteorites with it. Questions go straight to <a href="mailto:kishantiwari@iitkgp.ac.in">the author</a>.</p>
       </div>
@@ -343,12 +343,12 @@
       <h2 id="cite-title">Cite Wavenum</h2>
       <p class="section-lead">If Wavenum helped your work, please cite it with the version you used, shown at the top of the app. Every release is archived on Zenodo.</p>
       <div class="cite reveal">
-        <p>Tiwari, K. (2026). <em>Wavenum: local-first Raman, FTIR and XRD processing and mineral identification</em> (Version 0.18.0). Zenodo. <a href="https://doi.org/10.5281/zenodo.24421170">https://doi.org/10.5281/zenodo.24421170</a></p>
+        <p>Tiwari, K. (2026). <em>Wavenum: local-first Raman, FTIR and XRD processing and mineral identification</em> (Version 0.18.1). Zenodo. <a href="https://doi.org/10.5281/zenodo.24421170">https://doi.org/10.5281/zenodo.24421170</a></p>
         <p class="small">This DOI covers all versions; its page lists a DOI for each one. The reference libraries have their own citations, listed in the app under Mineral ID and in the manual.</p>
 <pre>@software{tiwari_wavenum_2026,
   author    = {Tiwari, Kishan},
   title     = {Wavenum: local-first Raman, FTIR and XRD processing and mineral identification},
-  version   = {0.18.0},
+  version   = {0.18.1},
   year      = {2026},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.24421170}
@@ -361,7 +361,14 @@
       <p class="section-lead">The web app and the Windows app are released together.</p>
       <!-- RELEASES:start (written by build.mjs from CHANGELOG.md) -->
       <article class="release latest">
-        <header><h3>0.18.0 <span class="tag">Latest</span></h3><time datetime="2026-12-30">30 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.18.0">On GitHub</a></header>
+        <header><h3>0.18.1 <span class="tag">Latest</span></h3><time datetime="2026-12-31">31 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.18.1">On GitHub</a></header>
+        <ul>
+          <li>RELAB minerals (reflectance): 48 spectra had a name that was too short or wrong. Salts were listed as an element (lead sulfate as lead, sodium nitrate as sodium), a beidellite as silver, and named pyroxenes and olivines only as their group (now augite, hedenbergite, forsterite, fayalite and others). 30 spectra whose name RELAB itself doubts, or whose sample holds a second mineral, are left out; 12 beidellite spectra are new.</li>
+          <li>Manual: the accuracy for RELAB minerals is now measured with all 2,075 spectra that can be tested, no longer with 300 drawn at random. The right mineral comes first for 64 %, not 67 %.</li>
+        </ul>
+      </article>
+      <article class="release">
+        <header><h3>0.18.0</h3><time datetime="2026-12-30">30 December 2026</time> <a class="small" href="https://github.com/kishangeo/Wavenum/releases/tag/v0.18.0">On GitHub</a></header>
         <ul>
           <li>Mineral ID says how often a match like the first one was right in tests ("right in about 8 of 10 tests"), from its score and its lead over the next mineral. Measured with 942 Raman, 602 FTIR and 800 reflectance spectra and 995 XRD patterns, 695 of them measured. The <strong>Weak match</strong> note now follows this figure (fewer than 4 of 10). The table of <strong>Identify all</strong> and its CSV give it too.</li>
           <li>Mineral ID names the mineral group (pyroxene, garnet, calcite and 36 others) when the first candidates belong to one, with its own figure: right in 92 % of 305 Raman and 99 % of 203 FTIR searches where it was given.</li>

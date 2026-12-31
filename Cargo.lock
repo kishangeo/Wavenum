@@ -5065,7 +5065,7 @@ dependencies = [
 
 [[package]]
 name = "wavenum"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "rfd",
  "serde",
@@ -5078,7 +5078,7 @@ dependencies = [
 
 [[package]]
 name = "wavenum-core"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "calamine",
  "hdf5-reader",
