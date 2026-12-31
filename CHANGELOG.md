@@ -2,6 +2,13 @@
 
 Author: Kishan Tiwari <kishantiwari@iitkgp.ac.in>
 
+## Unreleased
+
+Fixed:
+
+- RELAB minerals (reflectance): 48 spectra had a name that was too short or wrong. Salts were listed as an element (lead sulfate as lead, sodium nitrate as sodium), a beidellite as silver, and named pyroxenes and olivines only as their group (now augite, hedenbergite, forsterite, fayalite and others). 30 spectra whose name RELAB itself doubts, or whose sample holds a second mineral, are left out; 12 beidellite spectra are new.
+- Manual: the accuracy for RELAB minerals is now measured with all 2,075 spectra that can be tested, no longer with 300 drawn at random. The right mineral comes first for 64 %, not 67 %.
+
 ## 0.18.0 (2026-12-30)
 
 New:

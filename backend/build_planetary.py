@@ -34,7 +34,10 @@ MARS = [(r'ALHA ?77005|EETA ?79001|Y-984028|Shergotty|Zagami|LEW ?88516|QUE ?942
         (r'Chassigny', 'Chassignite (Mars)'), (r'ALH ?84001', 'Orthopyroxenite (Mars)'), (r'NWA ?7034', 'Regolith breccia (Mars)'), (r'LAP ?04840', 'R chondrite')]
 NUMBER = re.compile(r'[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?')
 GROUPS = ['Olivine', 'Pyroxene', 'Orthopyroxene', 'Clinopyroxene', 'Plagioclase', 'Feldspar', 'Smectite', 'Serpentine', 'Chlorite', 'Mica', 'Amphibole', 'Garnet', 'Spinel', 'Zeolite', 'Bronzite', 'Hypersthene', 'Fassaite',
-          'Ferrihydrite', 'Limonite', 'Palagonite', 'Maghemite', 'Schwertmannite', 'Hornblende', 'Labradorite', 'Bytownite', 'Oligoclase', 'Andesine', 'Tourmaline', 'Allophane', 'Imogolite', 'Hisingerite']
+          'Ferrihydrite', 'Limonite', 'Palagonite', 'Maghemite', 'Schwertmannite', 'Hornblende', 'Labradorite', 'Bytownite', 'Oligoclase', 'Andesine', 'Tourmaline', 'Allophane', 'Imogolite', 'Hisingerite', 'Beidellite']
+# RELAB doubts the name itself, or the sample holds more than one mineral
+DOUBT = re.compile(r'(?<!soaked)\?|\(not |impur|possibly|\bminor\b|inclusion of|with some|ite & |ite/|ite-\w+ite\b|Orthopyroxene Hedenbergite', re.I)
+WORD = re.compile(r"[A-Za-z][a-z]+(?:-\([A-Za-z]+\))?")
 
 
 def _meta():
@@ -74,10 +77,36 @@ def _size(g):
     return f'{a or 0}-{b} µm' if b not in ('', '0') else ''
 
 
+def _namer(names):
+    """Function: title of a RELAB sample -> name of the mineral, or None. names: mineral -> [formula, crystal system]."""
+    element = {n for n, (f, _) in names.items() if re.fullmatch(r'[A-Z][a-z]?\d*', f) and n not in ('graphite', 'sulfur')}
+    known = {n.lower(): n for n in GROUPS} | {n: n.capitalize() for n in names if len(n) > 3 and n not in element | {'silica', 'glass', 'water'}}
+    salt = re.compile(rf"\b(?:{'|'.join(n for n in element if n.isalpha() and n not in ('iron', 'calcium', 'copper'))}) (?:sulfate|nitrate|carbonate|chloride|oxalate|oxide)(?: \w*hydrate)?\b", re.I)
+
+    def mineral(title):
+        if DOUBT.search(title):
+            return None
+        title = re.sub(r'\b([A-Z][a-z]+)-([a-z]+)', lambda w: w[1] + w[2] if (w[1] + w[2]).lower() in known else w[0], title)  # Ferro-alluaudite
+        hits = [w for w in WORD.finditer(title) if w.group(0).lower() in known]
+        if not hits:  # Lead Sulfate is not lead
+            s = salt.search(title)
+            return s and s.group(0).capitalize()
+        best = hits[0]
+        for w in hits[1:]:  # Pyroxene Clinopyroxene Hedenbergite, Olivine (Fayalite): group first, then the mineral
+            if known[best.group(0).lower()] not in GROUPS or title[best.end():w.start()].strip(' ('):
+                break
+            best = w
+        return known[best.group(0).lower()]
+    for title, want in (('Lead Sulfate', 'Lead sulfate'), ('Magnesium Chloride Hexahydrate- MgCl2 hexahydrate', 'Magnesium chloride hexahydrate'), ('Glen Silver Pit rock- Beidellite', 'Beidellite'),
+                        ('Sublimed Sulfur Powder', 'Sulfur'), ('Iron Oxide- Ferrihydrite aged longer', 'Ferrihydrite'), ('Pyroxene Clinopyroxene Hedenbergite- JA #7208 HED', 'Hedenbergite'), ('Olivine (Fayalite)', 'Fayalite'),
+                        ('28nm serpentine w/o magnetite', 'Serpentine'), ('Laihunite (Olivine Ferrifayalite)', 'Laihunite'), ('Ferro-alluaudite P14', 'Ferroalluaudite'), ('Na-Montmorillonite SWy-1', 'Montmorillonite'), ('Wustite B (Magnetite impurity)', None), ('SC-1-1 CPX (not pyroxene)', None), ('Illite/Smectite', None)):
+        assert mineral(title) == want, (title, mineral(title))
+    return mineral
+
+
 def build_relab():
     names = json.loads((L.LIB_DIR / '_minerals.json').read_text('utf-8'))
-    known = {n.lower(): n for n in GROUPS} | {n: n.capitalize() for n in names if len(n) > 3 and n not in ('iron', 'calcium', 'carbon', 'copper', 'silica', 'glass', 'water')}
-    word = re.compile(r"[A-Za-z][a-z]+(?:-\([A-Za-z]+\))?")
+    mineral = _namer(names)
     minerals, meteorites, lunar = [], [], []
     for g in _meta():
         name, desc, kind = g.get('specimen_name', ''), g.get('specimen_description', ''), g.get('specimen_type', '')
@@ -104,7 +133,7 @@ def build_relab():
             if cls:
                 lunar.append((g, cls, info))
         elif g.get('material_type') == 'Mineral':
-            m = next((known[w.lower()] for w in word.findall(name) if w.lower() in known), None)
+            m = mineral(name)
             if m:
                 minerals.append((g, m, info))
     for lid, title, rows in (('relab_minerals_vnir', 'RELAB minerals (reflectance)', minerals), ('relab_meteorites_vnir', 'RELAB meteorites (reflectance)', meteorites),
